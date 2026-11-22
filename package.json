@@ -21,7 +21,11 @@
     "test:watch": "vitest",
     "db:migrate": "npm run db:migrate -w @street-arena/server",
     "db:deploy": "npm run db:deploy -w @street-arena/server",
-    "db:generate": "npm run db:generate -w @street-arena/server"
+    "db:generate": "npm run db:generate -w @street-arena/server",
+    "test:perf": "VITEST_PERF=1 vitest run --reporter=verbose",
+    "smoke": "tsx scripts/smoke.ts",
+    "smoke:bots": "tsx scripts/smoke-bots.ts",
+    "smoke:browser": "tsx scripts/browser-smoke.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
@@ -34,6 +38,7 @@
     "prettier": "^3.6.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.73.0",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "tsx": "^4.20.0"
   }
 }
