@@ -43,9 +43,44 @@ export const InputMessageSchema = z
     attack: z.boolean(),
     interact: z.boolean(),
     reload: z.boolean(),
+    // v1.1 intents (all optional on the wire; the server clamps / validates every value)
+    /** Press: jump. */
+    jump: z.boolean().default(false),
+    /** Press: dodge roll. */
+    roll: z.boolean().default(false),
+    /** Held: sprint. */
+    sprint: z.boolean().default(false),
+    /** Press: throw a grenade toward the cursor. */
+    throw: z.boolean().default(false),
+    /** Press: drop the active weapon. */
+    drop: z.boolean().default(false),
+    /** Weapon slot request: 0 = none, 1 = fists, 2 = melee, 3 = gun, 4 = next. */
+    slot: z.number().int().min(0).max(4).default(0),
+    /** Distance from the player to the cursor on the ground (grenade throws). */
+    aimDist: z.number().finite().min(0).max(1000).default(0),
   })
   .strict();
 export type InputMessage = z.infer<typeof InputMessageSchema>;
+
+/** An input with every intent off (bots, tests, idle frames). */
+export function neutralInput(seq: number, aim = 0): InputMessage {
+  return {
+    seq,
+    moveX: 0,
+    moveZ: 0,
+    aim,
+    attack: false,
+    interact: false,
+    reload: false,
+    jump: false,
+    roll: false,
+    sprint: false,
+    throw: false,
+    drop: false,
+    slot: 0,
+    aimDist: 0,
+  };
+}
 
 /** Options passed to `joinOrCreate`. Only the token — identity comes from it, never from the body. */
 export const JoinOptionsSchema = z.object({ token: z.string().min(1).max(2048) }).strict();

@@ -22,6 +22,7 @@ export class Hud {
   private readonly scoreboard = byId<HTMLDivElement>('scoreboard');
   private readonly scoreboardBody = byId<HTMLTableSectionElement>('scoreboard-body');
   private readonly damageVignette = byId<HTMLDivElement>('damage-vignette');
+  private readonly staminaFill = byId<HTMLDivElement>('stamina-fill');
   private readonly reloadTrack = byId<HTMLDivElement>('reload-track');
   private readonly reloadFill = byId<HTMLDivElement>('reload-fill');
   private reloadStart = 0;
@@ -131,6 +132,11 @@ export class Hud {
   setScoreboard(visible: boolean): void {
     this.scoreboardVisible = visible;
     show(this.scoreboard, visible);
+  }
+
+  setStamina(value: number): void {
+    this.staminaFill.style.width = `${Math.max(0, Math.min(100, value))}%`;
+    this.staminaFill.classList.toggle('empty', value < 30);
   }
 
   setPing(ms: number | null): void {

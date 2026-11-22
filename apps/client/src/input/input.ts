@@ -5,6 +5,13 @@ export interface InputSnapshot {
   attack: boolean;
   interact: boolean;
   reload: boolean;
+  jump: boolean;
+  roll: boolean;
+  sprint: boolean;
+  throw: boolean;
+  drop: boolean;
+  /** 0 = none, 1 fists, 2 melee, 3 gun, 4 next. */
+  slot: number;
   /** Mouse position in normalized device coordinates (-1..1). */
   mouseNdcX: number;
   mouseNdcY: number;
@@ -24,6 +31,11 @@ export class InputController {
   private interactLatched = false;
   private reloadLatched = false;
   private attackLatched = false;
+  private jumpLatched = false;
+  private rollLatched = false;
+  private throwLatched = false;
+  private dropLatched = false;
+  private slotLatched = 0;
   enabled = false;
   onScoreboard: (visible: boolean) => void = () => {};
   onEscape: () => void = () => {};
@@ -36,6 +48,7 @@ export class InputController {
     window.addEventListener('mouseup', this.handleMouseUp);
     window.addEventListener('mousemove', this.handleMouseMove);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('wheel', this.handleWheel, { passive: true });
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -50,9 +63,19 @@ export class InputController {
     }
     if (!this.enabled) return;
     if (e.target instanceof HTMLInputElement) return;
+    if (e.code === 'Space') e.preventDefault(); // don't scroll the page
     this.keys.add(e.code);
-    if (e.code === 'KeyE' && !e.repeat) this.interactLatched = true;
-    if (e.code === 'KeyR' && !e.repeat) this.reloadLatched = true;
+    if (e.repeat) return;
+    if (e.code === 'KeyE') this.interactLatched = true;
+    if (e.code === 'KeyR') this.reloadLatched = true;
+    if (e.code === 'Space') this.jumpLatched = true;
+    if (e.code === 'KeyC' || e.code === 'ControlLeft') this.rollLatched = true;
+    if (e.code === 'KeyF') this.throwLatched = true;
+    if (e.code === 'KeyG') this.dropLatched = true;
+    if (e.code === 'Digit1') this.slotLatched = 1;
+    if (e.code === 'Digit2') this.slotLatched = 2;
+    if (e.code === 'Digit3') this.slotLatched = 3;
+    if (e.code === 'KeyQ') this.slotLatched = 4;
   };
 
   private handleKeyUp = (e: KeyboardEvent): void => {
@@ -65,9 +88,19 @@ export class InputController {
   };
 
   private handleMouseDown = (e: MouseEvent): void => {
-    if (!this.enabled || e.button !== 0) return;
+    if (!this.enabled) return;
+    if (e.button === 2) {
+      this.rollLatched = true; // right click = dodge roll
+      return;
+    }
+    if (e.button !== 0) return;
     this.mouseDown = true;
     this.attackLatched = true;
+  };
+
+  private handleWheel = (e: WheelEvent): void => {
+    if (!this.enabled || Math.abs(e.deltaY) < 1) return;
+    this.slotLatched = 4; // next weapon
   };
 
   private handleMouseUp = (e: MouseEvent): void => {
@@ -86,6 +119,11 @@ export class InputController {
     this.interactLatched = false;
     this.reloadLatched = false;
     this.attackLatched = false;
+    this.jumpLatched = false;
+    this.rollLatched = false;
+    this.throwLatched = false;
+    this.dropLatched = false;
+    this.slotLatched = 0;
   };
 
   private any(set: Set<string>): boolean {
@@ -104,12 +142,23 @@ export class InputController {
       attack: enabled && (this.mouseDown || this.attackLatched),
       interact: enabled && this.interactLatched,
       reload: enabled && this.reloadLatched,
+      jump: enabled && this.jumpLatched,
+      roll: enabled && this.rollLatched,
+      sprint: enabled && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')),
+      throw: enabled && this.throwLatched,
+      drop: enabled && this.dropLatched,
+      slot: enabled ? this.slotLatched : 0,
       mouseNdcX: this.mouseNdcX,
       mouseNdcY: this.mouseNdcY,
     };
     this.attackLatched = false;
     this.interactLatched = false;
     this.reloadLatched = false;
+    this.jumpLatched = false;
+    this.rollLatched = false;
+    this.throwLatched = false;
+    this.dropLatched = false;
+    this.slotLatched = 0;
     return snap;
   }
 }

@@ -21,6 +21,26 @@ export const MOVE_SPEED = 6.0;
 export const MOVE_SPEED_ATTACKING = 4.5;
 export const PLAYER_RADIUS = 0.45;
 export const RESPAWN_DELAY = 3;
+
+// --- Jump / sprint / roll (v1.1) ----------------------------------------------
+export const SPRINT_SPEED = 8.2;
+export const STAMINA_MAX = 100;
+export const SPRINT_DRAIN = 28; // per second
+export const STAMINA_REGEN = 22; // per second, after the delay below
+export const STAMINA_REGEN_DELAY = 0.8;
+export const JUMP_DURATION = 0.62;
+export const JUMP_HEIGHT = 1.1;
+export const JUMP_COOLDOWN = 0.15;
+/** Props lower than this can be jumped over (benches, trash bags, hydrants). */
+export const JUMP_CLEAR_HEIGHT = 0.85;
+/** Above this height a jumping player can't be hit by melee. */
+export const JUMP_MELEE_IMMUNE_HEIGHT = 0.55;
+export const ROLL_DURATION = 0.45;
+export const ROLL_SPEED = 11;
+export const ROLL_STAMINA = 30;
+export const ROLL_COOLDOWN = 0.9;
+/** Invulnerable for the first part of a roll. */
+export const ROLL_IFRAMES = 0.32;
 export const SPAWN_PROTECTION = 2;
 
 // --- Points & coins ---------------------------------------------------------

@@ -28,6 +28,16 @@ export class PlayerState extends Schema {
   declare ack: number;
   /** Seconds until respawn (only meaningful while dead). */
   declare respawnIn: number;
+  // Mover state (for client reconciliation of jump / roll / sprint).
+  declare stamina: number;
+  declare jumpT: number;
+  declare jumpCd: number;
+  declare rollT: number;
+  declare rollDirX: number;
+  declare rollDirZ: number;
+  declare rollCd: number;
+  declare restT: number;
+  declare sprinting: boolean;
 
   constructor() {
     super();
@@ -52,6 +62,15 @@ export class PlayerState extends Schema {
     this.slowed = false;
     this.ack = 0;
     this.respawnIn = 0;
+    this.stamina = 100;
+    this.jumpT = -1;
+    this.jumpCd = 0;
+    this.rollT = -1;
+    this.rollDirX = 0;
+    this.rollDirZ = 1;
+    this.rollCd = 0;
+    this.restT = 99;
+    this.sprinting = false;
   }
 }
 defineTypes(PlayerState, {
@@ -76,6 +95,15 @@ defineTypes(PlayerState, {
   slowed: 'boolean',
   ack: 'uint32',
   respawnIn: 'float32',
+  stamina: 'float32',
+  jumpT: 'float32',
+  jumpCd: 'float32',
+  rollT: 'float32',
+  rollDirX: 'float32',
+  rollDirZ: 'float32',
+  rollCd: 'float32',
+  restT: 'float32',
+  sprinting: 'boolean',
 });
 
 export class CoinState extends Schema {

@@ -4,6 +4,7 @@
  */
 import {
   ARMOR_ABSORB,
+  JUMP_MELEE_IMMUNE_HEIGHT,
   KILL_BONUS,
   LAG_COMP_HISTORY_MS,
   LAG_COMP_MAX_REWIND_MS,
@@ -16,6 +17,8 @@ import {
   dirFromAngle,
   dist,
   hasLineOfSight,
+  isInvulnerable,
+  jumpHeight,
   isInArc,
   raycastWorld,
   segmentCircle,
@@ -28,7 +31,7 @@ import {
 import type { GameEvent } from '../sim/events.js';
 import type { SimPlayer } from '../sim/types.js';
 import { addPoints, computeDeathDrop, type CoinDrop } from './coins.js';
-import { startKnockback } from './movement.js';
+import { freshMoverFields, moverOf, startKnockback } from './movement.js';
 import { FISTS, dropWeapon, type ItemWorld } from './pickups.js';
 
 export interface CombatWorld extends ItemWorld {
@@ -100,6 +103,7 @@ function hit(
   weapon: WeaponId,
   now: number,
 ): void {
+  if (isInvulnerable(moverOf(target))) return; // dodge-roll i-frames
   const res = applyDamage(target, raw);
   const evt: HitEvent = {
     targetId: target.id,
@@ -166,6 +170,7 @@ export function respawnIfReady(world: CombatWorld, p: SimPlayer, now: number): b
   p.comboCount = 0;
   p.knockback = { x: 0, z: 0 };
   p.history = [];
+  p.mv = freshMoverFields();
   return true;
 }
 
@@ -194,7 +199,7 @@ export function updateReload(p: SimPlayer, now: number): void {
 
 /** Attempts an attack with the held weapon. Returns true if an attack happened. */
 export function tryAttack(world: CombatWorld, p: SimPlayer, now: number): boolean {
-  if (!p.alive || now < p.nextAttackAt || p.reloadEndsAt > 0) return false;
+  if (!p.alive || now < p.nextAttackAt || p.reloadEndsAt > 0 || p.mv.rollT >= 0) return false;
   const def = WEAPONS[p.weapon.id];
   if (def.kind === 'hitscan' && p.weapon.mag <= 0) {
     if (!startReload(world, p, now) && p.weapon.reserve <= 0) p.weapon = { ...FISTS };
@@ -228,7 +233,7 @@ function meleeAttack(world: CombatWorld, p: SimPlayer, def: MeleeWeapon, now: nu
   const arc = degToRad(def.arcDeg);
   const reach = def.range + PLAYER_RADIUS;
   const targets = [...world.players.values()]
-    .filter((t) => t.id !== p.id && canBeHit(t, now))
+    .filter((t) => t.id !== p.id && canBeHit(t, now) && jumpHeight(t.mv.jumpT) < JUMP_MELEE_IMMUNE_HEIGHT)
     .map((t) => ({ t, d: dist(p.pos, t.pos) }))
     .filter(({ t, d }) => d <= reach && isInArc(p.pos, p.aim, arc, t.pos) && hasLineOfSight(p.pos, t.pos))
     .sort((a, b) => a.d - b.d)

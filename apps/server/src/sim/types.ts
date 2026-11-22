@@ -1,5 +1,15 @@
 /** Server-side simulation entities (plain objects; mirrored into Colyseus schema each tick). */
-import type { InputMessage, PickupKind, PickupWeaponId, Vec2, WeaponId } from '@street-arena/shared';
+import type {
+  InputMessage,
+  MoverState,
+  PickupKind,
+  PickupWeaponId,
+  Vec2,
+  WeaponId,
+} from '@street-arena/shared';
+
+/** Mover fields other than the position (which lives in SimPlayer.pos). */
+export type MoverFields = Omit<MoverState, 'x' | 'z'>;
 
 export interface HeldWeapon {
   id: WeaponId;
@@ -33,6 +43,10 @@ export interface SimPlayer {
   name: string;
   isBot: boolean;
   pos: Vec2;
+  /** Jump / roll / stamina state (see shared mover.ts). */
+  mv: MoverFields;
+  /** Whether the last processed input was sprinting (animation only). */
+  sprinting: boolean;
   aim: number;
   hp: number;
   armor: number;

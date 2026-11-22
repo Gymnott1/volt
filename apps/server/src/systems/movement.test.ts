@@ -1,16 +1,19 @@
-import { MOVE_SPEED, PLAYER_RADIUS, TICK_DT, isPositionFree, type InputMessage } from '@street-arena/shared';
+import {
+  MOVE_SPEED,
+  PLAYER_RADIUS,
+  TICK_DT,
+  isPositionFree,
+  neutralInput,
+  type InputMessage,
+} from '@street-arena/shared';
 import { describe, expect, it } from 'vitest';
 import { World } from '../sim/World.js';
 import { MAX_MOVE_CREDITS } from './movement.js';
 
 const input = (seq: number, moveX: number, moveZ = 0): InputMessage => ({
-  seq,
+  ...neutralInput(seq),
   moveX,
   moveZ,
-  aim: 0,
-  attack: false,
-  interact: false,
-  reload: false,
 });
 
 function worldWithPlayer(): World {

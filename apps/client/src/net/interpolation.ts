@@ -6,12 +6,17 @@ interface Snapshot {
   x: number;
   z: number;
   aim: number;
+  /** Jump height (m) and roll flag at this snapshot. */
+  h: number;
+  roll: boolean;
 }
 
 export interface Sample {
   x: number;
   z: number;
   aim: number;
+  h: number;
+  roll: boolean;
 }
 
 const MAX_SNAPSHOTS = 32;
@@ -21,12 +26,8 @@ const TELEPORT_DISTANCE = 4;
 export class SnapshotBuffer {
   private snaps: Snapshot[] = [];
 
-  push(t: number, x: number, z: number, aim: number): void {
-    const last = this.snaps[this.snaps.length - 1];
-    if (last && last.x === x && last.z === z && last.aim === aim && t - last.t < 200) {
-      // unchanged position: still record it so interpolation holds still instead of extrapolating
-    }
-    this.snaps.push({ t, x, z, aim });
+  push(t: number, x: number, z: number, aim: number, h = 0, roll = false): void {
+    this.snaps.push({ t, x, z, aim, h, roll });
     if (this.snaps.length > MAX_SNAPSHOTS) this.snaps.shift();
   }
 
@@ -36,19 +37,26 @@ export class SnapshotBuffer {
     if (s.length === 0) return null;
     const first = s[0];
     if (!first) return null;
-    if (renderTime <= first.t) return { x: first.x, z: first.z, aim: first.aim };
+    if (renderTime <= first.t)
+      return { x: first.x, z: first.z, aim: first.aim, h: first.h, roll: first.roll };
     for (let i = s.length - 1; i >= 1; i -= 1) {
       const a = s[i - 1];
       const b = s[i];
       if (!a || !b) continue;
       if (renderTime >= a.t && renderTime <= b.t) {
-        if (Math.hypot(b.x - a.x, b.z - a.z) > TELEPORT_DISTANCE) return { x: b.x, z: b.z, aim: b.aim };
+        if (Math.hypot(b.x - a.x, b.z - a.z) > TELEPORT_DISTANCE) return { ...b };
         const span = b.t - a.t;
         const k = span > 0 ? (renderTime - a.t) / span : 1;
-        return { x: lerp(a.x, b.x, k), z: lerp(a.z, b.z, k), aim: lerpAngle(a.aim, b.aim, k) };
+        return {
+          x: lerp(a.x, b.x, k),
+          z: lerp(a.z, b.z, k),
+          aim: lerpAngle(a.aim, b.aim, k),
+          h: lerp(a.h, b.h, k),
+          roll: k < 0.5 ? a.roll : b.roll,
+        };
       }
     }
     const last = s[s.length - 1];
-    return last ? { x: last.x, z: last.z, aim: last.aim } : null;
+    return last ? { x: last.x, z: last.z, aim: last.aim, h: last.h, roll: last.roll } : null;
   }
 }

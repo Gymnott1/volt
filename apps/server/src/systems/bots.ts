@@ -14,6 +14,7 @@ import {
   distSq,
   findPath,
   hasLineOfSight,
+  neutralInput,
   walkableLine,
   randomFreePoint,
   type InputMessage,
@@ -88,15 +89,7 @@ export class BotBrain {
   /** Produces this tick's input for the bot. */
   think(world: BotWorld, bot: SimPlayer): InputMessage {
     this.seq += 1;
-    const idle: InputMessage = {
-      seq: this.seq,
-      moveX: 0,
-      moveZ: 0,
-      aim: bot.aim,
-      attack: false,
-      interact: false,
-      reload: false,
-    };
+    const idle: InputMessage = neutralInput(this.seq, bot.aim);
     if (!bot.alive) {
       this.reset();
       return idle;

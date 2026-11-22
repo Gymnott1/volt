@@ -19,8 +19,9 @@ export function syncState(world: World, state: ArenaState): void {
       s.isBot = p.isBot;
       state.players.set(id, s);
     }
-    s.x = q(p.pos.x);
-    s.z = q(p.pos.z);
+    // Exact positions (no rounding): the client replays its pending inputs from these.
+    s.x = p.pos.x;
+    s.z = p.pos.z;
     s.aim = q(p.aim);
     s.hp = Math.max(0, Math.ceil(p.hp));
     s.armor = Math.max(0, Math.ceil(p.armor));
@@ -37,6 +38,16 @@ export function syncState(world: World, state: ArenaState): void {
     s.slowed = isSlowed(p, now);
     s.ack = p.ack;
     s.respawnIn = p.alive ? 0 : Math.max(0, Math.min(RESPAWN_DELAY, q(p.respawnAt - now)));
+    s.stamina = p.mv.stamina;
+    s.jumpT = p.mv.jumpT;
+    s.jumpCd = p.mv.jumpCd;
+    s.rollT = p.mv.rollT;
+    s.rollDirX = p.mv.rollDirX;
+    s.rollDirZ = p.mv.rollDirZ;
+    s.rollCd = p.mv.rollCd;
+    // restT keeps growing while resting; it only matters until regen starts, so cap it.
+    s.restT = Math.min(p.mv.restT, 5);
+    s.sprinting = p.sprinting;
   }
   for (const id of [...state.players.keys()]) if (!world.players.has(id)) state.players.delete(id);
 

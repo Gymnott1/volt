@@ -12,6 +12,7 @@ import {
   TICK_MS,
   WEAPONS,
   angleFromDir,
+  jumpHeight,
   isWeaponId,
   type HitEvent,
   type InputMessage,
@@ -29,7 +30,7 @@ import type { InputController } from '../input/input';
 import type { ArenaRoom } from '../net/connection';
 import { SnapshotBuffer } from '../net/interpolation';
 import { Predictor } from '../net/prediction';
-import type { PlayerView } from '../net/stateTypes';
+import { moverFromView, type PlayerView } from '../net/stateTypes';
 import type { ModelLibrary } from '../render/assets';
 import { FollowCamera } from '../render/camera';
 import { CharacterView } from '../render/character';
@@ -80,6 +81,8 @@ export class Game {
   private readonly ndc = new THREE.Vector2();
   private kickReason: string | null = null;
   private localRender = { x: 0, z: 0 };
+  private aimDist = 0;
+  private localSprinting = false;
   private readonly coins = new CoinRenderer();
   private readonly items: ItemRenderer;
   private readonly effects = new Effects();
@@ -208,7 +211,7 @@ export class Game {
         r = { view, buffer: new SnapshotBuffer(), lastX: p.x, lastZ: p.z };
         this.remotes.set(id, r);
       }
-      r.buffer.push(now, p.x, p.z, p.aim);
+      r.buffer.push(now, p.x, p.z, p.aim, jumpHeight(p.jumpT), p.rollT >= 0);
     });
     for (const id of [...this.remotes.keys()]) {
       if (!state.players.get(id)) {
@@ -223,13 +226,13 @@ export class Game {
     if (!this.local) {
       this.local = new CharacterView(this.localId, this.models, true, false);
       this.ctx.scene.add(this.local.root);
-      this.predictor.reset(p.x, p.z);
+      this.predictor.reset(moverFromView(p));
       this.cameraRig.snapTo(p.x, p.z);
     }
     if (!p.alive) {
-      this.predictor.reset(p.x, p.z);
+      this.predictor.reset(moverFromView(p));
     } else {
-      this.predictor.reconcile(p.x, p.z, p.ack);
+      this.predictor.reconcile(moverFromView(p), p.ack);
     }
     if (p.ack > this.lastAck) {
       const sent = this.sentAt.get(p.ack);
@@ -255,6 +258,7 @@ export class Game {
       const dx = this.aimPoint.x - this.localRender.x;
       const dz = this.aimPoint.z - this.localRender.z;
       if (dx * dx + dz * dz > 0.04) this.aim = angleFromDir(dx, dz);
+      this.aimDist = Math.hypot(dx, dz);
     }
   }
 
@@ -273,7 +277,15 @@ export class Game {
       attack: s.attack,
       interact: s.interact,
       reload: s.reload,
+      jump: s.jump,
+      roll: s.roll,
+      sprint: s.sprint,
+      throw: s.throw,
+      drop: s.drop,
+      slot: s.slot,
+      aimDist: Math.round(this.aimDist * 100) / 100,
     };
+    this.localSprinting = s.sprint && (s.moveX !== 0 || s.moveZ !== 0);
     this.room.send(ClientMsg.Input, msg);
     this.sentAt.set(this.seq, now);
     if (this.sentAt.size > 200) {
@@ -350,14 +362,15 @@ export class Game {
         alive: me.alive,
         protected: me.protected,
         weapon: me.weapon,
-        height: 0,
-        rolling: false,
-        sprinting: false,
+        height: me.alive ? jumpHeight(this.predictor.state.jumpT) : 0,
+        rolling: me.alive && this.predictor.state.rollT >= 0,
+        sprinting: this.localSprinting && this.predictor.state.stamina > 0,
         reloading: me.reloading,
       });
       this.cameraRig.update(pos.x, pos.z, dt);
       updateCutaway(camera, pos);
       this.hud.updateLocal(me);
+      this.hud.setStamina(me.alive ? this.predictor.state.stamina : 100);
       if (me.alive) this.death.hide();
       else this.death.update(me.respawnIn);
       this.tags.update(this.localId, me.name, pos.x, pos.z, me.hp / 100, me.alive, false, camera);
@@ -381,9 +394,9 @@ export class Game {
         alive: p.alive,
         protected: p.protected,
         weapon: p.weapon,
-        height: 0,
-        rolling: false,
-        sprinting: false,
+        height: s.h,
+        rolling: s.roll,
+        sprinting: p.sprinting,
         reloading: p.reloading,
       });
       this.tags.update(id, p.name, s.x, s.z, p.hp / 100, p.alive, p.isBot, camera);

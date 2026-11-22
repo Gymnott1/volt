@@ -139,6 +139,26 @@ describe('melee', () => {
   });
 });
 
+describe('jump & roll in combat', () => {
+  it('rolling players are invulnerable during the i-frames', () => {
+    const { w, a, b } = arena();
+    b.mv.rollT = 0.05;
+    tryAttack(w, a, w.time);
+    expect(b.hp).toBe(MAX_HP);
+  });
+  it('melee misses a player high in a jump', () => {
+    const { w, a, b } = arena();
+    b.mv.jumpT = 0.31; // apex
+    tryAttack(w, a, w.time);
+    expect(b.hp).toBe(MAX_HP);
+  });
+  it('cannot attack while rolling', () => {
+    const { w, a } = arena();
+    a.mv.rollT = 0.1;
+    expect(tryAttack(w, a, w.time)).toBe(false);
+  });
+});
+
 describe('spawn protection', () => {
   it('protected players cannot be damaged', () => {
     const { w, a, b } = arena();

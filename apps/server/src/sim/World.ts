@@ -18,7 +18,13 @@ import {
 } from '@street-arena/shared';
 import { CoinSystem, type CoinDrop } from '../systems/coins.js';
 import { recordHistory, respawnIfReady, startReload, tryAttack, updateReload } from '../systems/combat.js';
-import { applyKnockback, applyMovementInput, enqueueInput, takeInputsForTick } from '../systems/movement.js';
+import {
+  applyKnockback,
+  applyMovementInput,
+  enqueueInput,
+  freshMoverFields,
+  takeInputsForTick,
+} from '../systems/movement.js';
 import { autoPickup, createPadItems, interactPickup, updateItems } from '../systems/pickups.js';
 import type { GameEvent } from './events.js';
 import type { SimCoin, SimItem, SimPlayer } from './types.js';
@@ -71,6 +77,8 @@ export class World {
       name: info.name,
       isBot: info.isBot,
       pos: { x: spawn.x, z: spawn.z },
+      mv: freshMoverFields(),
+      sprinting: false,
       aim: 0,
       hp: MAX_HP,
       armor: 0,

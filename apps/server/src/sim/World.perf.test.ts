@@ -1,4 +1,4 @@
-import { TICK_DT, mulberry32, type InputMessage } from '@street-arena/shared';
+import { TICK_DT, mulberry32, neutralInput, type InputMessage } from '@street-arena/shared';
 import { describe, expect, it } from 'vitest';
 import { BotBrain, resetBotPathBudget } from '../systems/bots.js';
 import { freshWeapon } from '../systems/pickups.js';
@@ -31,7 +31,7 @@ describe('tick performance (definition of done: 24 players + bots, no tick > 15 
         const seq = (seqs.get(id) ?? 0) + 1;
         seqs.set(id, seq);
         const input: InputMessage = {
-          seq,
+          ...neutralInput(seq),
           moveX: rand() * 2 - 1,
           moveZ: rand() * 2 - 1,
           aim: rand() * Math.PI * 2,

@@ -8,7 +8,9 @@ import {
   TICK_DT,
   findPath,
   hasLineOfSight,
-  stepMovement,
+  initialMover,
+  stepMover,
+  type MoverState,
   type Vec2,
 } from '@street-arena/shared';
 import { Client, type Room } from 'colyseus.js';
@@ -221,20 +223,35 @@ async function main(): Promise<void> {
 
   console.log('Movement (server-authoritative, prediction-exact)');
   const start = b.state.players.get(b.sessionId);
-  let predicted: Vec2 = { x: start?.x ?? 0, z: start?.z ?? 0 };
-  const origin = { ...predicted };
+  let predicted: MoverState = initialMover(start?.x ?? 0, start?.z ?? 0);
+  const origin = { x: predicted.x, z: predicted.z };
   let seq = 0;
-  // Walk a little square at 20 Hz while predicting locally with the shared movement code.
-  const path: [number, number][] = [
-    ...Array<[number, number]>(8).fill([1, 0]),
-    ...Array<[number, number]>(8).fill([0, 1]),
-    ...Array<[number, number]>(8).fill([-1, 0]),
-    ...Array<[number, number]>(8).fill([0.7, -0.7]),
+  // Walk, sprint, jump and roll while predicting locally with the shared mover.
+  type Step = [number, number, { sprint?: boolean; jump?: boolean; roll?: boolean }];
+  const path: Step[] = [
+    ...Array<Step>(6).fill([1, 0, {}]),
+    ...Array<Step>(6).fill([0, 1, { sprint: true }]),
+    [-1, 0, { jump: true }],
+    ...Array<Step>(12).fill([-1, 0, {}]),
+    [0.7, -0.7, { roll: true }],
+    ...Array<Step>(10).fill([0.7, -0.7, {}]),
   ];
-  for (const [mx, mz] of path) {
+  for (const [mx, mz, extra] of path) {
     seq += 1;
-    b.send('input', input(seq, mx, mz));
-    predicted = stepMovement(predicted, { moveX: mx, moveZ: mz }, false, TICK_DT);
+    b.send('input', input(seq, mx, mz, extra));
+    predicted = stepMover(
+      predicted,
+      {
+        moveX: mx,
+        moveZ: mz,
+        aim: 0,
+        jump: extra.jump ?? false,
+        roll: extra.roll ?? false,
+        sprint: extra.sprint ?? false,
+      },
+      false,
+      TICK_DT,
+    );
     await wait(50);
   }
   await wait(400);

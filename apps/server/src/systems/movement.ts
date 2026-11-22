@@ -3,12 +3,24 @@ import {
   MAX_INPUT_QUEUE,
   PLAYER_RADIUS,
   TICK_DT,
+  initialMover,
+  isSprinting,
   moveCircle,
-  stepMovement,
+  stepMover,
   wrapAngle,
   type InputMessage,
+  type MoverState,
 } from '@street-arena/shared';
-import type { SimPlayer } from '../sim/types.js';
+import type { MoverFields, SimPlayer } from '../sim/types.js';
+
+export function freshMoverFields(): MoverFields {
+  const { x: _x, z: _z, ...rest } = initialMover(0, 0);
+  return rest;
+}
+
+export function moverOf(p: SimPlayer): MoverState {
+  return { ...p.mv, x: p.pos.x, z: p.pos.z };
+}
 
 /** Max inputs that may be processed in one tick (1 per tick + catch-up after jitter). */
 export const MAX_MOVE_CREDITS = 3;
@@ -31,7 +43,12 @@ export function isSlowed(p: SimPlayer, now: number): boolean {
 /** Applies one input's movement + aim. The client's values are only intentions. */
 export function applyMovementInput(p: SimPlayer, input: InputMessage, now: number): void {
   p.aim = wrapAngle(input.aim);
-  p.pos = stepMovement(p.pos, input, isSlowed(p, now), TICK_DT);
+  const slowed = isSlowed(p, now);
+  const before = moverOf(p);
+  p.sprinting = isSprinting(before, input, slowed);
+  const { x, z, ...rest } = stepMover(before, input, slowed, TICK_DT);
+  p.pos = { x, z };
+  p.mv = rest;
 }
 
 /**

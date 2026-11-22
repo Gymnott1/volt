@@ -349,6 +349,17 @@ kbd {
   background: linear-gradient(90deg, #c62828, var(--hp-low));
   animation: pulse 0.8s infinite alternate;
 }
+.bar.stamina {
+  height: 6px;
+  border: none;
+}
+.bar.stamina .fill {
+  background: linear-gradient(90deg, #d8b24a, #ffd166);
+  transition: width 0.08s linear;
+}
+.bar.stamina .fill.empty {
+  background: #ff6b6b;
+}
 .bar.armor .fill {
   background: linear-gradient(90deg, #2c7fd6, var(--armor));
 }
