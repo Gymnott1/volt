@@ -57,6 +57,18 @@ async function main(): Promise<void> {
   await b.screenshot({ path: join(OUT, '3-game-b.png') });
   const tags = await b.$$eval('.nametag', (n) => n.map((x) => x.textContent ?? ''));
   console.log('name tags visible in tab B:', tags);
+  const stats = await a.evaluate(() => {
+    const fn = (window as unknown as { __streetArenaStats?: () => unknown }).__streetArenaStats;
+    return fn ? fn() : null;
+  });
+  console.log('render stats (tab A, software GL):', stats);
+  const statsB = await b.evaluate(() => {
+    const fn = (window as unknown as { __streetArenaStats?: () => unknown }).__streetArenaStats;
+    return fn ? fn() : null;
+  });
+  console.log('render stats (tab B):', statsB);
+  const points = await a.textContent('#points-value');
+  console.log('points (tab A):', points);
   const ping = await a.textContent('#ping');
   console.log('ping (tab A):', ping);
 

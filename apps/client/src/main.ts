@@ -31,6 +31,11 @@ async function boot(): Promise<void> {
   ctx.render();
   loading.setProgress(1, 'Ready');
 
+  if (import.meta.env.DEV) {
+    // Exposed for the automated browser smoke test only; stripped from production builds.
+    Object.assign(window, { __streetArenaStats: () => ({ ...ctx.stats }) });
+  }
+
   const input = new InputController(canvas);
   const hud = new Hud();
   const tags = new NameTags();

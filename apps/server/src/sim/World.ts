@@ -13,7 +13,9 @@ import {
   type InputMessage,
   type Vec2,
 } from '@street-arena/shared';
+import { CoinSystem } from '../systems/coins.js';
 import { applyKnockback, applyMovementInput, enqueueInput, takeInputsForTick } from '../systems/movement.js';
+import { autoPickup, createPadItems, interactPickup, updateItems } from '../systems/pickups.js';
 import type { GameEvent } from './events.js';
 import type { SimCoin, SimItem, SimPlayer } from './types.js';
 
@@ -37,10 +39,17 @@ export class World {
   /** Events produced during the last step(); drained by the room. */
   events: GameEvent[] = [];
   readonly rand: () => number;
+  readonly coinSystem = new CoinSystem();
   private idSeq = 0;
 
   constructor(opts: WorldOptions = {}) {
     this.rand = opts.rand ?? Math.random;
+  }
+
+  /** Spawns pads and initial coins. Call once when the room starts. */
+  init(): void {
+    createPadItems(this);
+    this.coinSystem.fill(this);
   }
 
   nextId(prefix: string): string {
@@ -123,12 +132,36 @@ export class World {
       const inputs = takeInputsForTick(p);
       for (const input of inputs) {
         p.ack = input.seq;
+        const interactPressed = input.interact && !p.prevInteract;
+        p.prevInteract = input.interact;
+        p.prevReload = input.reload;
         p.input = input;
         if (!p.alive) continue;
         applyMovementInput(p, input, now);
+        if (interactPressed) {
+          const picked = interactPickup(this, p);
+          if (picked)
+            this.emit({ type: 'pickup', data: { playerId: p.id, kind: picked, x: p.pos.x, z: p.pos.z } });
+        }
       }
-      if (p.alive) applyKnockback(p);
+      if (!p.alive) continue;
+      applyKnockback(p);
+      for (const c of this.coinSystem.collect(this, p)) {
+        this.emit({
+          type: 'pickup',
+          data: { playerId: p.id, kind: c.gold ? 'coin_gold' : 'coin_silver', x: c.x, z: c.z },
+        });
+      }
+      for (const it of autoPickup(this, p)) {
+        this.emit({ type: 'pickup', data: { playerId: p.id, kind: it.kind, x: it.x, z: it.z } });
+      }
     }
+    this.coinSystem.update(this);
+    updateItems(this);
+  }
+
+  emit(e: GameEvent): void {
+    this.events.push(e);
   }
 
   drainEvents(): GameEvent[] {

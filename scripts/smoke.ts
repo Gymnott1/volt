@@ -81,6 +81,10 @@ async function main(): Promise<void> {
   check(a.state.players.get(b.sessionId) !== undefined, 'A sees B in the room');
   check(b.state.players.get(a.sessionId) !== undefined, 'B sees A in the room');
 
+  console.log('World & economy');
+  check(a.state.coins.size >= 50, `map coins spawned (${a.state.coins.size})`);
+  check(a.state.items.size >= 14, `pickup pads present (${a.state.items.size})`);
+
   console.log('Movement (server-authoritative, prediction-exact)');
   const start = b.state.players.get(b.sessionId);
   let predicted: Vec2 = { x: start?.x ?? 0, z: start?.z ?? 0 };

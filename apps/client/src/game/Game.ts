@@ -7,11 +7,15 @@ import {
   ClientMsg,
   INTERPOLATION_DELAY_MS,
   INPUT_SEND_RATE,
+  ITEM_PICKUP_RADIUS,
   ServerMsg,
   TICK_MS,
+  WEAPONS,
   angleFromDir,
+  isWeaponId,
   type InputMessage,
   type KickedEvent,
+  type PickupEvent,
 } from '@street-arena/shared';
 import type { InputController } from '../input/input';
 import type { ArenaRoom } from '../net/connection';
@@ -21,6 +25,10 @@ import type { PlayerView } from '../net/stateTypes';
 import type { ModelLibrary } from '../render/assets';
 import { FollowCamera } from '../render/camera';
 import { CharacterView } from '../render/character';
+import { CoinRenderer } from '../render/coins';
+import { updateCutaway } from '../render/cutaway';
+import { Effects } from '../render/effects';
+import { ItemRenderer } from '../render/items';
 import type { SceneContext } from '../render/scene';
 import type { Hud } from '../ui/hud';
 import type { NameTags } from '../ui/nameTags';
@@ -62,6 +70,10 @@ export class Game {
   private readonly ndc = new THREE.Vector2();
   private kickReason: string | null = null;
   private localRender = { x: 0, z: 0 };
+  private readonly coins = new CoinRenderer();
+  private readonly items: ItemRenderer;
+  private readonly effects = new Effects();
+  private readonly world = new THREE.Group();
 
   constructor(
     private readonly ctx: SceneContext,
@@ -73,6 +85,8 @@ export class Game {
     private readonly callbacks: GameCallbacks,
   ) {
     this.cameraRig = new FollowCamera(ctx.camera);
+    this.items = new ItemRenderer(models);
+    this.world.add(this.coins.group, this.items.group, this.effects.group);
   }
 
   get localId(): string {
@@ -84,8 +98,9 @@ export class Game {
     this.room.onMessage(ServerMsg.Kicked, (m: KickedEvent) => {
       this.kickReason = m.reason;
     });
+    this.room.onMessage(ServerMsg.Pickup, (e: PickupEvent) => this.onPickup(e));
     this.room.onMessage('*', () => {
-      // Effect events are handled by later systems; unknown types are ignored.
+      // Unknown event types are ignored.
     });
     this.room.onLeave((code) => {
       const reason =
@@ -97,6 +112,7 @@ export class Game {
       this.stop();
       this.callbacks.onExit(reason);
     });
+    this.ctx.scene.add(this.world);
     this.input.enabled = true;
     this.input.onScoreboard = (v) => this.hud.setScoreboard(v);
     this.hud.reset();
@@ -113,7 +129,11 @@ export class Game {
     this.input.enabled = false;
     this.input.clear();
     this.hud.setVisible(false);
+    this.hud.setPickupHint(null);
     this.tags.clearAll();
+    this.effects.clear();
+    this.world.removeFromParent();
+    updateCutaway(this.ctx.camera, null);
     for (const r of this.remotes.values()) r.view.dispose();
     this.remotes.clear();
     this.local?.dispose();
@@ -174,6 +194,29 @@ export class Game {
       }
       for (const s of this.sentAt.keys()) if (s <= p.ack) this.sentAt.delete(s);
       this.lastAck = p.ack;
+    }
+  }
+
+  private onPickup(e: PickupEvent): void {
+    const mine = e.playerId === this.localId;
+    switch (e.kind) {
+      case 'coin_gold':
+        this.effects.burst(e.x, 0.6, e.z, 0xffc83d, mine ? 14 : 8, 3, 0.45);
+        break;
+      case 'coin_silver':
+        this.effects.burst(e.x, 0.6, e.z, 0xdfe6ee, mine ? 8 : 5, 2.5, 0.35);
+        break;
+      case 'armor':
+        this.effects.ring(e.x, e.z, 0x4aa8ff, 1.6);
+        this.effects.burst(e.x, 0.8, e.z, 0x4aa8ff, 16, 3);
+        break;
+      case 'medkit':
+        this.effects.ring(e.x, e.z, 0x3ecf6b, 1.6);
+        this.effects.burst(e.x, 0.8, e.z, 0x3ecf6b, 16, 3);
+        break;
+      default:
+        this.effects.ring(e.x, e.z, 0xffb627, 1.4);
+        break;
     }
   }
 
@@ -253,6 +296,7 @@ export class Game {
       this.local.setWeapon(me.weapon);
       this.local.update(dt);
       this.cameraRig.update(pos.x, pos.z, dt);
+      updateCutaway(camera, pos);
       this.hud.updateLocal(me);
       this.tags.update(this.localId, me.name, pos.x, pos.z, me.hp / 100, me.alive, false, camera);
     }
@@ -273,6 +317,25 @@ export class Game {
       r.view.setWeapon(p.weapon);
       r.view.update(dt);
       this.tags.update(id, p.name, s.x, s.z, p.hp / 100, p.alive, p.isBot, camera);
+    }
+
+    // World entities.
+    const t = now / 1000;
+    this.coins.update(state.coins, t);
+    this.items.update(state.items, t);
+    this.effects.update(dt, camera);
+    if (me?.alive) {
+      const near = this.items.nearestWeapon(
+        state.items,
+        this.localRender.x,
+        this.localRender.z,
+        ITEM_PICKUP_RADIUS,
+      );
+      this.hud.setPickupHint(
+        near && isWeaponId(near) ? `Press E to pick up ${WEAPONS[near].displayName}` : null,
+      );
+    } else {
+      this.hud.setPickupHint(null);
     }
 
     const all: PlayerView[] = [];

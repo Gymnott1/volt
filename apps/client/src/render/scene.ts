@@ -1,5 +1,6 @@
 /** Renderer, scene, lights and fog. Only the directional light casts shadows. */
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { WORLD_HALF } from '@street-arena/shared';
 
 export interface GraphicsSettings {
@@ -27,7 +28,13 @@ export class SceneContext {
 
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.5, 200);
 
-    const hemi = new THREE.HemisphereLight(0xdfefff, 0x4a4036, 1.15);
+    // Soft image-based lighting so metals (coins, cars, lamps) read correctly.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.45;
+    pmrem.dispose();
+
+    const hemi = new THREE.HemisphereLight(0xdfefff, 0x4a4036, 0.9);
     this.scene.add(hemi);
 
     this.sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
@@ -72,7 +79,24 @@ export class SceneContext {
     this.camera.updateProjectionMatrix();
   };
 
+  private frames = 0;
+  private fpsWindowStart = performance.now();
+  /** Dev-only render stats (read by scripts/browser-smoke.ts). */
+  readonly stats = { fps: 0, calls: 0, triangles: 0, cam: [0, 0, 0] as number[] };
+
   render(): void {
     this.renderer.render(this.scene, this.camera);
+    if (import.meta.env.DEV) {
+      this.frames += 1;
+      const now = performance.now();
+      if (now - this.fpsWindowStart >= 1000) {
+        this.stats.fps = Math.round((this.frames * 1000) / (now - this.fpsWindowStart));
+        this.frames = 0;
+        this.fpsWindowStart = now;
+      }
+      this.stats.calls = this.renderer.info.render.calls;
+      this.stats.triangles = this.renderer.info.render.triangles;
+      this.stats.cam = this.camera.position.toArray().map((n) => Math.round(n * 10) / 10);
+    }
   }
 }

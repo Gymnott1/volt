@@ -4,6 +4,7 @@
  * `models` provides them and they replace the procedural placeholders automatically.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BOX_PROPS,
   DECOR,
@@ -14,6 +15,7 @@ import {
   type GroundKind,
 } from '@street-arena/shared';
 import type { ModelLibrary } from './assets';
+import { applyCutaway } from './cutaway';
 import { asphaltTexture, crateTexture, facadeTexture, roofTexture, tileTexture } from './textures';
 
 const BUILDING_STYLES: readonly { wall: string; trim: string; glass: string }[] = [
@@ -25,32 +27,58 @@ const BUILDING_STYLES: readonly { wall: string; trim: string; glass: string }[] 
 const CAR_COLORS = [0xd94b3d, 0x2f6fd1, 0xf2c14e, 0xeeeeee, 0x2e9e6a];
 const FACADE_TILE = 3;
 
-/** Box geometry whose UVs are in "tiles" (one tile = FACADE_TILE meters) so textures don't stretch. */
-function tiledBox(w: number, h: number, d: number): THREE.BoxGeometry {
-  const geo = new THREE.BoxGeometry(w, h, d);
+/** A wall/roof plane whose UVs are in tiles (one tile = FACADE_TILE m) so textures never stretch. */
+function tiledPlane(width: number, height: number): THREE.PlaneGeometry {
+  const geo = new THREE.PlaneGeometry(width, height);
   const uv = geo.getAttribute('uv');
-  // Face order: +x, -x, +y, -y, +z, -z (4 vertices each).
-  const faceSize: [number, number][] = [
-    [d, h],
-    [d, h],
-    [w, d],
-    [w, d],
-    [w, h],
-    [w, h],
-  ];
-  for (let f = 0; f < 6; f += 1) {
-    const [fw, fh] = faceSize[f] ?? [1, 1];
-    for (let v = 0; v < 4; v += 1) {
-      const i = f * 4 + v;
-      uv.setXY(
-        i,
-        uv.getX(i) * Math.max(1, Math.round(fw / FACADE_TILE)),
-        uv.getY(i) * Math.max(1, Math.round(fh / FACADE_TILE)),
-      );
-    }
-  }
+  const tu = Math.max(1, Math.round(width / FACADE_TILE));
+  const tv = Math.max(1, Math.round(height / FACADE_TILE));
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * tu, uv.getY(i) * tv);
   uv.needsUpdate = true;
   return geo;
+}
+
+/** The four facade planes + roof of a building, already placed in world space. */
+function buildingFaces(b: BoxProp): { walls: THREE.BufferGeometry[]; roof: THREE.BufferGeometry } {
+  const { cx, cz, w, d } = center(b);
+  const h = b.height;
+  const front = tiledPlane(w, h).translate(cx, h / 2, b.maxZ);
+  const back = tiledPlane(w, h)
+    .rotateY(Math.PI)
+    .translate(cx, h / 2, b.minZ);
+  const right = tiledPlane(d, h)
+    .rotateY(Math.PI / 2)
+    .translate(b.maxX, h / 2, cz);
+  const left = tiledPlane(d, h)
+    .rotateY(-Math.PI / 2)
+    .translate(b.minX, h / 2, cz);
+  const roof = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(cx, h, cz);
+  return { walls: [front, back, right, left], roof };
+}
+
+/** Ground plane with world-space UVs (1 texture repeat per `scale` meters) so zones can be merged. */
+function groundPlane(
+  minX: number,
+  minZ: number,
+  maxX: number,
+  maxZ: number,
+  y: number,
+  scale: number,
+): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ)
+    .rotateX(-Math.PI / 2)
+    .translate((minX + maxX) / 2, y, (minZ + maxZ) / 2);
+  const pos = geo.getAttribute('position');
+  const uv = geo.getAttribute('uv');
+  for (let i = 0; i < pos.count; i += 1) uv.setXY(i, pos.getX(i) / scale, -pos.getZ(i) / scale);
+  uv.needsUpdate = true;
+  return geo;
+}
+
+function merged(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const m = mergeGeometries(geos, false);
+  if (!m) throw new Error('mergeGeometries failed');
+  return m;
 }
 
 function center(b: BoxProp): { cx: number; cz: number; w: number; d: number } {
@@ -121,19 +149,15 @@ function buildGround(): THREE.Group {
     lot: 0.02,
     alley: 0.02,
   };
+  const scales: Record<GroundKind, number> = { road: 8, sidewalk: 2, plaza: 3, lot: 8, alley: 8 };
+  const byKind = new Map<GroundKind, THREE.BufferGeometry[]>();
   for (const zone of GROUND_ZONES) {
-    const w = zone.maxX - zone.minX;
-    const d = zone.maxZ - zone.minZ;
-    const mat = mats[zone.kind].clone();
-    if (mat.map) {
-      mat.map = mat.map.clone();
-      const scale = zone.kind === 'sidewalk' ? 2 : zone.kind === 'plaza' ? 3 : 8;
-      mat.map.repeat.set(w / scale, d / scale);
-      mat.map.needsUpdate = true;
-    }
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set((zone.minX + zone.maxX) / 2, heights[zone.kind], (zone.minZ + zone.maxZ) / 2);
+    const list = byKind.get(zone.kind) ?? [];
+    list.push(groundPlane(zone.minX, zone.minZ, zone.maxX, zone.maxZ, heights[zone.kind], scales[zone.kind]));
+    byKind.set(zone.kind, list);
+  }
+  for (const [kind, geos] of byKind) {
+    const m = new THREE.Mesh(merged(geos), mats[kind]);
     m.receiveShadow = true;
     g.add(m);
   }
@@ -155,34 +179,50 @@ function buildGround(): THREE.Group {
 
 function buildBuildings(): THREE.Group {
   const g = new THREE.Group();
-  const roof = new THREE.MeshStandardMaterial({ map: roofTexture(), roughness: 1 });
-  const wallMats = BUILDING_STYLES.map(
-    (s) => new THREE.MeshStandardMaterial({ map: facadeTexture(s.wall, s.trim, s.glass), roughness: 0.85 }),
+  const roofMat = applyCutaway(new THREE.MeshStandardMaterial({ map: roofTexture(), roughness: 1 }));
+  const wallMats = BUILDING_STYLES.map((st) =>
+    applyCutaway(
+      new THREE.MeshStandardMaterial({ map: facadeTexture(st.wall, st.trim, st.glass), roughness: 0.85 }),
+    ),
   );
-  const barrierMat = new THREE.MeshStandardMaterial({ color: 0xbdb7ad, roughness: 0.9 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd9532b, roughness: 0.7 });
+  const wallsByStyle: THREE.BufferGeometry[][] = wallMats.map(() => []);
+  const roofs: THREE.BufferGeometry[] = [];
+  const barriers: THREE.BufferGeometry[] = [];
+  const stripes: THREE.BufferGeometry[] = [];
 
   for (const b of BOX_PROPS) {
-    if (b.kind !== 'building' && b.kind !== 'barrier') continue;
     const { cx, cz, w, d } = center(b);
     if (b.kind === 'barrier') {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, b.height, d), barrierMat);
-      m.position.set(cx, b.height / 2, cz);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      g.add(m);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.35, d + 0.02), stripeMat);
-      stripe.position.set(cx, b.height - 0.4, cz);
-      g.add(stripe);
-      continue;
+      barriers.push(new THREE.BoxGeometry(w, b.height, d).translate(cx, b.height / 2, cz));
+      stripes.push(new THREE.BoxGeometry(w + 0.02, 0.35, d + 0.02).translate(cx, b.height - 0.4, cz));
+    } else if (b.kind === 'building') {
+      const faces = buildingFaces(b);
+      wallsByStyle[b.variant % wallMats.length]?.push(...faces.walls);
+      roofs.push(faces.roof);
     }
-    const wall = wallMats[b.variant % wallMats.length] ?? wallMats[0];
-    if (!wall) continue;
-    const mesh = new THREE.Mesh(tiledBox(w, b.height, d), [wall, wall, roof, roof, wall, wall]);
-    mesh.position.set(cx, b.height / 2, cz);
+  }
+  wallsByStyle.forEach((geos, i) => {
+    const mat = wallMats[i];
+    if (geos.length === 0 || !mat) return;
+    const mesh = new THREE.Mesh(merged(geos), mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     g.add(mesh);
+  });
+  const roofMesh = new THREE.Mesh(merged(roofs), roofMat);
+  roofMesh.receiveShadow = true;
+  g.add(roofMesh);
+  if (barriers.length > 0) {
+    const bm = new THREE.Mesh(
+      merged(barriers),
+      new THREE.MeshStandardMaterial({ color: 0xbdb7ad, roughness: 0.9 }),
+    );
+    bm.castShadow = true;
+    bm.receiveShadow = true;
+    g.add(bm);
+    g.add(
+      new THREE.Mesh(merged(stripes), new THREE.MeshStandardMaterial({ color: 0xd9532b, roughness: 0.7 })),
+    );
   }
   return g;
 }

@@ -616,6 +616,30 @@ kbd {
   background: var(--hp);
 }
 
+/* ---------- Damage numbers ---------- */
+#damage-numbers {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  overflow: hidden;
+}
+.dmg-number {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-weight: 900;
+  font-size: 20px;
+  color: #ffffff;
+  text-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.55),
+    0 0 6px rgba(0, 0, 0, 0.6);
+  will-change: transform, opacity;
+}
+.dmg-number.mine {
+  color: #ff5a5a;
+}
+
 /* ---------- Damage vignette ---------- */
 #damage-vignette {
   position: fixed;

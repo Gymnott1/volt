@@ -35,8 +35,8 @@ export const DROPPED_COIN_TTL = 30;
 export const GOLD_COIN_SPAWN_CHANCE = 0.1;
 /** Player center → coin center distance for pickup. */
 export const COIN_PICKUP_RADIUS = 0.9;
-/** Max number of coin entities spawned in a single death drop (rest is merged into gold value). */
-export const MAX_DROP_COINS = 40;
+/** Max gold coin entities spawned by one death drop (bounds room state for huge scores). */
+export const MAX_DROP_COINS = 150;
 /** Radius over which dropped coins scatter around the death spot. */
 export const DROP_SCATTER_RADIUS = 1.8;
 

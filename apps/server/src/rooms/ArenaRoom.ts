@@ -87,6 +87,8 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
 
   override onCreate(): void {
     this.setState(new ArenaState());
+    this.world.init();
+    syncState(this.world, this.state);
     this.setPatchRate(TICK_MS);
     this.setSimulationInterval(() => this.tick(), TICK_MS);
 
