@@ -883,3 +883,361 @@ kbd {
   padding: 8px 10px;
   color-scheme: dark;
 }
+
+/* ---------- Minimap ---------- */
+.minimap-wrap {
+  position: absolute;
+  top: 48px;
+  left: 14px;
+  width: clamp(110px, 16vw, 170px);
+  pointer-events: auto;
+  cursor: pointer;
+}
+#minimap {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid rgba(47, 228, 255, 0.45);
+  background: rgba(8, 10, 16, 0.75);
+  box-shadow: 0 0 18px rgba(47, 228, 255, 0.15);
+}
+.minimap-wrap.large {
+  top: 50%;
+  left: 50%;
+  width: min(70vh, 80vw);
+  transform: translate(-50%, -50%);
+  z-index: 12;
+}
+.minimap-wrap.large #minimap {
+  border-radius: 16px;
+}
+.minimap-legend {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--muted);
+  text-shadow: 0 1px 2px #000;
+}
+.lg::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 3px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.lg.you::before {
+  background: #2fe4ff;
+}
+.lg.human::before {
+  background: #ffb02e;
+}
+.lg.bot::before {
+  background: #a7afbd;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+.device-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+/* ---------- Touch controls ---------- */
+#touch-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  touch-action: none;
+  pointer-events: none;
+}
+body.touch-on #touch-layer {
+  pointer-events: auto;
+}
+#touch-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  touch-action: none;
+}
+.touch-stick {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.06);
+  opacity: 0.35;
+  transition: opacity 0.15s;
+}
+#touch-move {
+  left: 18vw;
+  top: 74vh;
+}
+#touch-aim {
+  left: 70vw;
+  top: 74vh;
+}
+.touch-stick.engaged {
+  opacity: 0.9;
+}
+.touch-stick .knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 50px;
+  margin: -25px 0 0 -25px;
+  border-radius: 50%;
+  background: rgba(47, 228, 255, 0.55);
+  box-shadow: 0 0 14px rgba(47, 228, 255, 0.5);
+}
+.touch-stick.aim .knob {
+  background: rgba(255, 63, 208, 0.55);
+  box-shadow: 0 0 14px rgba(255, 63, 208, 0.5);
+}
+.touch-buttons {
+  position: absolute;
+  right: calc(10px + env(safe-area-inset-right));
+  bottom: calc(150px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 8px;
+  pointer-events: auto;
+}
+.tbtn {
+  font: inherit;
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  min-width: 58px;
+  min-height: 44px;
+  padding: 6px 8px;
+  color: var(--text);
+  border-radius: 12px;
+  border: 1px solid rgba(47, 228, 255, 0.35);
+  background: rgba(10, 14, 22, 0.55);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tbtn.big {
+  grid-column: span 2;
+  min-height: 52px;
+  background: rgba(47, 228, 255, 0.25);
+}
+.tbtn.small {
+  min-height: 36px;
+  min-width: 44px;
+}
+.tbtn.pressed {
+  background: rgba(47, 228, 255, 0.55);
+  color: #03141c;
+}
+.btn.inline {
+  width: auto;
+  margin: 0 0 0 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+/* ---------- Responsive ---------- */
+#hud {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+@media (max-width: 900px), (max-height: 560px) {
+  .hud-vitals {
+    width: clamp(150px, 34vw, 240px);
+    left: 12px;
+    bottom: 12px;
+  }
+  .hud-weapon {
+    right: 12px;
+    bottom: 12px;
+    min-width: 120px;
+    padding: 6px 10px;
+  }
+  #weapon-ammo {
+    font-size: 20px;
+  }
+  .hud-top5 {
+    top: auto;
+    bottom: 110px;
+    width: 160px;
+    font-size: 11px;
+  }
+  #killfeed {
+    max-width: 55vw;
+  }
+  .feed-row {
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  #points-value {
+    font-size: 22px;
+  }
+  .menu-card {
+    padding: 18px 16px;
+  }
+  .logo {
+    font-size: clamp(26px, 8vw, 44px);
+  }
+}
+/* ---------- Touch layouts ----------
+   Zones: minimap top-left · points + kill feed top-center · weapon top-right ·
+   buttons right column · sticks lower half · vitals bottom-center (landscape). */
+body.touch-on .minimap-wrap {
+  width: clamp(84px, 14vmin, 120px);
+  top: calc(30px + env(safe-area-inset-top));
+}
+body.touch-on .minimap-legend {
+  display: none;
+}
+body.touch-on .ping {
+  top: calc(6px + env(safe-area-inset-top));
+}
+body.touch-on .hud-points {
+  top: calc(4px + env(safe-area-inset-top));
+  padding: 2px 12px;
+}
+body.touch-on .points-label {
+  font-size: 9px;
+}
+body.touch-on #points-value {
+  font-size: 18px;
+}
+body.touch-on #killfeed {
+  top: calc(52px + env(safe-area-inset-top));
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  max-width: 44vw;
+}
+body.touch-on .hud-weapon {
+  top: calc(6px + env(safe-area-inset-top));
+  bottom: auto;
+  right: calc(8px + env(safe-area-inset-right));
+  min-width: 0;
+  padding: 4px 8px;
+}
+body.touch-on #weapon-name {
+  font-size: 10px;
+}
+body.touch-on #weapon-ammo {
+  font-size: 16px;
+}
+body.touch-on .loadout-slot {
+  font-size: 9px;
+  padding: 2px 5px;
+}
+body.touch-on .hud-vitals {
+  top: auto;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(140px, 26vw, 220px);
+  gap: 4px;
+}
+body.touch-on .bar {
+  height: 16px;
+}
+body.touch-on .bar.armor {
+  height: 10px;
+}
+body.touch-on .bar-label,
+body.touch-on .bar-value {
+  font-size: 10px;
+}
+body.touch-on .touch-buttons {
+  top: calc(96px + env(safe-area-inset-top));
+  bottom: auto;
+}
+body.touch-on .hud-top5,
+body.touch-on .device-hint {
+  display: none;
+}
+body.touch-on #game-canvas {
+  cursor: default;
+}
+@media (max-height: 430px) {
+  body.touch-on .tbtn {
+    min-height: 34px;
+    min-width: 52px;
+    font-size: 10px;
+  }
+  body.touch-on .tbtn.big {
+    min-height: 40px;
+  }
+  body.touch-on .touch-buttons {
+    gap: 5px;
+    top: calc(84px + env(safe-area-inset-top));
+  }
+}
+
+/* ---------- Landscape only ----------
+   Volt District is played in landscape on every screen; portrait shows a rotate prompt. */
+#rotate-overlay {
+  display: none;
+}
+@media (orientation: portrait) {
+  #rotate-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 24px;
+    text-align: center;
+    background: radial-gradient(ellipse at center, #1a2030 0%, var(--bg) 75%);
+  }
+}
+.rotate-phone {
+  width: 54px;
+  height: 92px;
+  border: 3px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 0 22px rgba(47, 228, 255, 0.35);
+  animation: rotate-hint 2.2s ease-in-out infinite;
+}
+@keyframes rotate-hint {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  50%,
+  80% {
+    transform: rotate(90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+.rotate-title {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.rotate-text {
+  color: var(--muted);
+  font-size: 14px;
+  max-width: 280px;
+}
+body.touch-on .bar.stamina {
+  height: 5px;
+}

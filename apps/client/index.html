@@ -2,7 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Volt District</title>
     <meta
       name="description"
@@ -17,10 +22,36 @@
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/og-image.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
+    <!-- Landscape only: shown on any screen held in portrait -->
+    <div id="rotate-overlay" role="dialog" aria-label="Rotate your device">
+      <div class="rotate-phone"></div>
+      <div class="rotate-title">Rotate to landscape</div>
+      <div class="rotate-text">
+        Volt District is played in landscape. Turn your device sideways to continue.
+      </div>
+    </div>
     <div id="nametags"></div>
+    <!-- Touch controls (shown on touch devices) -->
+    <div id="touch-layer"></div>
+    <div id="touch-ui" class="hidden">
+      <div id="touch-move" class="touch-stick"><div class="knob"></div></div>
+      <div id="touch-aim" class="touch-stick aim"><div class="knob"></div></div>
+      <div class="touch-buttons">
+        <button type="button" class="tbtn small" data-touch="pause">II</button>
+        <button type="button" class="tbtn small" data-touch="scores">SCORES</button>
+        <button type="button" class="tbtn big" data-touch="jump">JUMP</button>
+        <button type="button" class="tbtn" data-touch="roll">ROLL</button>
+        <button type="button" class="tbtn" data-touch="crouch">CROUCH</button>
+        <button type="button" class="tbtn" data-touch="grenade">NADE</button>
+        <button type="button" class="tbtn" data-touch="interact">USE</button>
+        <button type="button" class="tbtn" data-touch="reload">RELOAD</button>
+        <button type="button" class="tbtn" data-touch="swap">SWAP</button>
+      </div>
+    </div>
     <div id="damage-numbers"></div>
     <div id="damage-vignette"></div>
 
@@ -78,7 +109,8 @@
         </div>
         <p class="rating-badge">Rated 15+ · 18+ in Kenya</p>
         <p id="mobile-notice" class="mobile-notice hidden">
-          Desktop recommended — touch controls are coming soon.
+          Touch controls are on — played in landscape.
+          <button id="fullscreen-btn" type="button" class="btn ghost inline">Full screen</button>
         </p>
       </div>
     </div>
@@ -173,6 +205,13 @@
         <ol id="top5-list"></ol>
       </div>
       <div id="ping" class="ping">— ms</div>
+      <div class="minimap-wrap" id="minimap-wrap">
+        <canvas id="minimap" width="300" height="300"></canvas>
+        <div class="minimap-legend">
+          <span class="lg you">You</span><span class="lg human">Players</span><span class="lg bot">AI</span>
+        </div>
+      </div>
+      <div id="device-hint" class="device-hint"></div>
       <div id="pickup-hint" class="pickup-hint hidden"></div>
       <div id="scoreboard" class="scoreboard hidden">
         <table>

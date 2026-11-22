@@ -25,7 +25,8 @@
     "test:perf": "VITEST_PERF=1 vitest run --reporter=verbose",
     "smoke": "tsx scripts/smoke.ts",
     "smoke:bots": "tsx scripts/smoke-bots.ts",
-    "smoke:browser": "tsx scripts/browser-smoke.ts"
+    "smoke:browser": "tsx scripts/browser-smoke.ts",
+    "smoke:mobile": "tsx scripts/mobile-smoke.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

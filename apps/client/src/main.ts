@@ -61,7 +61,32 @@ async function boot(): Promise<void> {
   const menu = new MainMenu();
   const pause = new PauseMenu();
   const ageGate = new AgeGate();
-  show(byId<HTMLParagraphElement>('mobile-notice'), isTouchDevice());
+  // Touch devices: show touch notes + full-screen button; touch controls appear in game.
+  const touchDevice = isTouchDevice();
+  show(byId<HTMLParagraphElement>('mobile-notice'), touchDevice);
+  /** Full screen + landscape lock where the browser allows it (touch devices). */
+  const goLandscape = (): void => {
+    const lock = (): void => {
+      const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      void orientation.lock?.('landscape').catch(() => undefined);
+    };
+    if (document.fullscreenElement) lock();
+    else void document.documentElement.requestFullscreen?.().then(lock, () => undefined);
+  };
+  byId<HTMLButtonElement>('fullscreen-btn').addEventListener('click', goLandscape);
+  const applyDevice = (d: string): void => {
+    const touchOn = d === 'touch';
+    document.body.classList.toggle('touch-on', touchOn);
+    input.touch.setVisible(touchOn && game !== null);
+    const hint = byId<HTMLDivElement>('device-hint');
+    hint.textContent =
+      d === 'gamepad'
+        ? 'Gamepad: LS move · RS aim · RT attack · LT sprint · A jump · B roll · X use · Y swap · RB grenade · D-pad camera'
+        : 'Shift sprint · Space jump · V roll · C crouch · F grenade · Q swap · Z/X rotate · wheel zoom · M map';
+  };
+  input.onDeviceChange = applyDevice;
+  if (touchDevice) input.device = 'touch';
+  applyDevice(input.device);
 
   /**
    * Guest login with the age gate: first-time players confirm their age before the request;
@@ -132,6 +157,7 @@ async function boot(): Promise<void> {
 
   const setPaused = (paused: boolean): void => {
     pause.setOpen(paused);
+    input.touch.setVisible(!paused && game !== null && input.device === 'touch');
     input.enabled = !paused && game !== null;
     if (paused) input.clear();
   };
@@ -144,6 +170,7 @@ async function boot(): Promise<void> {
   };
 
   menu.onPlay = (name) => {
+    if (touchDevice) goLandscape();
     audio.unlock();
     audio.play('click');
     menu.setBusy(true);
@@ -168,6 +195,7 @@ async function boot(): Promise<void> {
         });
         game.setCameraShake(settingsPanel.current.cameraShake);
         game.start();
+        applyDevice(input.device);
       } catch (err) {
         const msg =
           err instanceof ApiError

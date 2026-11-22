@@ -76,6 +76,8 @@ export class SceneContext {
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // Near-square landscape screens (tablets) get a slightly wider field of view.
+    this.camera.fov = w / h < 1.4 ? 50 : 45;
     this.camera.updateProjectionMatrix();
   };
 

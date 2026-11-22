@@ -11,6 +11,7 @@ import {
   ServerMsg,
   TICK_MS,
   WEAPONS,
+  angleDiff,
   angleFromDir,
   jumpHeight,
   isWeaponId,
@@ -29,7 +30,8 @@ import {
 import type { AudioEngine } from '../audio/audio';
 import { DeathScreen } from '../ui/deathScreen';
 import { Feedback } from './feedback';
-import type { InputController } from '../input/input';
+import type { InputController, InputDevice } from '../input/input';
+import { Minimap, type MinimapPlayer } from '../ui/minimap';
 import type { ArenaRoom } from '../net/connection';
 import { SnapshotBuffer } from '../net/interpolation';
 import { Predictor } from '../net/prediction';
@@ -86,6 +88,8 @@ export class Game {
   private kickReason: string | null = null;
   private localRender = { x: 0, z: 0 };
   private aimDist = 0;
+  private device: InputDevice = 'kbm';
+  private readonly minimap = new Minimap();
   private localSprinting = false;
   private readonly coins = new CoinRenderer();
   private readonly items: ItemRenderer;
@@ -138,6 +142,11 @@ export class Game {
     return p ? { x: p.x, z: p.z } : undefined;
   }
 
+  /** Small (phone) screens start a little more zoomed out. */
+  private readonly fitCamera = (): void => {
+    this.cameraRig.setBaseDistance(window.innerHeight < 500 ? 15.5 : 14);
+  };
+
   /** Applies settings that can change mid-game. */
   setCameraShake(enabled: boolean): void {
     this.cameraRig.shakeEnabled = enabled;
@@ -174,6 +183,8 @@ export class Game {
       this.callbacks.onExit(reason);
     });
     this.ctx.scene.add(this.world);
+    this.fitCamera();
+    window.addEventListener('resize', this.fitCamera);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.input.enabled = true;
     this.input.onScoreboard = (v) => this.hud.setScoreboard(v);
@@ -196,6 +207,7 @@ export class Game {
     this.tags.clearAll();
     this.effects.clear();
     this.world.removeFromParent();
+    window.removeEventListener('resize', this.fitCamera);
     updateCutaway(this.ctx.camera, null);
     for (const r of this.remotes.values()) r.view.dispose();
     this.remotes.clear();
@@ -266,6 +278,31 @@ export class Game {
     return this.room.state.players.get(this.localId);
   }
 
+  /**
+   * Light aim assist for stick / touch players: snaps toward the nearest visible enemy within
+   * ~20° and 16 m. Only changes the aim *input* (the server still validates every hit).
+   */
+  private assistAim(): void {
+    let best: { a: number; d: number; score: number } | null = null;
+    for (const [id, r] of this.remotes) {
+      const p = this.room.state.players.get(id);
+      if (!p?.alive) continue;
+      const dx = r.lastX - this.localRender.x;
+      const dz = r.lastZ - this.localRender.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 16 || d < 0.3) continue;
+      const a = Math.atan2(dz, dx);
+      const off = Math.abs(angleDiff(this.aim, a));
+      if (off > 0.36) continue;
+      const score = off + d * 0.01;
+      if (!best || score < best.score) best = { a, d, score };
+    }
+    if (best) {
+      this.aim = best.a;
+      this.aimDist = best.d;
+    }
+  }
+
   private updateAim(): void {
     this.raycaster.setFromCamera(this.ndc, this.ctx.camera);
     if (this.raycaster.ray.intersectPlane(this.aimPlane, this.aimPoint)) {
@@ -280,11 +317,24 @@ export class Game {
   private inputStep(now: number): void {
     const me = this.localState();
     const s = this.input.sample();
-    this.ndc.set(s.mouseNdcX, s.mouseNdcY);
-    this.updateAim();
-    this.seq += 1;
-    // Movement is relative to the camera: W always walks away from it.
+    this.device = s.device;
+    // Movement is relative to the camera: W / stick-up always walks away from it.
     const move = cameraRelative(s.moveX, s.moveZ, this.cameraRig.yaw);
+    if (s.aimStick) {
+      // Twin-stick aim: stick direction through the camera; push further = throw further.
+      const a = cameraRelative(s.aimStick.x, s.aimStick.z, this.cameraRig.yaw);
+      this.aim = Math.atan2(a.z, a.x);
+      this.aimDist = 4 + 11 * Math.min(1, Math.hypot(s.aimStick.x, s.aimStick.z));
+    } else if (s.device === 'kbm') {
+      this.ndc.set(s.mouseNdcX, s.mouseNdcY);
+      this.updateAim();
+    } else if (Math.hypot(move.x, move.z) > 0.2) {
+      // No aim input on pad / touch: face where you move.
+      this.aim = Math.atan2(move.z, move.x);
+      this.aimDist = 8;
+    }
+    if (s.device !== 'kbm' && (s.attack || s.aimStick || s.throw)) this.assistAim();
+    this.seq += 1;
     const msg: InputMessage = {
       seq: this.seq,
       moveX: Math.round(move.x * 1000) / 1000,
@@ -316,6 +366,10 @@ export class Game {
         this.audio.play('throw');
       }
     }
+  }
+
+  private useKey(): string {
+    return this.device === 'gamepad' ? 'Press X' : this.device === 'touch' ? 'Tap USE' : 'Press E';
   }
 
   /** Plays our own attack animation/sound immediately (the server still decides the outcome). */
@@ -446,8 +500,8 @@ export class Game {
         const current = slot === 'melee' ? me.meleeWeapon : slot === 'gun' ? me.gunWeapon : '';
         hint =
           current && isWeaponId(current)
-            ? `Press E to swap ${WEAPONS[current].displayName} for ${WEAPONS[near].displayName}`
-            : `Press E to pick up ${WEAPONS[near].displayName}`;
+            ? `${this.useKey()} to swap ${WEAPONS[current].displayName} for ${WEAPONS[near].displayName}`
+            : `${this.useKey()} to pick up ${WEAPONS[near].displayName}`;
       }
       this.hud.setPickupHint(hint);
     } else {
@@ -456,6 +510,14 @@ export class Game {
 
     const all: PlayerView[] = [];
     state.players.forEach((p) => all.push(p));
+
+    // Minimap: only players the server sends us (hidden players stay hidden).
+    const dots: MinimapPlayer[] = [];
+    for (const [id, r] of this.remotes) {
+      const p = state.players.get(id);
+      if (p) dots.push({ x: r.lastX, z: r.lastZ, isBot: p.isBot, alive: p.alive });
+    }
+    this.minimap.draw(this.localRender.x, this.localRender.z, this.cameraRig.yaw, this.aim, dots);
     this.hud.updatePlayers(all, this.localId);
     this.hud.setPing(this.pingMs);
     this.hud.tick(now);

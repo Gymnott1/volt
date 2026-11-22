@@ -1,0 +1,11 @@
+{
+  "name": "Volt District",
+  "short_name": "Volt District",
+  "description": "Fast online 3D street brawler in a neon city.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#14161c",
+  "theme_color": "#14161c",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
