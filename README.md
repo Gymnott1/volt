@@ -3,6 +3,9 @@
 A fast, browser-based 3D online street brawler. Open the link, type a name, fight. Grab coins and
 weapons, knock out other players, and climb the leaderboard. When you die you drop half your points.
 
+- **Controls:** WASD move · Shift sprint · Space jump · C / right click dodge roll · mouse aim ·
+  left click attack · F grenade · 1/2/3, Q or wheel switch fists / melee / gun · E pick up ·
+  G drop · R reload · Tab scoreboard · Esc menu.
 - **Server-authoritative:** the browser sends only inputs. The server decides movement, hits, ammo,
   pickups, points and every database write.
 - **Stack:** TypeScript everywhere, with Vite + Three.js on the client, Colyseus 0.16 + Express on the server, and Prisma +
@@ -96,7 +99,7 @@ frames, so no extra client message is needed. Hitscan checks rewind targets by t
 
 ## Assets
 
-The game uses real **CC0** low-poly models: animated people, guns, a bat and a medkit from Quaternius,
+The game uses real **CC0** models: 9 animated street characters, guns, melee weapons, grenades and a medkit from Quaternius,
 plus cars, buildings, street furniture and crates from Kenney. They live in `apps/client/public/assets/models/`,
 with every pack listed in [CREDITS.md](CREDITS.md). Sounds are synthesised in code.
 

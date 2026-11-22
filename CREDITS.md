@@ -10,17 +10,18 @@ All files live in `apps/client/public/assets/models/`. Each pack's license file 
 
 | Folder | Pack | Author | Source |
 |---|---|---|---|
-| `characters/` (8 animated people: idle, run, punch, sword slash, death) | Animated Men Pack + Animated Women Pack | Quaternius | quaternius.com · poly.pizza/bundle/Animated-Men-Pack-DAC9SDgMQT · poly.pizza/bundle/Animated-Women-Pack-HHSKxnk1mY |
-| `weapons/pistol.glb`, `shotgun.glb`, `knife.glb`, `items/medkit.glb` | Toon Shooter Game Kit | Quaternius | poly.pizza/bundle/Toon-Shooter-Game-Kit-qraiSXoAru |
-| `weapons/bat.glb`, `street/hydrant.glb`, `street/trash-bags.glb` | Post-Apocalypse Pack | Quaternius | poly.pizza/bundle/Post-Apocolypse-Pack-jg0We8Clu0 |
+| `characters/` (9 street characters: casual, hoodie, punk, business, worker, SWAT, women casual/punk/dress) + `animations/humanoid.glb` (shared clips: idle, walk, run, strafe, punches, kick, slash, gun idle/aim/shoot, roll, hit, death) | Ultimate Modular Men Pack + Ultimate Modular Women Pack | Quaternius | quaternius.com · poly.pizza/bundle/Ultimate-Modular-Men-Pack-ZiH8muWqwQ · poly.pizza/bundle/Ultimate-Modular-Women-Pack-aCBDXDdTNN (CC0 models only) |
+| `weapons/pistol.glb`, `shotgun.glb`, `knife.glb`, `smg.glb`, `rifle.glb`, `sniper.glb`, `grenade.glb`, `items/medkit.glb` | Toon Shooter Game Kit | Quaternius | poly.pizza/bundle/Toon-Shooter-Game-Kit-qraiSXoAru |
+| `weapons/bat.glb`, `axe.glb`, `street/hydrant.glb`, `street/trash-bags.glb` | Post-Apocalypse Pack | Quaternius | poly.pizza/bundle/Post-Apocolypse-Pack-jg0We8Clu0 |
 | `cars/` | Car Kit | Kenney | kenney.nl/assets/car-kit |
 | `buildings/`, `buildings-low/` | City Kit (Commercial) | Kenney | kenney.nl/assets/city-kit-commercial |
 | `street/dumpster.glb`, `light-curved.glb`, `construction-barrier.glb`, `construction-cone.glb` | City Kit (Roads) | Kenney | kenney.nl/assets/city-kit-roads |
 | `crates/` | Survival Kit | Kenney | kenney.nl/assets/survival-kit |
 | `nature/` | City Kit (Suburban) | Kenney | kenney.nl/assets/city-kit-suburban |
 
-Only the CC0 models of these bundles are used (a few CC-BY models in the Post-Apocalypse pack were
-deliberately left out).
+Only the CC0 models of these bundles are used (models listed as CC-BY on poly.pizza were
+deliberately left out). Character files were optimised for the web: animations stripped from each
+model and shared in one file, skin weights/joints stored as bytes — geometry is unchanged.
 
 ## Original work
 

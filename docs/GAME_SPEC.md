@@ -322,3 +322,38 @@ Drivable cars · destructible cars · mobile touch controls · accounts with pas
 - **Database:** managed Postgres (Neon, Supabase, Railway). Run `prisma migrate deploy` on release.
 - **Client:** static build (`vite build`) on Netlify / Vercel / Cloudflare Pages, with `VITE_SERVER_URL` pointing at the server.
 - **Monitoring:** log room count, player count, tick time, and errors. `/health` endpoint for uptime checks.
+
+---
+
+## 12. v1.1 additions (requested after v1)
+
+These extend or override v1 rules where noted. Numbers live in `packages/shared` as before.
+
+### 12.1 Movement
+| Action | Key | Rules |
+|---|---|---|
+| Sprint | Shift (hold) | 8.2 m/s; stamina 100, drains 28/s, regenerates 22/s after 0.8 s without spending. No sprint while attacking/reloading. |
+| Jump | Space | 0.62 s arc, 1.1 m high. Clears props lower than 0.85 m (benches, trash bags, hydrants), not crates or cars. Melee can't hit a player above 0.55 m. |
+| Dodge roll | C / right click | 11 m/s for 0.45 s in the move direction (or the aim direction). Invulnerable for the first 0.32 s. Costs 30 stamina, 0.9 s cooldown. No attacking mid-roll. |
+
+All of it is simulated by the server from inputs (`jump`, `roll` and `sprint` intents) and predicted by the client with the same shared code (`mover.ts`).
+
+### 12.2 Weapons and loadout (overrides "one weapon + fists")
+- A player carries **fists, one melee weapon and one gun**, plus up to 3 grenades. Switch with 1 / 2 / 3, Q or the mouse wheel; a switch takes 0.25 s. **G** drops the active weapon.
+- Picking up a weapon puts it in its slot. The weapon previously in that slot drops with its ammo or durability. On death, both slots drop.
+- New weapons:
+
+| Weapon | Type | Damage | Range | Cooldown | Ammo / durability | Notes |
+|---|---|---|---|---|---|---|
+| Fire Axe | Melee | 34 | 1.9 m | 0.95 s | 10 swings | 100° arc, 2 targets |
+| SMG | Hitscan | 9 | 22 m | 0.085 s | 30 / 90, 1.7 s reload | Fixed recoil pattern, 6°. Falloff after 12 m. |
+| Assault Rifle | Hitscan | 15 | 32 m | 0.13 s | 25 / 75, 2.1 s reload | Recoil 2.5° |
+| Sniper Rifle | Hitscan | 85 | 50 m | 1.35 s | 5 / 10, 2.6 s reload | |
+| Grenade | Throwable (F) | 80 → 15 | 3–15 m throw, 4.5 m blast | 0.8 s | Carry 3, +2 per pickup | 1.6 s fuse. Blast is blocked by walls and cars. Knockback. Thrower takes 50%. |
+
+- Grenades travel toward the cursor distance (the `aimDist` intent, clamped by the server) and stop short of walls. The server decides the landing point and the blast.
+- New pads: SMG ×2, rifle, sniper, axe, grenades ×2.
+
+### 12.3 Presentation
+- Characters: 9 CC0 Quaternius "Ultimate Modular" street characters with layered animation (legs and upper body). The body faces the run direction and turns to the aim while attacking or standing with a gun.
+- Cars are 4.0 × 2.3 m (matching the CC0 car models). Fire hydrants and trash bags are low props that don't stop bullets.

@@ -77,3 +77,6 @@ client boot errors) and make them pass.
   WebSocket ping frames (protocol level), so the client still sends inputs only.
 - Death drops above 150 gold coins are capped (excess value leaves play) to bound room state.
 - One server process: rooms are in memory (no Redis presence in v1).
+- v1.1 (see spec §12): jump / sprint / roll live in shared `mover.ts` (server + prediction);
+  loadout = fists + melee + gun + grenades; grenades are server entities (landing + blast decided
+  server-side). Characters share one animation file (`models/animations/humanoid.glb`).
