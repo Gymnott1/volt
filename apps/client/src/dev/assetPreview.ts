@@ -8,11 +8,16 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import assetList from 'virtual:asset-list';
 
 import { characterPreview } from './characterPreview';
+import { mapPreview } from './mapPreview';
 
 const params = new URLSearchParams(location.search);
 if (params.get('mode') === 'characters') {
   await characterPreview();
   throw new Error('stop'); // characters mode replaces the model grid
+}
+if (params.get('mode') === 'map') {
+  await mapPreview();
+  throw new Error('stop');
 }
 const filter = params.get('filter') ?? '';
 const files = assetList.filter((f) => f.endsWith('.glb') && f.includes(filter));

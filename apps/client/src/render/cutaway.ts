@@ -29,7 +29,14 @@ export function applyCutaway<T extends THREE.Material>(mat: T): T {
       .replace('#include <common>', '#include <common>\nvarying vec3 vCutWorld;')
       .replace(
         '#include <project_vertex>',
-        '#include <project_vertex>\nvCutWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        [
+          '#include <project_vertex>',
+          '#ifdef USE_INSTANCING',
+          'vCutWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;',
+          '#else',
+          'vCutWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+          '#endif',
+        ].join('\n'),
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -47,9 +54,18 @@ uniform float uCutEnabled;`,
     vec3 seg = uCutTarget - uCutCamera;
     float t = clamp(dot(vCutWorld - uCutCamera, seg) / max(dot(seg, seg), 1e-4), 0.0, 1.0);
     float d = length(vCutWorld - (uCutCamera + seg * t));
-    float radius = mix(1.5, 3.6, t);
-    float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-    if (t < 0.94 && d < radius - dither * 0.9) discard;
+    float radius = mix(2.0, 4.2, t);
+    // Ordered 4x4 Bayer dither: a clean, deliberate-looking fade instead of noise.
+    int bx = int(mod(gl_FragCoord.x, 4.0));
+    int by = int(mod(gl_FragCoord.y, 4.0));
+    int idx = bx + by * 4;
+    float bayer = float(
+      idx == 0 ? 0 : idx == 1 ? 8 : idx == 2 ? 2 : idx == 3 ? 10 :
+      idx == 4 ? 12 : idx == 5 ? 4 : idx == 6 ? 14 : idx == 7 ? 6 :
+      idx == 8 ? 3 : idx == 9 ? 11 : idx == 10 ? 1 : idx == 11 ? 9 :
+      idx == 12 ? 15 : idx == 13 ? 7 : idx == 14 ? 13 : 5) / 16.0;
+    float fade = smoothstep(radius - 1.4, radius, d); // 0 = fully cut, 1 = solid
+    if (t < 0.96 && fade < bayer) discard;
   }`,
       );
   };

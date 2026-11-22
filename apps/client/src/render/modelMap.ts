@@ -92,6 +92,13 @@ export function buildModelBuildings(models: ModelLibrary, extraBoxes: BoxProp[] 
         const pool = touching.length > 0 && !skyline.has(b.id) ? detailed : low;
         const template = pool[h % pool.length];
         if (!template) continue;
+        // The camera sits ~8 m south and 11.5 m up of the player, looking north. A building
+        // south of open ground hides the player unless it's low near that edge, so the allowed
+        // height grows with distance from the open ground to its north (a stepped skyline).
+        const natural = naturalHeight(template, tw, td, FACE_ROT[face]);
+        const openNorthZ = faces.has('N') ? b.minZ : b.minZ >= INTERIOR.maxZ ? INTERIOR.maxZ : null;
+        const tileMinZ = b.minZ + td * j;
+        const cap = openNorthZ === null ? 24 : Math.min(24, 4 + 1.3 * (tileMinZ - openNorthZ));
         placements.push({
           template,
           matrix: fitMatrix(template, {
@@ -100,12 +107,22 @@ export function buildModelBuildings(models: ModelLibrary, extraBoxes: BoxProp[] 
             w: tw,
             d: td,
             rotY: FACE_ROT[face],
+            h: Math.max(3.2, Math.min(natural, cap)),
           }),
         });
       }
     }
   }
   return renderPlacements(placements, { cutaway: true });
+}
+
+/** Height a template gets when fitted to a footprint without a height override. */
+function naturalHeight(t: THREE.Object3D, w: number, d: number, rotY: number): number {
+  const b = templateBounds(t);
+  const quarter = Math.abs(Math.round(rotY / (Math.PI / 2))) % 2 === 1;
+  const sx = (quarter ? d : w) / Math.max(b.size.x, 1e-6);
+  const sz = (quarter ? w : d) / Math.max(b.size.z, 1e-6);
+  return b.size.y * ((sx + sz) / 2);
 }
 
 /** Decorative buildings outside the walls so the continued street ends aren't empty. */
@@ -126,6 +143,8 @@ export function skylineBoxes(): BoxProp[] {
     mk('sky-w-s', -58, 7, -40, 30),
     mk('sky-e-n', 40, -30, 58, -7),
     mk('sky-e-s', 40, 7, 58, 30),
+    mk('sky-n', -58, -62, 58, -40),
+    mk('sky-s', -58, 40, 58, 62),
   ];
 }
 
