@@ -1,0 +1,109 @@
+import { BOT_FILL_TARGET, mulberry32 } from '@street-arena/shared';
+import { describe, expect, it } from 'vitest';
+import { World } from '../sim/World.js';
+import { BotBrain, desiredBotCount, pickBotName, resetBotPathBudget } from './bots.js';
+import { freshWeapon } from './pickups.js';
+
+function botWorld(): { w: World; brain: BotBrain } {
+  const w = new World({ rand: mulberry32(7) });
+  w.init();
+  w.addPlayer({ id: 'bot', accountId: null, name: '[BOT] Test', isBot: true });
+  return { w, brain: new BotBrain('bot') };
+}
+
+function run(w: World, brain: BotBrain, ticks: number): void {
+  for (let i = 0; i < ticks; i += 1) {
+    const bot = w.players.get('bot');
+    resetBotPathBudget();
+    if (bot) w.pushInput('bot', brain.think(w, bot));
+    w.step();
+  }
+}
+
+describe('bot fill', () => {
+  it('fills to 6 total while fewer than 6 humans play, none when empty', () => {
+    expect(desiredBotCount(0)).toBe(0);
+    expect(desiredBotCount(1)).toBe(BOT_FILL_TARGET - 1);
+    expect(desiredBotCount(5)).toBe(1);
+    expect(desiredBotCount(6)).toBe(0);
+    expect(desiredBotCount(20)).toBe(0);
+  });
+  it('bot names carry the [BOT] prefix and are unique', () => {
+    const taken = new Set<string>();
+    for (let i = 0; i < 10; i += 1) {
+      const n = pickBotName(taken, Math.random);
+      expect(n.startsWith('[BOT] ')).toBe(true);
+      expect(taken.has(n)).toBe(false);
+      taken.add(n);
+    }
+  });
+});
+
+describe('bot behaviour (through the real systems)', () => {
+  it('collects coins when nothing else is going on', () => {
+    const { w, brain } = botWorld();
+    run(w, brain, 20 * 30);
+    expect(w.players.get('bot')?.points ?? 0).toBeGreaterThan(0);
+  });
+
+  it('attacks a nearby visible player and deals damage', () => {
+    const { w, brain } = botWorld();
+    const bot = w.players.get('bot');
+    const victim = w.addPlayer({ id: 'h', accountId: null, name: 'Human', isBot: false });
+    if (!bot) throw new Error('bot missing');
+    bot.pos = { x: -12, z: 0 };
+    victim.pos = { x: -8, z: 0 };
+    victim.protectedUntil = 0;
+    bot.protectedUntil = 0;
+    w.time = 5;
+    run(w, brain, 20 * 6);
+    expect(brain.state === 'attack' || victim.hp < 100 || !victim.alive).toBe(true);
+    expect(victim.hp < 100 || victim.deaths > 0).toBe(true);
+  });
+
+  it('flees when HP is low', () => {
+    const { w, brain } = botWorld();
+    const bot = w.players.get('bot');
+    const enemy = w.addPlayer({ id: 'h', accountId: null, name: 'Human', isBot: false });
+    if (!bot) throw new Error('bot missing');
+    bot.pos = { x: -12, z: 0 };
+    enemy.pos = { x: -9, z: 0 };
+    enemy.protectedUntil = 0;
+    bot.hp = 15;
+    w.time = 5;
+    const d0 = Math.hypot(bot.pos.x - enemy.pos.x, bot.pos.z - enemy.pos.z);
+    run(w, brain, 20);
+    expect(brain.state).toBe('flee');
+    expect(Math.hypot(bot.pos.x - enemy.pos.x, bot.pos.z - enemy.pos.z)).toBeGreaterThan(d0);
+  });
+
+  it('cannot move faster than a human (same movement system)', () => {
+    const { w, brain } = botWorld();
+    const bot = w.players.get('bot');
+    if (!bot) throw new Error('bot missing');
+    let prev = { ...bot.pos };
+    let maxStep = 0;
+    for (let i = 0; i < 200; i += 1) {
+      resetBotPathBudget();
+      w.pushInput('bot', brain.think(w, bot));
+      w.step();
+      maxStep = Math.max(maxStep, Math.hypot(bot.pos.x - prev.x, bot.pos.z - prev.z));
+      prev = { ...bot.pos };
+    }
+    expect(maxStep).toBeLessThanOrEqual(6 * (1 / 20) + 1e-6);
+  });
+
+  it('uses guns at range', () => {
+    const { w, brain } = botWorld();
+    const bot = w.players.get('bot');
+    const victim = w.addPlayer({ id: 'h', accountId: null, name: 'Human', isBot: false });
+    if (!bot) throw new Error('bot missing');
+    bot.weapon = freshWeapon('pistol');
+    bot.pos = { x: -20, z: 0 };
+    victim.pos = { x: -12, z: 0 };
+    victim.protectedUntil = 0;
+    w.time = 5;
+    run(w, brain, 20 * 3);
+    expect(bot.weapon.mag + bot.weapon.reserve).toBeLessThan(48);
+  });
+});

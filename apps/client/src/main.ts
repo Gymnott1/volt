@@ -1,26 +1,42 @@
-/** Entry point: loading screen → main menu → game session. */
+/** Entry point: loading screen → main menu → game session (+ settings / Esc menu). */
 import './styles.css';
 import { AudioEngine } from './audio/audio';
+import { Game } from './game/Game';
 import { InputController } from './input/input';
 import { ApiError, loginGuest } from './net/api';
 import { joinArena } from './net/connection';
 import { loadAssets } from './render/assets';
 import { buildMap } from './render/mapBuilder';
 import { SceneContext } from './render/scene';
-import { Game } from './game/Game';
-import { byId } from './ui/dom';
+import { byId, show } from './ui/dom';
 import { Hud } from './ui/hud';
 import { LoadingScreen } from './ui/loading';
 import { MainMenu } from './ui/menu';
 import { NameTags } from './ui/nameTags';
+import { PauseMenu } from './ui/pauseMenu';
+import { SettingsPanel, type Settings } from './ui/settings';
+
+function isTouchDevice(): boolean {
+  return window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(pointer: fine)').matches;
+}
 
 async function boot(): Promise<void> {
   const loading = new LoadingScreen();
   loading.setProgress(0.05, 'Starting engine…');
 
+  const settingsPanel = new SettingsPanel();
   const canvas = byId<HTMLCanvasElement>('game-canvas');
   const ctx = new SceneContext(canvas);
-  ctx.applySettings({ shadows: true, pixelRatio: 2 });
+  const audio = new AudioEngine();
+  let game: Game | null = null;
+
+  const applySettings = (s: Settings): void => {
+    ctx.applySettings({ shadows: s.shadows, pixelRatio: s.pixelRatio });
+    audio.setVolumes({ master: s.masterVolume, sfx: s.sfxVolume });
+    game?.setCameraShake(s.cameraShake);
+  };
+  applySettings(settingsPanel.current);
+  settingsPanel.onChange = applySettings;
 
   const models = await loadAssets((f) =>
     loading.setProgress(0.05 + f * 0.8, `Loading assets… ${Math.round(f * 100)}%`),
@@ -41,8 +57,8 @@ async function boot(): Promise<void> {
   const hud = new Hud();
   const tags = new NameTags();
   const menu = new MainMenu();
-  const audio = new AudioEngine();
-  let game: Game | null = null;
+  const pause = new PauseMenu();
+  show(byId<HTMLParagraphElement>('mobile-notice'), isTouchDevice());
 
   // Slowly orbit the map behind the menu.
   let menuAngle = 0;
@@ -56,9 +72,23 @@ async function boot(): Promise<void> {
   };
 
   const showMenu = (message?: string): void => {
+    pause.setOpen(false);
     menu.show(message);
     cancelAnimationFrame(menuRaf);
     menuRaf = requestAnimationFrame(menuLoop);
+  };
+
+  const setPaused = (paused: boolean): void => {
+    pause.setOpen(paused);
+    input.enabled = !paused && game !== null;
+    if (paused) input.clear();
+  };
+
+  const leaveGame = (): void => {
+    const g = game;
+    game = null;
+    setPaused(false);
+    if (g) void g.leave().then(() => showMenu());
   };
 
   menu.onPlay = (name) => {
@@ -67,6 +97,7 @@ async function boot(): Promise<void> {
     menu.setBusy(true);
     void (async () => {
       try {
+        // Returning players keep their account: the stored token is sent along and refreshed.
         const session = await loginGuest(name);
         const room = await joinArena(session.token);
         cancelAnimationFrame(menuRaf);
@@ -75,9 +106,11 @@ async function boot(): Promise<void> {
         game = new Game(ctx, models, room, input, hud, tags, audio, {
           onExit: (reason) => {
             game = null;
+            setPaused(false);
             showMenu(reason ?? undefined);
           },
         });
+        game.setCameraShake(settingsPanel.current.cameraShake);
         game.start();
       } catch (err) {
         const msg =
@@ -85,19 +118,29 @@ async function boot(): Promise<void> {
             ? err.message
             : err instanceof Error && err.message
               ? err.message
-              : 'Could not join.';
+              : 'Could not join. Please try again.';
         menu.setBusy(false);
         menu.setError(msg);
       }
     })();
   };
 
+  menu.onSettings = () => {
+    audio.unlock();
+    audio.play('click');
+    settingsPanel.open();
+  };
+  pause.onResume = () => setPaused(false);
+  pause.onSettings = () => settingsPanel.open();
+  pause.onLeave = leaveGame;
+  settingsPanel.onClose = () => audio.play('click');
+
   input.onEscape = () => {
-    if (game) {
-      const g = game;
-      game = null;
-      void g.leave().then(() => showMenu());
+    if (settingsPanel.isOpen) {
+      settingsPanel.close();
+      return;
     }
+    if (game) setPaused(!pause.isOpen);
   };
 
   loading.hide();

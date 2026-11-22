@@ -12,6 +12,11 @@ const ROWS = Math.round((INTERIOR.maxZ - INTERIOR.minZ) / NAV_CELL);
 const CLEARANCE = PLAYER_RADIUS + 0.08;
 
 let grid: Uint8Array | null = null;
+const gScore = new Float64Array(COLS * ROWS);
+const cameFrom = new Int32Array(COLS * ROWS);
+const seen = new Uint32Array(COLS * ROWS);
+const closed = new Uint32Array(COLS * ROWS);
+let searchStamp = 0;
 
 function buildGrid(): Uint8Array {
   const g = new Uint8Array(COLS * ROWS);
@@ -26,6 +31,11 @@ function buildGrid(): Uint8Array {
 function getGrid(): Uint8Array {
   grid ??= buildGrid();
   return grid;
+}
+
+/** Builds the grid up front (≈100 ms) so it never happens inside a simulation tick. */
+export function prepareNavGrid(): void {
+  getGrid();
 }
 
 function cellCenter(c: number, r: number): Vec2 {
@@ -136,22 +146,38 @@ export function findPath(from: Vec2, to: Vec2, maxNodes = 6000): Vec2[] | null {
   if (!start || !goal) return null;
   const startK = start[1] * COLS + start[0];
   const goalK = goal[1] * COLS + goal[0];
-  const g = new Map<number, number>([[startK, 0]]);
-  const came = new Map<number, number>();
-  const closed = new Set<number>();
+
+  // Typed-array scratch space reused across searches (generation stamps avoid clearing).
+  searchStamp += 1;
+  if (searchStamp === 0xffffffff) {
+    seen.fill(0);
+    closed.fill(0);
+    searchStamp = 1;
+  }
+  const stamp = searchStamp;
+  const gOf = (k: number): number => (seen[k] === stamp ? (gScore[k] ?? Infinity) : Infinity);
+
+  seen[startK] = stamp;
+  gScore[startK] = 0;
+  cameFrom[startK] = -1;
   const open = new Heap();
   const h = (c: number, r: number): number => Math.hypot(c - goal[0], r - goal[1]);
   open.push(startK, h(start[0], start[1]));
   let expanded = 0;
-  while (open.size > 0 && expanded < maxNodes) {
+  let found = startK === goalK;
+  while (!found && open.size > 0 && expanded < maxNodes) {
     const k = open.pop();
     if (k === undefined) break;
-    if (k === goalK) break;
-    if (closed.has(k)) continue;
-    closed.add(k);
+    if (k === goalK) {
+      found = true;
+      break;
+    }
+    if (closed[k] === stamp) continue;
+    closed[k] = stamp;
     expanded += 1;
     const c = k % COLS;
     const r = (k - c) / COLS;
+    const gk = gOf(k);
     for (const [dc, dr, cost] of DIRS) {
       const nc = c + dc;
       const nr = r + dr;
@@ -159,22 +185,23 @@ export function findPath(from: Vec2, to: Vec2, maxNodes = 6000): Vec2[] | null {
       // no corner cutting
       if (dc !== 0 && dr !== 0 && (!isWalkableCell(c + dc, r) || !isWalkableCell(c, r + dr))) continue;
       const nk = nr * COLS + nc;
-      const ng = (g.get(k) ?? Infinity) + cost;
-      if (ng < (g.get(nk) ?? Infinity)) {
-        g.set(nk, ng);
-        came.set(nk, k);
+      const ng = gk + cost;
+      if (ng < gOf(nk)) {
+        seen[nk] = stamp;
+        gScore[nk] = ng;
+        cameFrom[nk] = k;
         open.push(nk, ng + h(nc, nr));
       }
     }
   }
-  if (!came.has(goalK) && startK !== goalK) return null;
+  if (!found) return null;
 
   const cells: Vec2[] = [];
-  let cur: number | undefined = goalK;
-  while (cur !== undefined && cur !== startK) {
+  let cur = goalK;
+  while (cur !== startK && cur >= 0) {
     const c = cur % COLS;
     cells.push(cellCenter(c, (cur - c) / COLS));
-    cur = came.get(cur);
+    cur = cameFrom[cur] ?? -1;
   }
   cells.reverse();
   cells.push({ x: to.x, z: to.z });

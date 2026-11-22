@@ -1,0 +1,281 @@
+/**
+ * Server-side bots (spec §8). Bots only produce InputMessages that go through the exact same
+ * queue, movement and combat systems as humans — they can't cheat either.
+ *
+ * State machine: wander → go for nearest coin → pick up weapon if close → attack nearest player
+ * in range → flee when HP < 25.
+ */
+import {
+  BOT_FILL_TARGET,
+  BOT_FLEE_HP,
+  BOT_NAME_PREFIX,
+  ITEM_PICKUP_RADIUS,
+  WEAPONS,
+  distSq,
+  findPath,
+  hasLineOfSight,
+  walkableLine,
+  randomFreePoint,
+  type InputMessage,
+  type Vec2,
+} from '@street-arena/shared';
+import type { SimCoin, SimItem, SimPlayer } from '../sim/types.js';
+import { isPickupWeapon } from '../sim/types.js';
+
+export type BotState = 'wander' | 'coin' | 'weapon' | 'attack' | 'flee';
+
+const BOT_NAMES = [
+  'Rusty',
+  'Blaze',
+  'Nova',
+  'Tank',
+  'Ziggy',
+  'Pixel',
+  'Bolt',
+  'Mako',
+  'Echo',
+  'Juno',
+  'Rook',
+  'Vex',
+  'Dozer',
+  'Kit',
+  'Sable',
+  'Moss',
+];
+
+const SIGHT_RANGE = 13;
+const COIN_RANGE = 16;
+const WEAPON_RANGE = 12;
+const GUN_ENGAGE_RANGE = 9;
+const REPATH_MS = 900;
+/** Max aim error (radians) — bots are beatable on purpose. */
+const AIM_ERROR = 0.14;
+/** Seconds a bot needs to "notice" a new target before attacking. */
+const REACTION_TIME = 0.35;
+
+/** Max A* searches across all bots per tick (spreads path-finding cost over ticks). */
+const PATH_BUDGET_PER_TICK = 2;
+let pathBudget = PATH_BUDGET_PER_TICK;
+
+/** Call once per tick before bots think. */
+export function resetBotPathBudget(): void {
+  pathBudget = PATH_BUDGET_PER_TICK;
+}
+
+export interface BotWorld {
+  time: number;
+  players: Map<string, SimPlayer>;
+  coins: Map<string, SimCoin>;
+  items: Map<string, SimItem>;
+  rand: () => number;
+}
+
+export class BotBrain {
+  state: BotState = 'wander';
+  private seq = 0;
+  private path: Vec2[] = [];
+  private goal: Vec2 | null = null;
+  private repathAt = 0;
+  private targetId: string | null = null;
+  private targetSince = 0;
+  private aimJitter = 0;
+  private interactLatch = false;
+  private strafe = 1;
+  private strafeUntil = 0;
+
+  constructor(readonly id: string) {}
+
+  /** Produces this tick's input for the bot. */
+  think(world: BotWorld, bot: SimPlayer): InputMessage {
+    this.seq += 1;
+    const idle: InputMessage = {
+      seq: this.seq,
+      moveX: 0,
+      moveZ: 0,
+      aim: bot.aim,
+      attack: false,
+      interact: false,
+      reload: false,
+    };
+    if (!bot.alive) {
+      this.reset();
+      return idle;
+    }
+    const now = world.time;
+    const enemy = this.pickEnemy(world, bot);
+    if (enemy?.id !== this.targetId) {
+      this.targetId = enemy?.id ?? null;
+      this.targetSince = now;
+      this.aimJitter = (world.rand() * 2 - 1) * AIM_ERROR;
+    }
+
+    // 1) Flee when hurt.
+    if (bot.hp < BOT_FLEE_HP && enemy) {
+      this.state = 'flee';
+      const away = { x: bot.pos.x - enemy.pos.x, z: bot.pos.z - enemy.pos.z };
+      const len = Math.hypot(away.x, away.z) || 1;
+      const medkit = this.nearestItem(world, bot, (it) => it.kind === 'medkit', 20);
+      const dest = medkit ?? { x: bot.pos.x + (away.x / len) * 8, z: bot.pos.z + (away.z / len) * 8 };
+      return this.moveToward(world, bot, dest, idle, Math.atan2(away.z, away.x));
+    }
+
+    // 2) Attack the nearest visible player in range.
+    if (enemy) {
+      this.state = 'attack';
+      const def = WEAPONS[bot.weapon.id];
+      const dx = enemy.pos.x - bot.pos.x;
+      const dz = enemy.pos.z - bot.pos.z;
+      const d = Math.hypot(dx, dz);
+      const aim = Math.atan2(dz, dx) + this.aimJitter * (def.kind === 'hitscan' ? 1 : 0.3);
+      const ready = now - this.targetSince >= REACTION_TIME;
+      if (def.kind === 'hitscan') {
+        if (d <= GUN_ENGAGE_RANGE) {
+          if (now > this.strafeUntil) {
+            this.strafe = world.rand() < 0.5 ? -1 : 1;
+            this.strafeUntil = now + 0.6 + world.rand() * 0.8;
+            this.aimJitter = (world.rand() * 2 - 1) * AIM_ERROR;
+          }
+          const px = (-dz / (d || 1)) * this.strafe * 0.6;
+          const pz = (dx / (d || 1)) * this.strafe * 0.6;
+          return { ...idle, moveX: px, moveZ: pz, aim, attack: ready };
+        }
+        return this.moveToward(world, bot, enemy.pos, idle, aim);
+      }
+      const reach = def.range + 0.25;
+      if (d <= reach) return { ...idle, aim, attack: ready };
+      return this.moveToward(world, bot, enemy.pos, { ...idle }, aim);
+    }
+    this.targetId = null;
+
+    // 3) Grab a weapon if close and only holding fists.
+    if (bot.weapon.id === 'fists') {
+      const weapon = this.nearestItem(world, bot, (it) => isPickupWeapon(it.kind), WEAPON_RANGE);
+      if (weapon) {
+        this.state = 'weapon';
+        if (Math.sqrt(distSq(bot.pos, weapon)) <= ITEM_PICKUP_RADIUS * 0.8) {
+          // toggle interact so the server sees a fresh key press
+          this.interactLatch = !this.interactLatch;
+          return { ...idle, interact: this.interactLatch };
+        }
+        return this.moveToward(world, bot, weapon, idle);
+      }
+    }
+
+    // 4) Go for the nearest coin.
+    const coin = this.nearestCoin(world, bot);
+    if (coin) {
+      this.state = 'coin';
+      return this.moveToward(world, bot, coin, idle);
+    }
+
+    // 5) Wander.
+    this.state = 'wander';
+    if (!this.goal || distSq(bot.pos, this.goal) < 1) {
+      this.goal = randomFreePoint(0.6, world.rand, 2);
+      this.path = [];
+    }
+    return this.goal ? this.moveToward(world, bot, this.goal, idle) : idle;
+  }
+
+  private reset(): void {
+    this.path = [];
+    this.goal = null;
+    this.targetId = null;
+  }
+
+  private pickEnemy(world: BotWorld, bot: SimPlayer): SimPlayer | null {
+    let best: SimPlayer | null = null;
+    let bestD = SIGHT_RANGE * SIGHT_RANGE;
+    for (const p of world.players.values()) {
+      if (p.id === bot.id || !p.alive || world.time < p.protectedUntil) continue;
+      const d = distSq(bot.pos, p.pos);
+      if (d < bestD && hasLineOfSight(bot.pos, p.pos)) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  private nearestCoin(world: BotWorld, bot: SimPlayer): SimCoin | null {
+    let best: SimCoin | null = null;
+    let bestScore = COIN_RANGE * COIN_RANGE;
+    for (const c of world.coins.values()) {
+      // Gold is worth a small detour.
+      const score = distSq(bot.pos, c) / (c.gold ? 2 : 1);
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  private nearestItem(
+    world: BotWorld,
+    bot: SimPlayer,
+    filter: (it: SimItem) => boolean,
+    range: number,
+  ): SimItem | null {
+    let best: SimItem | null = null;
+    let bestD = range * range;
+    for (const it of world.items.values()) {
+      if (!it.active || !filter(it)) continue;
+      const d = distSq(bot.pos, it);
+      if (d < bestD) {
+        bestD = d;
+        best = it;
+      }
+    }
+    return best;
+  }
+
+  /** Follows an A* path toward `dest` (re-planned periodically or when the goal moves). */
+  private moveToward(
+    world: BotWorld,
+    bot: SimPlayer,
+    dest: Vec2,
+    base: InputMessage,
+    aim?: number,
+  ): InputMessage {
+    const now = world.time * 1000;
+    const goalMoved = !this.goal || distSq(this.goal, dest) > 2.25;
+    if (goalMoved || now >= this.repathAt || this.path.length === 0) {
+      if (walkableLine(bot.pos, dest)) {
+        this.goal = { x: dest.x, z: dest.z };
+        this.path = [{ x: dest.x, z: dest.z }];
+        this.repathAt = now + REPATH_MS;
+      } else if (pathBudget > 0) {
+        pathBudget -= 1;
+        this.goal = { x: dest.x, z: dest.z };
+        this.path = findPath(bot.pos, dest, 3000) ?? [];
+        this.repathAt = now + REPATH_MS + world.rand() * 300;
+      }
+      // else: budget exhausted this tick — keep following the old path, retry next tick.
+    }
+    let wp = this.path[0];
+    while (wp && distSq(wp, bot.pos) < 0.16) {
+      this.path.shift();
+      wp = this.path[0];
+    }
+    const target = wp ?? dest;
+    const dx = target.x - bot.pos.x;
+    const dz = target.z - bot.pos.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.05) return { ...base, aim: aim ?? base.aim };
+    return { ...base, moveX: dx / len, moveZ: dz / len, aim: aim ?? Math.atan2(dz, dx) };
+  }
+}
+
+/** How many bots a room should have for a given number of humans. */
+export function desiredBotCount(humans: number): number {
+  if (humans <= 0) return 0;
+  return Math.max(0, BOT_FILL_TARGET - humans);
+}
+
+/** Picks a bot name not currently in use. */
+export function pickBotName(taken: Set<string>, rand: () => number): string {
+  const free = BOT_NAMES.filter((n) => !taken.has(`${BOT_NAME_PREFIX}${n}`));
+  const base = free[Math.floor(rand() * free.length)] ?? `Bot${Math.floor(rand() * 1000)}`;
+  return `${BOT_NAME_PREFIX}${base}`;
+}

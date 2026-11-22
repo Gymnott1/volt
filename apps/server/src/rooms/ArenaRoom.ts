@@ -13,6 +13,7 @@ import {
 } from '@street-arena/shared';
 import type { TokenService } from '../auth/jwt.js';
 import type { StatsSink } from '../db/statsWriter.js';
+import { resolveClientIp } from '../http/clientIp.js';
 import { log } from '../logger.js';
 import { ArenaState } from '../schema/ArenaState.js';
 import { syncState } from '../schema/sync.js';
@@ -20,6 +21,8 @@ import { World } from '../sim/World.js';
 import type { GameEvent } from '../sim/events.js';
 import type { SimPlayer } from '../sim/types.js';
 import { ipConnections, KillRateMonitor, MessageGuard } from '../systems/anticheat.js';
+import { BotBrain, desiredBotCount, pickBotName, resetBotPathBudget } from '../systems/bots.js';
+import { RttTracker } from '../systems/rtt.js';
 import { roomMetrics } from './metrics.js';
 
 export interface ArenaDeps {
@@ -27,6 +30,8 @@ export interface ArenaDeps {
   prisma: PrismaClient;
   stats: StatsSink;
   allowedOrigins: string[];
+  trustProxy: number;
+  botsEnabled: boolean;
 }
 
 export interface ArenaAuth {
@@ -38,6 +43,7 @@ export interface ArenaAuth {
 interface ClientData {
   guard: MessageGuard;
   sessionDbId: string;
+  rtt: RttTracker;
 }
 
 let deps: ArenaDeps | null = null;
@@ -49,11 +55,6 @@ export function configureArena(d: ArenaDeps): void {
 function requireDeps(): ArenaDeps {
   if (!deps) throw new Error('ArenaRoom used before configureArena()');
   return deps;
-}
-
-function clientIp(context: AuthContext): string {
-  const ip = Array.isArray(context.ip) ? context.ip[0] : context.ip;
-  return ip ?? 'unknown';
 }
 
 /** WebSocket close codes (4000-4999 are application-defined). */
@@ -68,6 +69,8 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
   /** DB session row id per human player id. */
   private readonly sessionRows = new Map<string, string>();
   private readonly killMonitors = new Map<string, KillRateMonitor>();
+  private readonly bots = new Map<string, BotBrain>();
+  private botSeq = 0;
 
   /** Runs at matchmaking time with the Bearer token from the HTTP request. */
   static override async onAuth(token: string, _options: unknown, context: AuthContext): Promise<ArenaAuth> {
@@ -84,7 +87,7 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     });
     if (!player || player.isBanned) throw new ServerError(403, 'Account not allowed.');
 
-    const ip = clientIp(context);
+    const ip = resolveClientIp(context.ip, context.headers, d.trustProxy);
     if (!ipConnections.canConnect(ip)) throw new ServerError(429, 'Too many connections from your network.');
 
     return { accountId: player.id, name: player.displayName, ip };
@@ -98,6 +101,17 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     this.setSimulationInterval(() => this.tick(), TICK_MS);
 
     this.onMessage(ClientMsg.Input, (client, raw: unknown) => this.handleInput(client, raw));
+    // RTT for lag compensation: protocol-level ping frames, no client message involved.
+    this.clock.setInterval(() => {
+      const now = Date.now();
+      for (const c of this.clients) {
+        const data = c.userData as ClientData | undefined;
+        if (!data) continue;
+        data.rtt.ping(now);
+        const p = this.world.players.get(c.sessionId);
+        if (p) p.rttMs = data.rtt.rttMs;
+      }
+    }, 2000);
     // Unknown message types are ignored (but still rate-limited).
     this.onMessage('*', (client) => this.guardMessage(client));
 
@@ -111,14 +125,16 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
       throw new ServerError(429, 'Too many connections from your network.');
     const d = requireDeps();
     const sessionDbId = d.stats.startSession(auth.accountId, this.roomId);
-    client.userData = { guard: new MessageGuard(Date.now()), sessionDbId };
+    client.userData = { guard: new MessageGuard(Date.now()), sessionDbId, rtt: new RttTracker(client.ref) };
     this.sessionRows.set(client.sessionId, sessionDbId);
     this.killMonitors.set(client.sessionId, new KillRateMonitor());
     this.world.addPlayer({ id: client.sessionId, accountId: auth.accountId, name: auth.name, isBot: false });
+    this.rebalanceBots(this.clients.length);
     syncState(this.world, this.state);
   }
 
   override onLeave(client: Client<ClientData, ArenaAuth>): void {
+    client.userData?.rtt.dispose();
     const auth = client.auth;
     if (auth) ipConnections.release(auth.ip);
     const p = this.world.removePlayer(client.sessionId);
@@ -129,6 +145,8 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     }
     this.sessionRows.delete(client.sessionId);
     this.killMonitors.delete(client.sessionId);
+    // During onLeave the leaving client may still be counted in this.clients.
+    this.rebalanceBots(this.clients.filter((c) => c.sessionId !== client.sessionId).length);
     syncState(this.world, this.state);
   }
 
@@ -188,6 +206,27 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     client.leave(CLOSE_KICKED);
   }
 
+  /** Keeps humans + bots at BOT_FILL_TARGET while fewer humans are playing. */
+  private rebalanceBots(humans: number): void {
+    const want = requireDeps().botsEnabled ? desiredBotCount(humans) : 0;
+    while (this.bots.size < want) {
+      this.botSeq += 1;
+      const id = `bot-${this.botSeq}`;
+      const taken = new Set([...this.world.players.values()].map((p) => p.name));
+      this.world.addPlayer({ id, accountId: null, name: pickBotName(taken, this.world.rand), isBot: true });
+      this.bots.set(id, new BotBrain(id));
+    }
+    while (this.bots.size > want) {
+      // The lowest-scoring bot leaves first.
+      const ids = [...this.bots.keys()];
+      ids.sort((a, b) => (this.world.players.get(a)?.points ?? 0) - (this.world.players.get(b)?.points ?? 0));
+      const id = ids[0];
+      if (!id) break;
+      this.bots.delete(id);
+      this.world.removePlayer(id);
+    }
+  }
+
   private writeSession(p: SimPlayer, ended: boolean): void {
     const row = this.sessionRows.get(p.id);
     if (!row) return;
@@ -232,6 +271,11 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
 
   private tick(): void {
     const start = performance.now();
+    resetBotPathBudget();
+    for (const [id, brain] of this.bots) {
+      const bot = this.world.players.get(id);
+      if (bot) this.world.pushInput(id, brain.think(this.world, bot));
+    }
     this.world.step();
     for (const e of this.world.drainEvents()) {
       this.broadcast(e.type, e.data);

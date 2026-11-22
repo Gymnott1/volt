@@ -75,6 +75,41 @@
       </div>
     </div>
 
+    <!-- In-game menu -->
+    <div id="pause-menu" class="screen overlay hidden">
+      <div class="dialog">
+        <h2>Paused</h2>
+        <p class="dialog-note">The match keeps going while you're here.</p>
+        <button id="pause-resume" type="button" class="btn primary wide">Resume</button>
+        <button id="pause-settings" type="button" class="btn wide">Settings</button>
+        <button id="pause-leave" type="button" class="btn danger wide">Leave match</button>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div id="settings" class="screen overlay hidden">
+      <div class="dialog">
+        <h2>Settings</h2>
+        <label class="field"
+          ><span>Master volume</span><input id="set-master" type="range" min="0" max="100" step="1"
+        /></label>
+        <label class="field"
+          ><span>Effects volume</span><input id="set-sfx" type="range" min="0" max="100" step="1"
+        /></label>
+        <label class="field"
+          ><span>Graphics quality</span>
+          <select id="set-quality">
+            <option value="1">Performance (1×)</option>
+            <option value="1.5">Balanced (1.5×)</option>
+            <option value="2">Sharp (2×)</option>
+          </select>
+        </label>
+        <label class="field toggle"><span>Shadows</span><input id="set-shadows" type="checkbox" /></label>
+        <label class="field toggle"><span>Camera shake</span><input id="set-shake" type="checkbox" /></label>
+        <button id="settings-close" type="button" class="btn primary wide">Done</button>
+      </div>
+    </div>
+
     <!-- Death screen -->
     <div id="death-screen" class="death-screen hidden">
       <div class="death-title">ELIMINATED</div>
@@ -102,6 +137,7 @@
       <div class="hud-weapon">
         <div id="weapon-name">Fists</div>
         <div id="weapon-ammo">∞</div>
+        <div id="reload-track" class="reload-track hidden"><div id="reload-fill"></div></div>
       </div>
       <div id="killfeed"></div>
       <div class="hud-top5">

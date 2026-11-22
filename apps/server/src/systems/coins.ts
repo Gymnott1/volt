@@ -11,7 +11,6 @@ import {
   MAX_DROP_COINS,
   PLAYER_RADIUS,
   SILVER_COIN_VALUE,
-  distSq,
   isPositionFree,
   randomFreePoint,
   resolveWorldCollision,
@@ -98,15 +97,23 @@ export class CoinSystem {
   /** Collects every coin within reach of a living player. Returns the collected coins. */
   collect(world: CoinWorld, p: SimPlayer): SimCoin[] {
     if (!p.alive) return [];
-    const r2 = COIN_PICKUP_RADIUS * COIN_PICKUP_RADIUS;
-    const got: SimCoin[] = [];
-    for (const [id, c] of world.coins) {
-      if (distSq(p.pos, c) <= r2) {
-        world.coins.delete(id);
-        got.push(c);
-      }
+    const r = COIN_PICKUP_RADIUS;
+    const r2 = r * r;
+    const px = p.pos.x;
+    const pz = p.pos.z;
+    let got: SimCoin[] | null = null;
+    for (const c of world.coins.values()) {
+      const dx = c.x - px;
+      if (dx > r || dx < -r) continue;
+      const dz = c.z - pz;
+      if (dz > r || dz < -r || dx * dx + dz * dz > r2) continue;
+      (got ??= []).push(c);
     }
-    for (const c of got) addPoints(p, coinValue(c), true);
+    if (!got) return [];
+    for (const c of got) {
+      world.coins.delete(c.id);
+      addPoints(p, coinValue(c), true);
+    }
     return got;
   }
 

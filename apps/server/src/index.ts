@@ -37,7 +37,14 @@ async function main(): Promise<void> {
     return headers;
   };
 
-  configureArena({ tokens, prisma, stats, allowedOrigins: config.allowedOrigins });
+  configureArena({
+    tokens,
+    prisma,
+    stats,
+    allowedOrigins: config.allowedOrigins,
+    trustProxy: config.TRUST_PROXY,
+    botsEnabled: !config.DISABLE_BOTS,
+  });
   const gameServer = new Server({
     transport: new WebSocketTransport({ server: httpServer, maxPayload: 4 * 1024 }),
     greet: false,

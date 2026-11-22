@@ -11,6 +11,8 @@ import {
   TICK_DT,
   distSq,
   isPositionFree,
+  prepareCollision,
+  prepareNavGrid,
   type InputMessage,
   type Vec2,
 } from '@street-arena/shared';
@@ -50,6 +52,8 @@ export class World {
 
   /** Spawns pads and initial coins. Call once when the room starts. */
   init(): void {
+    prepareNavGrid();
+    prepareCollision();
     createPadItems(this);
     this.coinSystem.fill(this);
   }

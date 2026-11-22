@@ -732,3 +732,72 @@ kbd {
     opacity: 0;
   }
 }
+
+/* ---------- Dialogs (pause, settings) ---------- */
+.overlay {
+  z-index: 30;
+  background: rgba(8, 10, 14, 0.55);
+  backdrop-filter: blur(4px);
+}
+.dialog {
+  width: min(380px, 92vw);
+  padding: 24px 26px;
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dialog h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+}
+.dialog-note {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.btn.wide {
+  width: 100%;
+}
+.btn.danger {
+  color: #ff8a73;
+  border-color: rgba(255, 90, 54, 0.4);
+}
+.btn.danger:hover {
+  background: rgba(255, 90, 54, 0.12);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.field.toggle {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+.field input[type='range'] {
+  accent-color: var(--accent);
+}
+.field input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.field select {
+  font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.field select option {
+  background: var(--panel-solid);
+}

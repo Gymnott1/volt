@@ -10,6 +10,11 @@ const EnvSchema = z.object({
   CLIENT_ORIGIN: z.string().min(1).default('http://localhost:5173'),
   /** Number of reverse-proxy hops to trust for client IPs (Fly.io / Railway: 1). */
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+  /** Set to "true" to run without bots (deterministic automated tests). */
+  DISABLE_BOTS: z
+    .enum(['true', 'false', '1', '0'])
+    .default('false')
+    .transform((v) => v === 'true' || v === '1'),
 });
 
 export type Config = z.infer<typeof EnvSchema> & { allowedOrigins: string[] };

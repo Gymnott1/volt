@@ -42,6 +42,10 @@ async function main(): Promise<void> {
   const [a, b] = pages;
   if (!a || !b) throw new Error('pages missing');
   await a.screenshot({ path: join(OUT, '1-menu.png') });
+  await a.click('#menu-settings-btn');
+  await a.waitForSelector('#settings:not(.hidden)');
+  await a.screenshot({ path: join(OUT, '1b-settings.png') });
+  await a.click('#settings-close');
 
   for (const [i, p] of pages.entries()) {
     await p.fill('#name-input', `Browser_${i}`);
@@ -60,6 +64,10 @@ async function main(): Promise<void> {
   }
   await a.waitForTimeout(500);
   await a.screenshot({ path: join(OUT, '2-game-a.png') });
+  await a.keyboard.press('Escape');
+  await a.waitForSelector('#pause-menu:not(.hidden)');
+  await a.screenshot({ path: join(OUT, '2b-pause.png') });
+  await a.click('#pause-resume');
   await b.screenshot({ path: join(OUT, '3-game-b.png') });
   const tags = await b.$$eval('.nametag', (n) => n.map((x) => x.textContent ?? ''));
   console.log('name tags visible in tab B:', tags);
