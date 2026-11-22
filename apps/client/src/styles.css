@@ -672,3 +672,48 @@ kbd {
     width: 100%;
   }
 }
+
+/* ---------- Death screen ---------- */
+.death-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(60, 0, 0, 0.25), rgba(10, 0, 0, 0.7));
+  animation: fade-in 0.35s ease;
+}
+.death-title {
+  font-size: 56px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: #ff4d4d;
+  text-shadow: 0 4px 0 rgba(0, 0, 0, 0.5);
+}
+.death-by {
+  font-size: 20px;
+  color: var(--text);
+}
+.death-by span {
+  color: var(--accent);
+  font-weight: 800;
+}
+.death-points {
+  font-size: 16px;
+  color: #ff8a73;
+}
+.death-countdown {
+  margin-top: 12px;
+  font-size: 18px;
+  color: var(--muted);
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

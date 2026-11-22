@@ -6,3 +6,4 @@ export * from './collision.js';
 export * from './movement.js';
 export * from './names.js';
 export * from './protocol.js';
+export * from './navgrid.js';

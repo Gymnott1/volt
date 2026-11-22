@@ -1,5 +1,6 @@
 /** Entry point: loading screen → main menu → game session. */
 import './styles.css';
+import { AudioEngine } from './audio/audio';
 import { InputController } from './input/input';
 import { ApiError, loginGuest } from './net/api';
 import { joinArena } from './net/connection';
@@ -40,6 +41,7 @@ async function boot(): Promise<void> {
   const hud = new Hud();
   const tags = new NameTags();
   const menu = new MainMenu();
+  const audio = new AudioEngine();
   let game: Game | null = null;
 
   // Slowly orbit the map behind the menu.
@@ -60,6 +62,8 @@ async function boot(): Promise<void> {
   };
 
   menu.onPlay = (name) => {
+    audio.unlock();
+    audio.play('click');
     menu.setBusy(true);
     void (async () => {
       try {
@@ -67,7 +71,8 @@ async function boot(): Promise<void> {
         const room = await joinArena(session.token);
         cancelAnimationFrame(menuRaf);
         menu.hide();
-        game = new Game(ctx, models, room, input, hud, tags, {
+        audio.startAmbient();
+        game = new Game(ctx, models, room, input, hud, tags, audio, {
           onExit: (reason) => {
             game = null;
             showMenu(reason ?? undefined);

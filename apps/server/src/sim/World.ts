@@ -7,13 +7,15 @@ import {
   MAX_HP,
   PLAYER_RADIUS,
   SPAWN_POINTS,
+  SPAWN_PROTECTION,
   TICK_DT,
   distSq,
   isPositionFree,
   type InputMessage,
   type Vec2,
 } from '@street-arena/shared';
-import { CoinSystem } from '../systems/coins.js';
+import { CoinSystem, type CoinDrop } from '../systems/coins.js';
+import { recordHistory, respawnIfReady, startReload, tryAttack, updateReload } from '../systems/combat.js';
 import { applyKnockback, applyMovementInput, enqueueInput, takeInputsForTick } from '../systems/movement.js';
 import { autoPickup, createPadItems, interactPickup, updateItems } from '../systems/pickups.js';
 import type { GameEvent } from './events.js';
@@ -75,7 +77,7 @@ export class World {
       coinsCollected: 0,
       alive: true,
       respawnAt: 0,
-      protectedUntil: 0,
+      protectedUntil: this.time + SPAWN_PROTECTION,
       weapon: { id: 'fists', mag: 0, reserve: 0, durability: -1 },
       nextAttackAt: 0,
       slowUntil: 0,
@@ -104,6 +106,10 @@ export class World {
     return p;
   }
 
+  dropCoins(at: Vec2, drop: CoinDrop): void {
+    this.coinSystem.drop(this, at, drop);
+  }
+
   /** Queues a validated input for a player. */
   pushInput(id: string, input: InputMessage): void {
     const p = this.players.get(id);
@@ -129,10 +135,13 @@ export class World {
     this.time += TICK_DT;
     const now = this.time;
     for (const p of this.players.values()) {
+      if (respawnIfReady(this, p, now)) p.inputQueue = [];
+      updateReload(p, now);
       const inputs = takeInputsForTick(p);
       for (const input of inputs) {
         p.ack = input.seq;
         const interactPressed = input.interact && !p.prevInteract;
+        const reloadPressed = input.reload && !p.prevReload;
         p.prevInteract = input.interact;
         p.prevReload = input.reload;
         p.input = input;
@@ -143,9 +152,12 @@ export class World {
           if (picked)
             this.emit({ type: 'pickup', data: { playerId: p.id, kind: picked, x: p.pos.x, z: p.pos.z } });
         }
+        if (reloadPressed) startReload(this, p, now);
+        if (input.attack) tryAttack(this, p, now);
       }
       if (!p.alive) continue;
       applyKnockback(p);
+      recordHistory(p, now);
       for (const c of this.coinSystem.collect(this, p)) {
         this.emit({
           type: 'pickup',

@@ -17,7 +17,9 @@ import { log } from '../logger.js';
 import { ArenaState } from '../schema/ArenaState.js';
 import { syncState } from '../schema/sync.js';
 import { World } from '../sim/World.js';
-import { ipConnections, MessageGuard } from '../systems/anticheat.js';
+import type { GameEvent } from '../sim/events.js';
+import type { SimPlayer } from '../sim/types.js';
+import { ipConnections, KillRateMonitor, MessageGuard } from '../systems/anticheat.js';
 import { roomMetrics } from './metrics.js';
 
 export interface ArenaDeps {
@@ -63,6 +65,9 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
 
   private world = new World();
   private tickTimes: number[] = [];
+  /** DB session row id per human player id. */
+  private readonly sessionRows = new Map<string, string>();
+  private readonly killMonitors = new Map<string, KillRateMonitor>();
 
   /** Runs at matchmaking time with the Bearer token from the HTTP request. */
   static override async onAuth(token: string, _options: unknown, context: AuthContext): Promise<ArenaAuth> {
@@ -105,10 +110,10 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     if (!ipConnections.acquire(auth.ip))
       throw new ServerError(429, 'Too many connections from your network.');
     const d = requireDeps();
-    client.userData = {
-      guard: new MessageGuard(Date.now()),
-      sessionDbId: d.stats.startSession(auth.accountId, this.roomId),
-    };
+    const sessionDbId = d.stats.startSession(auth.accountId, this.roomId);
+    client.userData = { guard: new MessageGuard(Date.now()), sessionDbId };
+    this.sessionRows.set(client.sessionId, sessionDbId);
+    this.killMonitors.set(client.sessionId, new KillRateMonitor());
     this.world.addPlayer({ id: client.sessionId, accountId: auth.accountId, name: auth.name, isBot: false });
     syncState(this.world, this.state);
   }
@@ -118,15 +123,12 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     if (auth) ipConnections.release(auth.ip);
     const p = this.world.removePlayer(client.sessionId);
     const d = requireDeps();
-    if (p && p.accountId && client.userData) {
-      d.stats.updateSession(client.userData.sessionDbId, {
-        peakScore: p.peakPoints,
-        kills: p.kills,
-        deaths: p.deaths,
-        ended: true,
-      });
+    if (p && p.accountId) {
+      this.writeSession(p, true);
       d.stats.addPlayerDelta(p.accountId, { coins: p.coinsCollected, best: p.peakPoints });
     }
+    this.sessionRows.delete(client.sessionId);
+    this.killMonitors.delete(client.sessionId);
     syncState(this.world, this.state);
   }
 
@@ -186,10 +188,55 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     client.leave(CLOSE_KICKED);
   }
 
+  private writeSession(p: SimPlayer, ended: boolean): void {
+    const row = this.sessionRows.get(p.id);
+    if (!row) return;
+    requireDeps().stats.updateSession(row, {
+      peakScore: p.peakPoints,
+      kills: p.kills,
+      deaths: p.deaths,
+      ended,
+    });
+  }
+
+  /** Persists kill/death stats (humans only — bots are never stored) and flags absurd kill rates. */
+  private onKill(e: Extract<GameEvent, { type: 'kill' }>): void {
+    const stats = requireDeps().stats;
+    const killer = this.world.players.get(e.data.killerId);
+    const victim = this.world.players.get(e.data.victimId);
+    if (killer?.accountId && victim?.accountId && killer.id !== victim.id) {
+      stats.recordKill({
+        killerId: killer.accountId,
+        victimId: victim.accountId,
+        weapon: e.data.weapon,
+        pointsTaken: e.data.pointsLost,
+      });
+    }
+    if (killer?.accountId) {
+      stats.addPlayerDelta(killer.accountId, { kills: 1, best: killer.peakPoints });
+      this.writeSession(killer, false);
+      if (this.killMonitors.get(killer.id)?.onKill(Date.now())) {
+        stats.flag({
+          playerId: killer.accountId,
+          type: 'kill_rate',
+          details: { roomId: this.roomId, kills: killer.kills },
+        });
+        log.warn('kill rate flagged', { accountId: killer.accountId });
+      }
+    }
+    if (victim?.accountId) {
+      stats.addPlayerDelta(victim.accountId, { deaths: 1, best: victim.peakPoints });
+      this.writeSession(victim, false);
+    }
+  }
+
   private tick(): void {
     const start = performance.now();
     this.world.step();
-    for (const e of this.world.drainEvents()) this.broadcast(e.type, e.data);
+    for (const e of this.world.drainEvents()) {
+      this.broadcast(e.type, e.data);
+      if (e.type === 'kill') this.onKill(e);
+    }
     syncState(this.world, this.state);
     const ms = performance.now() - start;
     this.tickTimes.push(ms);

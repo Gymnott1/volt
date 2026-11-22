@@ -3,7 +3,7 @@
  *   npx tsx scripts/smoke.ts [http://localhost:2567]
  * Joins two headless clients and checks the Phase-1+ acceptance criteria and anti-cheat basics.
  */
-import { TICK_DT, stepMovement, type Vec2 } from '@street-arena/shared';
+import { TICK_DT, findPath, stepMovement, type Vec2 } from '@street-arena/shared';
 import { Client, type Room } from 'colyseus.js';
 
 const HTTP = process.argv[2] ?? 'http://localhost:2567';
@@ -38,6 +38,60 @@ function check(cond: boolean, label: string): void {
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+async function me(token: string): Promise<{ totalDeaths: number; totalKills: number }> {
+  const res = await fetch(`${HTTP}/api/me`, { headers: { Authorization: `Bearer ${token}` } });
+  return (await res.json()) as { totalDeaths: number; totalKills: number };
+}
+
+/**
+ * Drives `hunter` to `prey` along an A* path and punches until the prey dies (or time runs out).
+ * Returns the number of 'hit' events seen.
+ */
+async function hunt(
+  hunter: Room<S>,
+  preyId: string,
+  seqRef: { v: number },
+  timeoutMs: number,
+): Promise<number> {
+  let hits = 0;
+  hunter.onMessage('hit', (e: { targetId: string }) => {
+    if (e.targetId === preyId) hits += 1;
+  });
+  const deadline = Date.now() + timeoutMs;
+  let path: Vec2[] = [];
+  let repathAt = 0;
+  while (Date.now() < deadline) {
+    const self = hunter.state.players.get(hunter.sessionId);
+    const prey = hunter.state.players.get(preyId);
+    if (!self || !prey) break;
+    if (!prey.alive) break;
+    const dx = prey.x - self.x;
+    const dz = prey.z - self.z;
+    const d = Math.hypot(dx, dz);
+    const aim = Math.atan2(dz, dx);
+    seqRef.v += 1;
+    if (d < 1.3) {
+      hunter.send('input', input(seqRef.v, 0, 0, { aim, attack: true }));
+    } else {
+      if (Date.now() > repathAt || path.length === 0) {
+        path = findPath({ x: self.x, z: self.z }, { x: prey.x, z: prey.z }) ?? [];
+        repathAt = Date.now() + 1000;
+      }
+      let wp = path[0];
+      while (wp && Math.hypot(wp.x - self.x, wp.z - self.z) < 0.4) {
+        path.shift();
+        wp = path[0];
+      }
+      const tx = wp ? wp.x - self.x : dx;
+      const tz = wp ? wp.z - self.z : dz;
+      const len = Math.hypot(tx, tz) || 1;
+      hunter.send('input', input(seqRef.v, tx / len, tz / len, { aim }));
+    }
+    await wait(50);
+  }
+  return hits;
+}
+
 async function guest(name: string): Promise<string> {
   const res = await fetch(`${HTTP}/api/guest`, {
     method: 'POST',
@@ -51,7 +105,9 @@ async function guest(name: string): Promise<string> {
 async function join(token: string): Promise<Room<S>> {
   const c = new Client(WS);
   c.auth.token = token;
-  return c.joinOrCreate<S>('arena');
+  const room = await c.joinOrCreate<S>('arena');
+  room.onMessage('*', () => undefined); // effect events are irrelevant here
+  return room;
 }
 
 function input(
@@ -114,6 +170,24 @@ async function main(): Promise<void> {
   check((own?.ack ?? 0) === seq, 'server acks the last input seq');
   const err = own ? Math.hypot(own.x - predicted.x, own.z - predicted.z) : 99;
   check(err < 0.02, `client prediction matches the server exactly (error ${err.toFixed(3)} m)`);
+
+  console.log('Combat (end-to-end)');
+  const kills: { victimId: string; killerId: string; pointsLost: number }[] = [];
+  a.onMessage('kill', (e: { victimId: string; killerId: string; pointsLost: number }) => kills.push(e));
+  const deathsBefore = (await me(ta)).totalDeaths;
+  const seqRef = { v: seq };
+  const hits = await hunt(b, a.sessionId, seqRef, 45_000);
+  seq = seqRef.v;
+  const killed = kills.find((k) => k.victimId === a.sessionId && k.killerId === b.sessionId);
+  check(hits >= 5, `B landed punches on A (${hits} hit events)`);
+  check(!!killed, 'A was eliminated by B (kill event broadcast)');
+  check(a.state.players.get(a.sessionId)?.alive === false, 'A is dead on the server');
+  await wait(3500);
+  check(a.state.players.get(a.sessionId)?.alive === true, 'A respawned after ~3 s');
+  check((a.state.players.get(b.sessionId)?.points ?? 0) >= 10, 'killer got the +10 kill bonus');
+  await wait(2500); // let the batched stats writer flush
+  const deathsAfter = (await me(ta)).totalDeaths;
+  check(deathsAfter === deathsBefore + 1, `A's death was persisted (${deathsBefore} → ${deathsAfter})`);
 
   console.log('Anti-cheat');
   const before = b.state.players.get(b.sessionId);

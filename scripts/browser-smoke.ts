@@ -52,6 +52,12 @@ async function main(): Promise<void> {
   await a.mouse.move(700, 250);
   await hold(a, 'KeyD', 700);
   await hold(a, 'KeyS', 500);
+  // attack a few times (fists) to exercise animations, effects and audio paths
+  for (let i = 0; i < 4; i += 1) {
+    await a.mouse.down();
+    await a.waitForTimeout(120);
+    await a.mouse.up();
+  }
   await a.waitForTimeout(500);
   await a.screenshot({ path: join(OUT, '2-game-a.png') });
   await b.screenshot({ path: join(OUT, '3-game-b.png') });

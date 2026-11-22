@@ -13,10 +13,18 @@ import {
   WEAPONS,
   angleFromDir,
   isWeaponId,
+  type HitEvent,
   type InputMessage,
   type KickedEvent,
+  type KillEvent,
   type PickupEvent,
+  type ReloadEvent,
+  type ShotEvent,
+  type SwingEvent,
 } from '@street-arena/shared';
+import type { AudioEngine } from '../audio/audio';
+import { DeathScreen } from '../ui/deathScreen';
+import { Feedback } from './feedback';
 import type { InputController } from '../input/input';
 import type { ArenaRoom } from '../net/connection';
 import { SnapshotBuffer } from '../net/interpolation';
@@ -74,6 +82,12 @@ export class Game {
   private readonly items: ItemRenderer;
   private readonly effects = new Effects();
   private readonly world = new THREE.Group();
+  private readonly death = new DeathScreen();
+  private readonly feedback: Feedback;
+  /** Local estimate of the attack cooldown, only used to predict our own attack animation. */
+  private localNextAttack = 0;
+  private localCombo = 0;
+  private localLastMelee = 0;
 
   constructor(
     private readonly ctx: SceneContext,
@@ -82,11 +96,37 @@ export class Game {
     private readonly input: InputController,
     private readonly hud: Hud,
     private readonly tags: NameTags,
+    private readonly audio: AudioEngine,
     private readonly callbacks: GameCallbacks,
   ) {
     this.cameraRig = new FollowCamera(ctx.camera);
     this.items = new ItemRenderer(models);
     this.world.add(this.coins.group, this.items.group, this.effects.group);
+    this.feedback = new Feedback({
+      localId: () => this.localId,
+      character: (id) => (id === this.localId ? (this.local ?? undefined) : this.remotes.get(id)?.view),
+      position: (id) => this.renderedPosition(id),
+      listener: () => this.localRender,
+      effects: this.effects,
+      hud: this.hud,
+      camera: this.cameraRig,
+      death: this.death,
+      audio: this.audio,
+    });
+  }
+
+  /** Where a player is currently drawn (predicted for us, interpolated for others). */
+  private renderedPosition(id: string): { x: number; z: number } | undefined {
+    if (id === this.localId) return this.localRender;
+    const r = this.remotes.get(id);
+    if (r) return { x: r.lastX, z: r.lastZ };
+    const p = this.room.state.players.get(id);
+    return p ? { x: p.x, z: p.z } : undefined;
+  }
+
+  /** Applies settings that can change mid-game. */
+  setCameraShake(enabled: boolean): void {
+    this.cameraRig.shakeEnabled = enabled;
   }
 
   get localId(): string {
@@ -98,7 +138,12 @@ export class Game {
     this.room.onMessage(ServerMsg.Kicked, (m: KickedEvent) => {
       this.kickReason = m.reason;
     });
-    this.room.onMessage(ServerMsg.Pickup, (e: PickupEvent) => this.onPickup(e));
+    this.room.onMessage(ServerMsg.Pickup, (e: PickupEvent) => this.feedback.onPickup(e));
+    this.room.onMessage(ServerMsg.Hit, (e: HitEvent) => this.feedback.onHit(e));
+    this.room.onMessage(ServerMsg.Kill, (e: KillEvent) => this.feedback.onKill(e));
+    this.room.onMessage(ServerMsg.Shot, (e: ShotEvent) => this.feedback.onShot(e));
+    this.room.onMessage(ServerMsg.Swing, (e: SwingEvent) => this.feedback.onSwing(e));
+    this.room.onMessage(ServerMsg.Reload, (e: ReloadEvent) => this.feedback.onReload(e));
     this.room.onMessage('*', () => {
       // Unknown event types are ignored.
     });
@@ -130,6 +175,7 @@ export class Game {
     this.input.clear();
     this.hud.setVisible(false);
     this.hud.setPickupHint(null);
+    this.death.hide();
     this.tags.clearAll();
     this.effects.clear();
     this.world.removeFromParent();
@@ -197,29 +243,6 @@ export class Game {
     }
   }
 
-  private onPickup(e: PickupEvent): void {
-    const mine = e.playerId === this.localId;
-    switch (e.kind) {
-      case 'coin_gold':
-        this.effects.burst(e.x, 0.6, e.z, 0xffc83d, mine ? 14 : 8, 3, 0.45);
-        break;
-      case 'coin_silver':
-        this.effects.burst(e.x, 0.6, e.z, 0xdfe6ee, mine ? 8 : 5, 2.5, 0.35);
-        break;
-      case 'armor':
-        this.effects.ring(e.x, e.z, 0x4aa8ff, 1.6);
-        this.effects.burst(e.x, 0.8, e.z, 0x4aa8ff, 16, 3);
-        break;
-      case 'medkit':
-        this.effects.ring(e.x, e.z, 0x3ecf6b, 1.6);
-        this.effects.burst(e.x, 0.8, e.z, 0x3ecf6b, 16, 3);
-        break;
-      default:
-        this.effects.ring(e.x, e.z, 0xffb627, 1.4);
-        break;
-    }
-  }
-
   private localState(): PlayerView | undefined {
     return this.room.state.players.get(this.localId);
   }
@@ -257,6 +280,36 @@ export class Game {
     }
     if (me?.alive && this.predictor.isInitialized) {
       this.predictor.applyLocal(msg, me.slowed || s.attack);
+      if (s.attack) this.predictLocalAttack(me, now);
+    }
+  }
+
+  /** Plays our own attack animation/sound immediately (the server still decides the outcome). */
+  private predictLocalAttack(me: PlayerView, now: number): void {
+    if (now < this.localNextAttack || me.reloading || !this.local) return;
+    const wid = isWeaponId(me.weapon) ? me.weapon : 'fists';
+    const def = WEAPONS[wid];
+    if (def.kind === 'hitscan' && me.mag <= 0) {
+      this.audio.play('empty');
+      this.localNextAttack = now + 250;
+      return;
+    }
+    this.localNextAttack = now + def.cooldown * 1000;
+    let combo = 1;
+    if (def.kind === 'melee' && def.combo) {
+      if (now - this.localLastMelee > def.combo.resetAfter * 1000) this.localCombo = 0;
+      this.localCombo = (this.localCombo % def.combo.hits) + 1;
+      combo = this.localCombo;
+      this.localLastMelee = now;
+    }
+    this.local.playAttack(wid, combo);
+    if (def.kind === 'hitscan') {
+      const dir = { x: Math.cos(this.aim), z: Math.sin(this.aim) };
+      this.effects.muzzleFlash(this.localRender.x + dir.x * 0.6, this.localRender.z + dir.z * 0.6);
+      this.audio.play(wid === 'shotgun' ? 'shotgun' : 'pistol');
+      this.cameraRig.shake(wid === 'shotgun' ? 0.18 : 0.06);
+    } else {
+      this.audio.play(wid === 'fists' ? 'swing_light' : 'swing');
     }
   }
 
@@ -298,6 +351,8 @@ export class Game {
       this.cameraRig.update(pos.x, pos.z, dt);
       updateCutaway(camera, pos);
       this.hud.updateLocal(me);
+      if (me.alive) this.death.hide();
+      else this.death.update(me.respawnIn);
       this.tags.update(this.localId, me.name, pos.x, pos.z, me.hp / 100, me.alive, false, camera);
     }
 
