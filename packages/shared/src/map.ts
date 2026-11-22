@@ -12,8 +12,8 @@ import type { PickupWeaponId } from './weapons.js';
 export const WORLD_HALF = 40;
 export const INTERIOR: Readonly<Aabb> = { minX: -32, minZ: -32, maxX: 32, maxZ: 32 };
 
-export type BoxPropKind = 'building' | 'barrier' | 'car' | 'crate' | 'dumpster' | 'bench';
-export type RoundPropKind = 'fountain' | 'tree';
+export type BoxPropKind = 'building' | 'barrier' | 'car' | 'crate' | 'dumpster' | 'bench' | 'trash';
+export type RoundPropKind = 'fountain' | 'tree' | 'hydrant';
 
 export interface BoxProp extends Aabb {
   id: string;
@@ -96,8 +96,9 @@ function bounds(
   return box(kind, (minX + maxX) / 2, (minZ + maxZ) / 2, maxX - minX, maxZ - minZ, height, variant);
 }
 
-const CAR_LEN = 4.2;
-const CAR_WID = 1.9;
+// Matches the proportions of the Kenney car models (they are chunkier than real cars).
+const CAR_LEN = 4.0;
+const CAR_WID = 2.3;
 const CAR_H = 1.5;
 const carX = (cx: number, cz: number, v: number): BoxProp => box('car', cx, cz, CAR_LEN, CAR_WID, CAR_H, v);
 const carZ = (cx: number, cz: number, v: number): BoxProp => box('car', cx, cz, CAR_WID, CAR_LEN, CAR_H, v);
@@ -106,6 +107,9 @@ const dumpsterX = (cx: number, cz: number): BoxProp => box('dumpster', cx, cz, 2
 const dumpsterZ = (cx: number, cz: number): BoxProp => box('dumpster', cx, cz, 1.2, 2.0, 1.4);
 const benchX = (cx: number, cz: number): BoxProp => box('bench', cx, cz, 2.0, 0.6, 0.5, 0, false);
 const benchZ = (cx: number, cz: number): BoxProp => box('bench', cx, cz, 0.6, 2.0, 0.5, 0, false);
+/** Trash bags piled against a wall (low, don't stop bullets). */
+const trash = (cx: number, cz: number, alongX: boolean): BoxProp =>
+  box('trash', cx, cz, alongX ? 0.9 : 0.6, alongX ? 0.6 : 0.9, 0.55, 0, false);
 
 export const BOX_PROPS: readonly BoxProp[] = [
   // --- Outer ring of buildings (boundary) ---
@@ -178,6 +182,11 @@ export const BOX_PROPS: readonly BoxProp[] = [
   benchX(21, -25.5),
   benchZ(16.5, -20),
   benchZ(25.5, -20),
+
+  // --- Trash bags next to the dumpsters ---
+  trash(-11.7, -22.4, false),
+  trash(17.8, 20.3, true),
+  trash(5.8, -15.7, true),
 ];
 
 export const ROUND_PROPS: readonly RoundProp[] = [
@@ -188,6 +197,9 @@ export const ROUND_PROPS: readonly RoundProp[] = [
   { id: 'tree-4', kind: 'tree', x: 29, z: -13, r: 0.35, height: 4.5, blocksShots: true },
   { id: 'tree-5', kind: 'tree', x: -13, z: 30, r: 0.35, height: 4.5, blocksShots: true },
   { id: 'tree-6', kind: 'tree', x: 7, z: 30, r: 0.35, height: 4.5, blocksShots: true },
+  { id: 'hydrant-1', kind: 'hydrant', x: -21, z: -5.5, r: 0.25, height: 0.8, blocksShots: false },
+  { id: 'hydrant-2', kind: 'hydrant', x: 2, z: 5.5, r: 0.25, height: 0.8, blocksShots: false },
+  { id: 'hydrant-3', kind: 'hydrant', x: 20, z: -5.5, r: 0.25, height: 0.8, blocksShots: false },
 ];
 
 export const GROUND_ZONES: readonly GroundZone[] = [

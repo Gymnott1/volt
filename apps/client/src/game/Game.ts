@@ -46,6 +46,8 @@ const MAX_STEPS_PER_FRAME = 4;
 /** Assumed server-side holding time (queue wait + patch interval) subtracted from ack RTT. */
 const SERVER_HOLD_MS = TICK_MS / 2;
 const MAX_PING_SAMPLE_MS = 1500;
+/** Remote characters further away than this skip the shadow pass (draw-call budget). */
+const SHADOW_CASTER_RANGE = 16;
 
 interface RemoteEntity {
   view: CharacterView;
@@ -366,6 +368,9 @@ export class Game {
       r.lastX = s.x;
       r.lastZ = s.z;
       r.view.setTransform(s.x, s.z, s.aim);
+      r.view.setCastShadow(
+        Math.hypot(s.x - this.localRender.x, s.z - this.localRender.z) < SHADOW_CASTER_RANGE,
+      );
       r.view.setMoving(speed);
       r.view.setDead(!p.alive);
       r.view.setProtected(p.protected);

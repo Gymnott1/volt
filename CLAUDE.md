@@ -17,8 +17,10 @@ security rules and DB schema exactly. If something there looks unclear or wrong,
 4. **Shared constants live in `packages/shared`.** Tick rate, speeds, HP, limits → `constants.ts`;
    weapon balance → `weapons.ts`; collision boxes/circles, spawns, pads → `map.ts`; vectors,
    collision and raycasts → `math.ts`. Never duplicate a gameplay number in client or server code.
-5. **CC0 assets only** (Quaternius characters/animations, Kenney city/cars/weapons). Every asset
-   is listed in `CREDITS.md`. Never copy assets, names or characters from existing games.
+5. **CC0 assets only** (Quaternius characters/animations/weapons, Kenney city/cars/props). Every asset
+   is listed in `CREDITS.md` with its source. Never copy assets, names or characters from existing
+   games. Preview models at http://localhost:5173/asset-preview.html (dev only). Keep draw calls
+   < 150: instance repeated models (`render/placement.ts`), merge character parts.
 6. **Anti-cheat table (spec §6) is fully implemented and unit-tested.** Rate limit 30 inputs/s
    with a burst of 45; 3 violations in 10 s → disconnect + `CheatFlag`. JWT checked in `onAuth`;
    player id comes from the token only. Max 3 connections per IP. helmet, express-rate-limit, strict CORS.

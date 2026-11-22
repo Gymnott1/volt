@@ -16,6 +16,7 @@ import {
 } from '@street-arena/shared';
 import type { ModelLibrary } from './assets';
 import { applyCutaway } from './cutaway';
+import { buildModelBuildings, buildModelCars, buildModelProps, skylineBoxes } from './modelMap';
 import { asphaltTexture, crateTexture, facadeTexture, roofTexture, tileTexture } from './textures';
 
 const BUILDING_STYLES: readonly { wall: string; trim: string; glass: string }[] = [
@@ -115,11 +116,15 @@ export function buildMap(models: ModelLibrary): THREE.Group {
   const root = new THREE.Group();
   root.name = 'map';
   root.add(buildGround());
-  root.add(buildBuildings());
-  root.add(buildCars(models));
-  root.add(buildSmallProps(models));
-  root.add(buildRoundProps());
-  root.add(buildLamps());
+  // Real CC0 models where available; procedural low-poly fallbacks for anything missing.
+  root.add(models.buildings.length > 0 ? buildModelBuildings(models, skylineBoxes()) : buildBuildings());
+  const props = buildModelProps(models);
+  root.add(props.group);
+  if (!props.handled.has('barrier')) root.add(buildBarriers());
+  root.add(models.cars.length > 0 ? buildModelCars(models) : buildCars());
+  root.add(buildSmallProps(props.handled));
+  root.add(buildRoundProps(props.handled));
+  if (!props.handled.has('lamp')) root.add(buildLamps());
   return root;
 }
 
@@ -150,8 +155,18 @@ function buildGround(): THREE.Group {
     alley: 0.02,
   };
   const scales: Record<GroundKind, number> = { road: 8, sidewalk: 2, plaza: 3, lot: 8, alley: 8 };
+  // The main street visually continues past the barriers into the fog.
+  const extraZones: { kind: GroundKind; minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
+  for (const [minX, maxX] of [
+    [-90, -32],
+    [32, 90],
+  ] as const) {
+    extraZones.push({ kind: 'road', minX, maxX, minZ: -4, maxZ: 4 });
+    extraZones.push({ kind: 'sidewalk', minX, maxX, minZ: -7, maxZ: -4 });
+    extraZones.push({ kind: 'sidewalk', minX, maxX, minZ: 4, maxZ: 7 });
+  }
   const byKind = new Map<GroundKind, THREE.BufferGeometry[]>();
-  for (const zone of GROUND_ZONES) {
+  for (const zone of [...GROUND_ZONES, ...extraZones]) {
     const list = byKind.get(zone.kind) ?? [];
     list.push(groundPlane(zone.minX, zone.minZ, zone.maxX, zone.maxZ, heights[zone.kind], scales[zone.kind]));
     byKind.set(zone.kind, list);
@@ -165,9 +180,9 @@ function buildGround(): THREE.Group {
   // Road markings: dashed center line + edge lines (one instanced mesh).
   const lineMat = new THREE.MeshStandardMaterial({ color: 0xf3f1e7, roughness: 0.6 });
   const lines: THREE.Matrix4[] = [];
-  for (let x = -30; x <= 30; x += 4) lines.push(trs(x, 0.02, 0, 0, 2, 1, 0.18));
+  for (let x = -86; x <= 86; x += 4) lines.push(trs(x, 0.02, 0, 0, 2, 1, 0.18));
   for (const z of [-3.85, 3.85])
-    for (let x = -31; x <= 31; x += 2) lines.push(trs(x, 0.02, z, 0, 2, 1, 0.12));
+    for (let x = -87; x <= 87; x += 2) lines.push(trs(x, 0.02, z, 0, 2, 1, 0.12));
   // Parking bays in the lot.
   for (const z of [12, 24])
     for (let x = -13.5; x <= 5.5; x += 2.5) lines.push(trs(x, 0.03, z, 0, 0.1, 1, 4.6));
@@ -187,15 +202,9 @@ function buildBuildings(): THREE.Group {
   );
   const wallsByStyle: THREE.BufferGeometry[][] = wallMats.map(() => []);
   const roofs: THREE.BufferGeometry[] = [];
-  const barriers: THREE.BufferGeometry[] = [];
-  const stripes: THREE.BufferGeometry[] = [];
 
   for (const b of BOX_PROPS) {
-    const { cx, cz, w, d } = center(b);
-    if (b.kind === 'barrier') {
-      barriers.push(new THREE.BoxGeometry(w, b.height, d).translate(cx, b.height / 2, cz));
-      stripes.push(new THREE.BoxGeometry(w + 0.02, 0.35, d + 0.02).translate(cx, b.height - 0.4, cz));
-    } else if (b.kind === 'building') {
+    if (b.kind === 'building') {
       const faces = buildingFaces(b);
       wallsByStyle[b.variant % wallMats.length]?.push(...faces.walls);
       roofs.push(faces.roof);
@@ -212,22 +221,32 @@ function buildBuildings(): THREE.Group {
   const roofMesh = new THREE.Mesh(merged(roofs), roofMat);
   roofMesh.receiveShadow = true;
   g.add(roofMesh);
-  if (barriers.length > 0) {
-    const bm = new THREE.Mesh(
-      merged(barriers),
-      new THREE.MeshStandardMaterial({ color: 0xbdb7ad, roughness: 0.9 }),
-    );
-    bm.castShadow = true;
-    bm.receiveShadow = true;
-    g.add(bm);
-    g.add(
-      new THREE.Mesh(merged(stripes), new THREE.MeshStandardMaterial({ color: 0xd9532b, roughness: 0.7 })),
-    );
-  }
   return g;
 }
 
-function buildCars(models: ModelLibrary): THREE.Group {
+/** Procedural concrete blocks closing the street ends (fallback when no barrier model). */
+function buildBarriers(): THREE.Group {
+  const g = new THREE.Group();
+  const barriers: THREE.BufferGeometry[] = [];
+  const stripes: THREE.BufferGeometry[] = [];
+  for (const b of BOX_PROPS.filter((p) => p.kind === 'barrier')) {
+    const { cx, cz, w, d } = center(b);
+    barriers.push(new THREE.BoxGeometry(w, b.height, d).translate(cx, b.height / 2, cz));
+    stripes.push(new THREE.BoxGeometry(w + 0.02, 0.35, d + 0.02).translate(cx, b.height - 0.4, cz));
+  }
+  if (barriers.length === 0) return g;
+  const bm = new THREE.Mesh(
+    merged(barriers),
+    new THREE.MeshStandardMaterial({ color: 0xbdb7ad, roughness: 0.9 }),
+  );
+  bm.castShadow = true;
+  bm.receiveShadow = true;
+  g.add(bm);
+  g.add(new THREE.Mesh(merged(stripes), new THREE.MeshStandardMaterial({ color: 0xd9532b, roughness: 0.7 })));
+  return g;
+}
+
+function buildCars(): THREE.Group {
   const g = new THREE.Group();
   const cars = BOX_PROPS.filter((b) => b.kind === 'car');
   const bodies: THREE.Matrix4[] = [];
@@ -239,13 +258,6 @@ function buildCars(models: ModelLibrary): THREE.Group {
     const { cx, cz, w, d } = center(car);
     const alongX = w >= d;
     const rot = alongX ? 0 : Math.PI / 2;
-    const model = models.car(car.variant);
-    if (model) {
-      model.position.set(cx, 0, cz);
-      model.rotation.y = rot;
-      g.add(model);
-      continue;
-    }
     const len = Math.max(w, d);
     const wid = Math.min(w, d);
     bodies.push(trs(cx, 0.65, cz, rot, len, 0.7, wid));
@@ -297,22 +309,18 @@ function buildCars(models: ModelLibrary): THREE.Group {
   return g;
 }
 
-function buildSmallProps(models: ModelLibrary): THREE.Group {
+function buildSmallProps(handled: Set<string>): THREE.Group {
   const g = new THREE.Group();
   const crates: THREE.Matrix4[] = [];
   const dumpsters: THREE.Matrix4[] = [];
   const lids: THREE.Matrix4[] = [];
   const benches: THREE.Matrix4[] = [];
+  const trash: THREE.Matrix4[] = [];
 
   for (const b of BOX_PROPS) {
     const { cx, cz, w, d } = center(b);
-    const custom = models.prop(b.kind, b.variant);
-    if (custom && (b.kind === 'crate' || b.kind === 'dumpster' || b.kind === 'bench')) {
-      custom.position.set(cx, 0, cz);
-      custom.rotation.y = w >= d ? 0 : Math.PI / 2;
-      g.add(custom);
-      continue;
-    }
+    if (handled.has(b.kind)) continue;
+    if (b.kind === 'trash') trash.push(trs(cx, b.height / 2, cz, 0, w, b.height, d));
     if (b.kind === 'crate') crates.push(trs(cx, b.height / 2, cz, b.variant * 0.15, w, b.height, d));
     if (b.kind === 'dumpster') {
       dumpsters.push(trs(cx, b.height / 2 - 0.05, cz, 0, w, b.height - 0.1, d));
@@ -337,15 +345,21 @@ function buildSmallProps(models: ModelLibrary): THREE.Group {
   }
   if (benches.length)
     g.add(makeInstanced(unit, new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.8 }), benches));
+  if (trash.length)
+    g.add(makeInstanced(unit, new THREE.MeshStandardMaterial({ color: 0x1d1f22, roughness: 0.5 }), trash));
   return g;
 }
 
-function buildRoundProps(): THREE.Group {
+function buildRoundProps(handled: Set<string>): THREE.Group {
   const g = new THREE.Group();
   const trunks: THREE.Matrix4[] = [];
   const crowns: THREE.Matrix4[] = [];
+  const hydrants: THREE.Matrix4[] = [];
   for (const p of ROUND_PROPS) {
-    if (p.kind === 'tree') {
+    if (handled.has(p.kind)) continue;
+    if (p.kind === 'hydrant') {
+      hydrants.push(trs(p.x, p.height / 2, p.z, 0, 1, 1, 1));
+    } else if (p.kind === 'tree') {
       trunks.push(trs(p.x, 0.9, p.z, 0, 1, 1, 1));
       crowns.push(trs(p.x, 2.9, p.z, p.x, 1, 1, 1));
     } else if (p.kind === 'fountain') {
@@ -370,6 +384,15 @@ function buildRoundProps(): THREE.Group {
       pillar.castShadow = true;
       g.add(basin, water, pillar);
     }
+  }
+  if (hydrants.length) {
+    g.add(
+      makeInstanced(
+        new THREE.CylinderGeometry(0.16, 0.2, 0.8, 10),
+        new THREE.MeshStandardMaterial({ color: 0xc8312b, roughness: 0.5 }),
+        hydrants,
+      ),
+    );
   }
   if (trunks.length) {
     g.add(

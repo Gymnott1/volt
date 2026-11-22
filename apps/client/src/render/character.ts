@@ -1,6 +1,7 @@
 /**
- * A character in the world. Uses the Quaternius GLB (AnimationMixer) when present, otherwise the
- * procedural single-mesh humanoid with code-driven animation. Both expose the same API.
+ * A character in the world. Uses the CC0 animated humans (Quaternius) when present — one of the
+ * variants is picked per player — otherwise the procedural single-mesh humanoid.
+ * Both expose the same API.
  */
 import * as THREE from 'three';
 import { isWeaponId, type WeaponId } from '@street-arena/shared';
@@ -15,6 +16,9 @@ const HAIR = [0x2b1d14, 0x0f0f0f, 0x6b4423, 0xc9a25f, 0x8a3324];
 const LOCAL_SHIRT = 0x3d8bff;
 const BOT_SHIRT = 0x8f969e;
 
+/** One-shot clip durations (seconds), matched to the weapon cooldowns. */
+const ONE_SHOT_DURATION: Partial<Record<AnimName, number>> = { punch: 0.38, swing: 0.5, hit: 0.3 };
+
 function hash(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -27,18 +31,64 @@ function pick<T>(arr: readonly T[], n: number, fallback: T): T {
 
 type Action = 'none' | 'punch' | 'swing' | 'shoot' | 'hit';
 
+interface GlbRig {
+  mixer: THREE.AnimationMixer;
+  actions: Map<AnimName, THREE.AnimationAction>;
+  upperR: THREE.Object3D | null;
+  lowerR: THREE.Object3D | null;
+  handR: THREE.Object3D | null;
+  upperL: THREE.Object3D | null;
+  lowerL: THREE.Object3D | null;
+  handL: THREE.Object3D | null;
+}
+
+// Scratch objects (no per-frame allocation).
+const vA = new THREE.Vector3();
+const vB = new THREE.Vector3();
+const vDir = new THREE.Vector3();
+const vFwd = new THREE.Vector3();
+const vUp = new THREE.Vector3(0, 1, 0);
+const vRight = new THREE.Vector3();
+const qDelta = new THREE.Quaternion();
+const qWorld = new THREE.Quaternion();
+const qParent = new THREE.Quaternion();
+const mLook = new THREE.Matrix4();
+const ORIGIN = new THREE.Vector3();
+
+/** Rotates `bone` (in world space) so the direction bone → child points along `dir`. */
+function pointBone(bone: THREE.Object3D, child: THREE.Object3D, dir: THREE.Vector3): void {
+  const parent = bone.parent;
+  if (!parent) return;
+  bone.getWorldPosition(vA);
+  child.getWorldPosition(vB);
+  const cur = vB.sub(vA);
+  if (cur.lengthSq() < 1e-10) return;
+  qDelta.setFromUnitVectors(cur.normalize(), dir);
+  bone.getWorldQuaternion(qWorld).premultiply(qDelta);
+  parent.getWorldQuaternion(qParent).invert();
+  bone.quaternion.copy(qParent.multiply(qWorld));
+  bone.updateMatrixWorld(true);
+}
+
+function findBone(root: THREE.Object3D, pattern: RegExp): THREE.Object3D | null {
+  let found: THREE.Object3D | null = null;
+  root.traverse((o) => {
+    if (!found && o instanceof THREE.Bone && pattern.test(o.name)) found = o;
+  });
+  return found;
+}
+
 export class CharacterView {
   readonly root = new THREE.Group();
   private readonly body = new THREE.Group();
   private rig: ProceduralRig | null = null;
-  private mixer: THREE.AnimationMixer | null = null;
-  private actions = new Map<AnimName, THREE.AnimationAction>();
+  private glb: GlbRig | null = null;
   private current: AnimName | null = null;
+  private oneShot: AnimName | null = null;
   private readonly flashMats: THREE.MeshStandardMaterial[] = [];
   private flashTime = 0;
   private weaponId: WeaponId = 'fists';
   private weaponObj: THREE.Object3D | null = null;
-  private handBone: THREE.Object3D | null = null;
   private ringMesh: THREE.Mesh | null = null;
   private phase = 0;
   private action: Action = 'none';
@@ -50,6 +100,7 @@ export class CharacterView {
   private speed = 0;
   private protectedBlink = false;
   private time = 0;
+  private castsShadow = true;
 
   constructor(
     readonly id: string,
@@ -60,7 +111,7 @@ export class CharacterView {
     this.root.add(this.body);
     const h = hash(id);
     const ringColor = isLocal ? 0x3d8bff : 0xff4d4d;
-    const asset = models.character;
+    const asset = models.characters.length > 0 ? models.characters[h % models.characters.length] : undefined;
     if (asset) {
       const obj = asset.create();
       obj.traverse((o) => {
@@ -75,19 +126,34 @@ export class CharacterView {
           });
           o.material = cloned.length === 1 ? (cloned[0] ?? o.material) : cloned;
         }
-        if (!this.handBone && /hand.?r|righthand|hand_r|wrist.?r/i.test(o.name)) this.handBone = o;
       });
       this.body.add(obj);
-      this.mixer = new THREE.AnimationMixer(obj);
+      const mixer = new THREE.AnimationMixer(obj);
+      const actions = new Map<AnimName, THREE.AnimationAction>();
       for (const [name, clip] of Object.entries(asset.clips) as [AnimName, THREE.AnimationClip][]) {
-        const a = this.mixer.clipAction(clip);
+        const a = mixer.clipAction(clip);
         if (name !== 'idle' && name !== 'run') {
           a.setLoop(THREE.LoopOnce, 1);
           a.clampWhenFinished = name === 'death';
+          const d = ONE_SHOT_DURATION[name];
+          if (d) a.setDuration(d);
         }
-        this.actions.set(name, a);
+        actions.set(name, a);
       }
-      this.play('idle');
+      mixer.addEventListener('finished', (e) => {
+        if (this.oneShot && e.action === actions.get(this.oneShot)) this.oneShot = null;
+      });
+      this.glb = {
+        mixer,
+        actions,
+        upperR: findBone(obj, /upper.?arm.?r$/i),
+        lowerR: findBone(obj, /lower.?arm.?r$/i),
+        handR: findBone(obj, /hand.?r$/i),
+        upperL: findBone(obj, /upper.?arm.?l$/i),
+        lowerL: findBone(obj, /lower.?arm.?l$/i),
+        handL: findBone(obj, /hand.?l$/i),
+      };
+      this.play('idle', 0);
       this.ringMesh = new THREE.Mesh(
         new THREE.RingGeometry(0.52, 0.64, 28).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ color: ringColor }),
@@ -107,14 +173,26 @@ export class CharacterView {
     }
   }
 
+  /** Crossfades to a looping/base animation (GLB only). */
   private play(name: AnimName, fade = 0.15): void {
-    if (this.current === name) return;
-    const next = this.actions.get(name);
+    const g = this.glb;
+    if (!g || this.current === name) return;
+    const next = g.actions.get(name);
     if (!next) return;
-    const prev = this.current ? this.actions.get(this.current) : undefined;
-    next.reset().fadeIn(fade).play();
+    const prev = this.current ? g.actions.get(this.current) : undefined;
+    next.reset().setEffectiveWeight(1).fadeIn(fade).play();
     if (prev && prev !== next) prev.fadeOut(fade);
     this.current = name;
+  }
+
+  private playOneShot(name: AnimName): boolean {
+    const g = this.glb;
+    const a = g?.actions.get(name);
+    if (!g || !a) return false;
+    this.oneShot = name;
+    this.play(name, 0.06);
+    a.reset().play();
+    return true;
   }
 
   setWeapon(id: string): void {
@@ -125,14 +203,12 @@ export class CharacterView {
     this.weaponObj = createWeaponMesh(wid, this.models);
     if (!this.weaponObj) return;
     if (this.rig) {
-      // The hand bone points down (-Y); lay the weapon's forward (+Z) along the forearm.
+      // The procedural hand bone points down (-Y); lay the weapon's forward (+Z) along the forearm.
       this.weaponObj.rotation.x = Math.PI / 2;
       this.rig.hand.add(this.weaponObj);
-    } else if (this.handBone) {
-      this.handBone.add(this.weaponObj);
     } else {
-      this.weaponObj.position.set(0.3, 1.0, 0.35);
-      this.body.add(this.weaponObj);
+      // GLB characters: the weapon follows the hand in world space each frame (see update()).
+      this.root.add(this.weaponObj);
     }
   }
 
@@ -140,6 +216,19 @@ export class CharacterView {
   setTransform(x: number, z: number, aim: number): void {
     this.root.position.set(x, 0, z);
     this.body.rotation.y = Math.PI / 2 - aim;
+  }
+
+  /** Toggle shadow casting (far-away characters skip the shadow pass to save draw calls). */
+  setCastShadow(cast: boolean): void {
+    if (cast === this.castsShadow) return;
+    this.castsShadow = cast;
+    this.body.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = cast;
+    });
+    if (this.weaponObj)
+      this.weaponObj.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.castShadow = cast;
+      });
   }
 
   setMoving(speed: number): void {
@@ -156,11 +245,13 @@ export class CharacterView {
     this.deathT = 0;
     if (this.ringMesh) this.ringMesh.visible = !dead;
     if (this.rig) this.rig.ring.scale.setScalar(dead ? 0.0001 : 1);
-    if (this.mixer) {
-      if (dead) this.play('death', 0.1);
-      else {
+    if (this.glb) {
+      this.oneShot = null;
+      if (dead) {
+        this.play('death', 0.1);
+      } else {
+        this.glb.mixer.stopAllAction();
         this.current = null;
-        this.mixer.stopAllAction();
         this.play('idle', 0);
       }
     }
@@ -173,16 +264,14 @@ export class CharacterView {
     this.actionTime = 0;
     this.actionDur = kind === 'shoot' ? 0.18 : kind === 'punch' ? (combo >= 3 ? 0.34 : 0.22) : 0.36;
     this.altHand = kind === 'punch' && combo === 2;
-    if (this.mixer) {
-      const a = this.actions.get(kind) ?? this.actions.get('punch');
-      a?.reset().fadeIn(0.05).play();
-    }
+    if (this.glb && kind !== 'shoot') this.playOneShot(kind);
   }
 
   flash(): void {
     this.flashTime = 0.14;
-    if (this.mixer) this.actions.get('hit')?.reset().fadeIn(0.05).play();
-    else if (this.action === 'none') {
+    if (this.glb) {
+      if (!this.oneShot) this.playOneShot('hit');
+    } else if (this.action === 'none') {
       this.action = 'hit';
       this.actionTime = 0;
       this.actionDur = 0.2;
@@ -195,17 +284,66 @@ export class CharacterView {
     const f = this.flashTime > 0 ? 0.9 : 0;
     for (const m of this.flashMats) m.emissive.setRGB(f, f * 0.2, f * 0.15);
     this.body.visible = this.dead || !this.protectedBlink || Math.floor(this.time * 8) % 2 === 0;
+    if (this.weaponObj) this.weaponObj.visible = this.body.visible && !this.dead;
 
     if (this.action !== 'none') {
       this.actionTime += dt;
       if (this.actionTime >= this.actionDur) this.action = 'none';
     }
 
-    if (this.mixer) {
-      if (!this.dead) this.play(this.speed > 0.5 ? 'run' : 'idle');
-      this.mixer.update(dt);
+    if (this.glb) {
+      this.updateGlb(dt, this.glb);
       return;
     }
+    this.updateProcedural(dt);
+  }
+
+  private updateGlb(dt: number, g: GlbRig): void {
+    if (!this.dead && !this.oneShot) {
+      this.play(this.speed > 0.5 ? 'run' : 'idle');
+    }
+    g.mixer.update(dt);
+    this.root.updateMatrixWorld(true);
+    if (this.dead) return;
+
+    // Gun pose: aim the arms forward (solved in world space, independent of the rig's bone axes).
+    const holdingGun = this.weaponId === 'pistol' || this.weaponId === 'shotgun';
+    if (holdingGun && !this.oneShot) {
+      this.body.getWorldDirection(vFwd);
+      const recoil =
+        this.action === 'shoot' ? Math.sin(Math.min(1, this.actionTime / this.actionDur) * Math.PI) : 0;
+      vDir
+        .copy(vFwd)
+        .addScaledVector(vUp, -0.08 + recoil * 0.35)
+        .normalize();
+      if (g.upperR && g.lowerR) pointBone(g.upperR, g.lowerR, vDir);
+      if (g.lowerR && g.handR) pointBone(g.lowerR, g.handR, vDir);
+      if (this.weaponId === 'shotgun' && g.upperL && g.lowerL && g.handL) {
+        vRight.crossVectors(vFwd, vUp).normalize(); // character's right (= -X when facing +Z)
+        vDir.copy(vFwd).addScaledVector(vRight, 0.45).addScaledVector(vUp, -0.05).normalize();
+        pointBone(g.upperL, g.lowerL, vDir);
+        pointBone(g.lowerL, g.handL, vDir);
+      }
+    }
+
+    // Weapon follows the right hand: forward along the forearm, held up a little for melee.
+    const w = this.weaponObj;
+    if (w && g.handR && g.lowerR) {
+      g.handR.getWorldPosition(vB);
+      g.lowerR.getWorldPosition(vA);
+      vDir.subVectors(vB, vA).normalize();
+      if (!holdingGun) {
+        this.body.getWorldDirection(vFwd);
+        vDir.addScaledVector(vFwd, 0.9).addScaledVector(vUp, 0.35).normalize();
+      }
+      const up = Math.abs(vDir.dot(vUp)) > 0.95 ? this.body.getWorldDirection(vFwd) : vUp;
+      mLook.lookAt(vDir, ORIGIN, up);
+      w.quaternion.setFromRotationMatrix(mLook);
+      w.position.copy(this.root.worldToLocal(vB));
+    }
+  }
+
+  private updateProcedural(dt: number): void {
     const rig = this.rig;
     if (!rig) return;
 
@@ -266,7 +404,7 @@ export class CharacterView {
 
   dispose(): void {
     this.root.removeFromParent();
-    this.mixer?.stopAllAction();
+    this.glb?.mixer.stopAllAction();
     if (this.rig) {
       this.rig.mesh.geometry.dispose();
       this.rig.material.dispose();

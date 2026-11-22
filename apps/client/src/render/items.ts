@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PICKUP_PADS, isWeaponId, type PickupKind } from '@street-arena/shared';
 import type { ItemView, SchemaMap } from '../net/stateTypes';
 import type { ModelLibrary } from './assets';
+import { fitMatrix, templateBounds } from './placement';
 import { createWeaponPickupMesh } from './weaponMeshes';
 
 const POP_TIME = 0.35;
@@ -64,6 +65,17 @@ function createItemObject(kind: string, models: ModelLibrary): THREE.Object3D {
     return new THREE.Mesh(armorGeo, itemMaterial);
   }
   if (kind === 'medkit') {
+    const model = models.prop('medkit');
+    if (model) {
+      // Real medkit model, ~0.75 m wide, centred on the pickup.
+      const b = templateBounds(model);
+      const s = 0.75 / Math.max(b.size.x, b.size.z, 1e-6);
+      const holder = new THREE.Group();
+      const inst = model.clone();
+      inst.applyMatrix4(fitMatrix(model, { cx: 0, cz: 0, w: b.size.x * s, d: b.size.z * s, y: -0.3 }));
+      holder.add(inst);
+      return holder;
+    }
     medkitGeo ??= buildMedkitGeometry();
     return new THREE.Mesh(medkitGeo, itemMaterial);
   }

@@ -31,6 +31,8 @@ async function main(): Promise<void> {
     });
     browsers.push(browser);
     const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+    // Software WebGL renders very few frames per second; give actions plenty of time.
+    page.setDefaultTimeout(180_000);
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(`[tab${i}] ${m.text()}`);
     });
@@ -41,10 +43,10 @@ async function main(): Promise<void> {
   }
   const [a, b] = pages;
   if (!a || !b) throw new Error('pages missing');
-  await a.screenshot({ path: join(OUT, '1-menu.png') });
+  await a.screenshot({ path: join(OUT, '1-menu.png'), timeout: 180_000 });
   await a.click('#menu-settings-btn');
   await a.waitForSelector('#settings:not(.hidden)');
-  await a.screenshot({ path: join(OUT, '1b-settings.png') });
+  await a.screenshot({ path: join(OUT, '1b-settings.png'), timeout: 180_000 });
   await a.click('#settings-close');
 
   for (const [i, p] of pages.entries()) {
@@ -63,12 +65,12 @@ async function main(): Promise<void> {
     await a.mouse.up();
   }
   await a.waitForTimeout(500);
-  await a.screenshot({ path: join(OUT, '2-game-a.png') });
+  await a.screenshot({ path: join(OUT, '2-game-a.png'), timeout: 180_000 });
   await a.keyboard.press('Escape');
   await a.waitForSelector('#pause-menu:not(.hidden)');
-  await a.screenshot({ path: join(OUT, '2b-pause.png') });
+  await a.screenshot({ path: join(OUT, '2b-pause.png'), timeout: 180_000 });
   await a.click('#pause-resume');
-  await b.screenshot({ path: join(OUT, '3-game-b.png') });
+  await b.screenshot({ path: join(OUT, '3-game-b.png'), timeout: 180_000 });
   const tags = await b.$$eval('.nametag', (n) => n.map((x) => x.textContent ?? ''));
   console.log('name tags visible in tab B:', tags);
   const stats = await a.evaluate(() => {

@@ -96,22 +96,29 @@ frames, so no extra client message is needed. Hitscan checks rewind targets by t
 
 ## Assets
 
-The game ships with **procedural low-poly placeholders** for everything: characters, cars, props,
-weapons and sounds. It looks complete without any downloads. When you add **CC0** model or sound
-files to `apps/client/public/assets/` with the names below, the loader detects them at build time and
-swaps them in automatically. Models are rescaled to the map's dimensions, so pack units don't matter.
+The game uses real **CC0** low-poly models: animated people, guns, a bat and a medkit from Quaternius,
+plus cars, buildings, street furniture and crates from Kenney. They live in `apps/client/public/assets/models/`,
+with every pack listed in [CREDITS.md](CREDITS.md). Sounds are synthesised in code.
 
-| Put the file here (under `apps/client/public/assets/`) | Use | Suggested CC0 source |
-|---|---|---|
-| `models/character.glb` | Animated player character | Quaternius (quaternius.com), e.g. *Ultimate Animated Character Pack*: export one character as glTF binary with its animations |
-| `models/cars/sedan.glb`, `taxi.glb`, `police.glb`, `van.glb`, `suv.glb` | Parked cars (5 color variants) | Kenney *Car Kit* (kenney.nl): copy the matching GLB files |
-| `models/props/crate.glb`, `dumpster.glb`, `bench.glb` | Cover props | Any Kenney CC0 city or prop kit. Rename the files. |
-| `models/weapons/bat.glb`, `knife.glb`, `pistol.glb`, `shotgun.glb` | Held + pickup weapons | Any CC0 low-poly weapon models. Rename the files. |
-| `audio/<name>.ogg` (or `.mp3` / `.wav`) | Sounds. Names: `punch`, `swing`, `swing_light`, `pistol`, `shotgun`, `reload`, `empty`, `coin`, `pickup`, `death`, `impact`, `kill_confirm`, `click`, `ambient` | Kenney audio packs (*Impact Sounds*, *Interface Sounds*, …) |
+How models are used:
 
-Character animation clips are matched by keyword: `idle`, `run`, `punch`/`attack`,
-`sword`/`swing`/`slash`, `shoot`/`gun`, `hit`/`receive`, `death`/`die`. A missing clip falls back to idle.
-**Record every pack you add in [CREDITS.md](CREDITS.md).** Use CC0 assets only, and never copy assets from other games.
+- **Discovery:** files are found at build time (`virtual:asset-list`), and each folder is a pool:
+  `characters/`, `cars/`, `buildings/` and `buildings-low/`. Dropping in more CC0 `.glb` files of
+  the same kind adds variety automatically.
+- **Fitting:** every model is fitted to the collision footprint defined in `packages/shared/src/map.ts`.
+  What you see matches what blocks movement and bullets.
+- **Draw calls:** repeated models are instanced and merged per material, about 1 draw call per model
+  type. Each character's color parts are merged into one skinned mesh, so 1 draw call per player.
+- **Building detail:** buildings tile each block, with detailed facades facing the street and
+  low-detail blocks behind.
+- **Fallback:** a missing file falls back to the procedural low-poly version, so nothing ever breaks.
+- **Sounds:** to use recorded sounds, add CC0 files as `apps/client/public/assets/audio/<name>.ogg` (or
+  `.mp3`/`.wav`). Names: `punch`, `swing`, `swing_light`, `pistol`, `shotgun`, `reload`, `empty`,
+  `coin`, `pickup`, `death`, `impact`, `kill_confirm`, `click`, `ambient`.
+
+**Dev tool:** with `npm run dev` running, open http://localhost:5173/asset-preview.html to see every
+model with axes, or `?mode=characters` to see the in-game characters holding each weapon. Neither
+page is part of the production build.
 
 ---
 

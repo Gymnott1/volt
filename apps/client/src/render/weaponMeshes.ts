@@ -83,11 +83,7 @@ function buildGeometry(id: Exclude<WeaponId, 'fists'>): THREE.BufferGeometry {
 export function createWeaponMesh(id: WeaponId, models: ModelLibrary): THREE.Object3D | null {
   if (id === 'fists') return null;
   const custom = models.weapon(id);
-  if (custom) {
-    // GLB weapons are normalised along X; point them forward (+Z).
-    custom.rotation.y = -Math.PI / 2;
-    return custom;
-  }
+  if (custom) return custom; // already oriented: forward = +Z, grip at the origin, real size
   let geo = cache.get(id);
   if (!geo) {
     geo = buildGeometry(id);
@@ -98,13 +94,18 @@ export function createWeaponMesh(id: WeaponId, models: ModelLibrary): THREE.Obje
   return mesh;
 }
 
-/** Larger, tilted version used for weapon pickups lying in the world. */
+/** Pickup version: normalised to ~0.8 m long, lying almost flat and slightly tilted. */
 export function createWeaponPickupMesh(id: WeaponId, models: ModelLibrary): THREE.Object3D {
   const holder = new THREE.Group();
   const w = createWeaponMesh(id, models);
   if (w) {
-    w.scale.multiplyScalar(2.4);
-    w.rotation.x = Math.PI / 2.6;
+    const size = new THREE.Box3().setFromObject(w).getSize(new THREE.Vector3());
+    const len = Math.max(size.x, size.y, size.z, 1e-3);
+    w.scale.multiplyScalar(Math.min(2.4, Math.max(1, 0.8 / len)));
+    w.rotation.x = -0.35;
+    // centre the weapon on the pickup's spin axis
+    const c = new THREE.Box3().setFromObject(w).getCenter(new THREE.Vector3());
+    w.position.sub(c);
     holder.add(w);
   }
   return holder;

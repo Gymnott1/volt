@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Asset preview (dev only)</title>
+    <style>
+      body {
+        margin: 0;
+        background: #20242c;
+        color: #fff;
+        font: 12px sans-serif;
+      }
+      canvas {
+        display: block;
+      }
+      #info {
+        position: fixed;
+        top: 0;
+        left: 0;
+        padding: 6px;
+        white-space: pre;
+        background: rgba(0, 0, 0, 0.6);
+        max-height: 100vh;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="info"></div>
+    <script type="module" src="/src/dev/assetPreview.ts"></script>
+  </body>
+</html>
