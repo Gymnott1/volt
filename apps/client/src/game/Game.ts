@@ -342,14 +342,19 @@ export class Game {
     if (me && this.local) {
       const alpha = Math.min(1, this.acc / STEP_MS);
       const pos = me.alive ? this.predictor.renderPos(alpha, dt) : { x: me.x, z: me.z };
-      const moved = Math.hypot(pos.x - this.localRender.x, pos.z - this.localRender.z) / Math.max(dt, 1e-3);
       this.localRender = pos;
-      this.local.setTransform(pos.x, pos.z, me.alive ? this.aim : me.aim);
-      this.local.setMoving(moved);
-      this.local.setDead(!me.alive);
-      this.local.setProtected(me.protected);
-      this.local.setWeapon(me.weapon);
-      this.local.update(dt);
+      this.local.update(dt, {
+        x: pos.x,
+        z: pos.z,
+        aim: me.alive ? this.aim : me.aim,
+        alive: me.alive,
+        protected: me.protected,
+        weapon: me.weapon,
+        height: 0,
+        rolling: false,
+        sprinting: false,
+        reloading: me.reloading,
+      });
       this.cameraRig.update(pos.x, pos.z, dt);
       updateCutaway(camera, pos);
       this.hud.updateLocal(me);
@@ -364,18 +369,23 @@ export class Game {
       const p = state.players.get(id);
       const s = r.buffer.sample(renderTime);
       if (!p || !s) continue;
-      const speed = Math.hypot(s.x - r.lastX, s.z - r.lastZ) / Math.max(dt, 1e-3);
       r.lastX = s.x;
       r.lastZ = s.z;
-      r.view.setTransform(s.x, s.z, s.aim);
       r.view.setCastShadow(
         Math.hypot(s.x - this.localRender.x, s.z - this.localRender.z) < SHADOW_CASTER_RANGE,
       );
-      r.view.setMoving(speed);
-      r.view.setDead(!p.alive);
-      r.view.setProtected(p.protected);
-      r.view.setWeapon(p.weapon);
-      r.view.update(dt);
+      r.view.update(dt, {
+        x: s.x,
+        z: s.z,
+        aim: s.aim,
+        alive: p.alive,
+        protected: p.protected,
+        weapon: p.weapon,
+        height: 0,
+        rolling: false,
+        sprinting: false,
+        reloading: p.reloading,
+      });
       this.tags.update(id, p.name, s.x, s.z, p.hp / 100, p.alive, p.isBot, camera);
     }
 

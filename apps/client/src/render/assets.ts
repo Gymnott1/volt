@@ -59,21 +59,48 @@ const WEAPON_SPECS: Record<PickupWeaponId, WeaponSpec> = {
   shotgun: { file: 'models/weapons/shotgun.glb', forward: '-x', length: 0.95, grip: 'origin' },
 };
 
-export type AnimName = 'idle' | 'run' | 'punch' | 'swing' | 'shoot' | 'hit' | 'death';
-const ANIM_PATTERNS: Record<AnimName, RegExp> = {
-  idle: /(^|[_|])idle$/i,
-  run: /(^|[_|])run$/i,
-  punch: /punch/i,
-  swing: /sword|swing|slash/i,
-  shoot: /shoot/i,
-  hit: /hit|receive|recieve/i,
-  death: /death|die$/i,
-};
-const CHARACTER_HEIGHT = 2.0;
+/** Animation clips used by characters (Quaternius "Ultimate Modular" rig, shared by all variants). */
+export const ANIM_CLIPS = {
+  idle: 'Idle',
+  idleNeutral: 'Idle_Neutral',
+  idleGun: 'Idle_Gun',
+  aimGun: 'Idle_Gun_Pointing',
+  shootGun: 'Idle_Gun_Shoot',
+  idleMelee: 'Idle_Sword',
+  walk: 'Walk',
+  run: 'Run',
+  runBack: 'Run_Back',
+  runLeft: 'Run_Left',
+  runRight: 'Run_Right',
+  runShoot: 'Run_Shoot',
+  punchLeft: 'Punch_Left',
+  punchRight: 'Punch_Right',
+  kick: 'Kick_Right',
+  slash: 'Sword_Slash',
+  roll: 'Roll',
+  hit: 'HitRecieve',
+  hit2: 'HitRecieve_2',
+  death: 'Death',
+  interact: 'Interact',
+} as const;
+export type AnimName = keyof typeof ANIM_CLIPS;
+
+/** Upper-body bones (everything above the hips); the rest belongs to the lower body. */
+const UPPER_BODY = /abdomen|torso|chest|neck|head|shoulder|arm|wrist|index|middle|ring|pinky|thumb/i;
+
+export interface ClipSet {
+  full: THREE.AnimationClip;
+  upper: THREE.AnimationClip;
+  lower: THREE.AnimationClip;
+}
+
+const CHARACTER_HEIGHT = 1.95;
 
 export interface CharacterAsset {
   create(): THREE.Object3D;
-  clips: Partial<Record<AnimName, THREE.AnimationClip>>;
+  clips: Partial<Record<AnimName, ClipSet>>;
+  /** Hand-bone-local rotation that makes a held weapon point straight ahead in the aim pose. */
+  gripOffset: THREE.Quaternion;
 }
 
 export interface ModelLibrary {
@@ -120,8 +147,44 @@ function axisToZ(axis: Axis): THREE.Euler {
   }
 }
 
+/**
+ * Bakes a static model made of plain-colour materials into ONE mesh with vertex colours
+ * (1 draw call). Textured models are returned unchanged.
+ */
+function bakeFlatColors(model: THREE.Object3D): THREE.Object3D {
+  model.updateMatrixWorld(true);
+  const parts: THREE.BufferGeometry[] = [];
+  let ok = true;
+  model.traverse((o) => {
+    if (!ok || !(o instanceof THREE.Mesh)) return;
+    const mat = Array.isArray(o.material) ? undefined : o.material;
+    if (!(mat instanceof THREE.MeshStandardMaterial) || mat.map) {
+      ok = false;
+      return;
+    }
+    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
+    for (const name of Object.keys(g.attributes))
+      if (!['position', 'normal'].includes(name)) g.deleteAttribute(name);
+    const n = g.getAttribute('position').count;
+    const colors = new Float32Array(n * 3);
+    for (let i = 0; i < n; i += 1) colors.set([mat.color.r, mat.color.g, mat.color.b], i * 3);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    parts.push(g);
+  });
+  if (!ok || parts.length < 2) return model;
+  const merged = mergeGeometries(parts, false);
+  if (!merged) return model;
+  const mesh = new THREE.Mesh(
+    merged,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 }),
+  );
+  mesh.castShadow = true;
+  return mesh;
+}
+
 /** Orients + scales a weapon so forward = +Z, grip at the origin, length in meters. */
-function orientWeapon(model: THREE.Object3D, spec: WeaponSpec): THREE.Group {
+function orientWeapon(source: THREE.Object3D, spec: WeaponSpec): THREE.Group {
+  const model = bakeFlatColors(source);
   const inner = new THREE.Group();
   inner.add(model);
   inner.rotation.copy(axisToZ(spec.forward));
@@ -142,58 +205,160 @@ function orientWeapon(model: THREE.Object3D, spec: WeaponSpec): THREE.Group {
 }
 
 /**
- * Merges a character's skinned primitives (plain colour materials) into ONE skinned mesh with
- * vertex colours → one draw call per character. Falls back to the original on any mismatch.
+ * Merges a character's skinned parts (plain colour materials, optional vertex colours) into ONE
+ * skinned mesh → one draw call per character.
+ *
+ * Parts may be bound in different spaces (different bind / inverse-bind matrices), so every
+ * vertex is first evaluated through its own part's skinning at the current rest pose (world
+ * space), then the merged mesh is re-bound to a fresh skeleton built from the same bones.
  */
 function mergeCharacter(root: THREE.Object3D): void {
+  const skip = (why: string): void => {
+    if (import.meta.env.DEV) console.warn(`character merge skipped: ${why}`);
+  };
   const meshes: THREE.SkinnedMesh[] = [];
   root.traverse((o) => {
     if (o instanceof THREE.SkinnedMesh) meshes.push(o);
   });
   const first = meshes[0];
   if (!first || meshes.length < 2) return;
-  if (meshes.some((m) => m.skeleton !== first.skeleton || !m.matrix.equals(first.matrix))) return;
+  root.updateMatrixWorld(true);
+  const bones = first.skeleton.bones;
+  const rootInv = root.matrixWorld.clone().invert();
+  const pos = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
+  const boneMat = new THREE.Matrix4();
+  const normalMat = new THREE.Matrix3();
   const parts: THREE.BufferGeometry[] = [];
   for (const m of meshes) {
     const mats: THREE.Material[] = Array.isArray(m.material) ? m.material : [m.material];
     const mat = mats[0];
-    if (mats.length !== 1 || !(mat instanceof THREE.MeshStandardMaterial) || mat.map) return;
-    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-    for (const name of Object.keys(g.attributes)) {
-      if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(name)) g.deleteAttribute(name);
-    }
-    g.morphAttributes = {};
-    const n = g.getAttribute('position').count;
+    if (mats.length !== 1 || !(mat instanceof THREE.MeshStandardMaterial) || mat.map) return skip('material');
+    const remap = m.skeleton.bones.map((b) => bones.indexOf(b));
+    if (remap.some((i) => i < 0)) return skip('bones differ');
+    const src = m.geometry; // original vertices: applyBoneTransform indexes into this geometry
+    const n = src.getAttribute('position').count;
+    const si = src.getAttribute('skinIndex');
+    const sw = src.getAttribute('skinWeight');
+    const sn = src.getAttribute('normal');
+    const vc = src.getAttribute('color');
+    const positions = new Float32Array(n * 3);
+    const normals = new Float32Array(n * 3);
     const colors = new Float32Array(n * 3);
-    for (let i = 0; i < n; i += 1) colors.set([mat.color.r, mat.color.g, mat.color.b], i * 3);
+    const idx = new Uint16Array(n * 4);
+    const weights = new Float32Array(n * 4);
+    for (let i = 0; i < n; i += 1) {
+      // Position: this part's own skinning (bind space → mesh space) → world → root-local.
+      pos.fromBufferAttribute(src.getAttribute('position'), i);
+      m.applyBoneTransform(i, pos);
+      pos.applyMatrix4(m.matrixWorld).applyMatrix4(rootInv);
+      positions.set([pos.x, pos.y, pos.z], i * 3);
+      // Weights (renormalised: quantised weights may come back raw) + dominant joint.
+      let sum = 0;
+      let dom = 0;
+      let domW = -1;
+      for (let k = 0; k < 4; k += 1) {
+        const w = sw.getComponent(i, k);
+        sum += w;
+        if (w > domW) {
+          domW = w;
+          dom = si.getComponent(i, k);
+        }
+      }
+      for (let k = 0; k < 4; k += 1) {
+        weights[i * 4 + k] = sum > 0 ? sw.getComponent(i, k) / sum : k === 0 ? 1 : 0;
+        idx[i * 4 + k] = remap[si.getComponent(i, k)] ?? 0;
+      }
+      // Normal: transformed like the dominant joint (good enough for flat low-poly shading).
+      const bone = m.skeleton.bones[dom];
+      const inv = m.skeleton.boneInverses[dom];
+      if (sn && bone && inv) {
+        boneMat.multiplyMatrices(bone.matrixWorld, inv).multiply(m.bindMatrix);
+        boneMat.premultiply(rootInv);
+        normalMat.getNormalMatrix(boneMat);
+        nrm.fromBufferAttribute(sn, i).applyMatrix3(normalMat).normalize();
+        normals.set([nrm.x, nrm.y, nrm.z], i * 3);
+      }
+      const r = vc ? vc.getX(i) : 1;
+      const gg = vc ? vc.getY(i) : 1;
+      const b = vc ? vc.getZ(i) : 1;
+      colors.set([mat.color.r * r, mat.color.g * gg, mat.color.b * b], i * 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+    const index = src.index ? Array.from(src.index.array) : Array.from({ length: n }, (_, k) => k);
+    g.setIndex(index);
     parts.push(g);
   }
-  let merged: THREE.BufferGeometry | null;
-  try {
-    merged = mergeGeometries(parts, false);
-  } catch {
-    return; // incompatible attributes — keep the original meshes
-  }
-  if (!merged) return;
+  const merged = mergeGeometries(parts, false);
+  if (!merged) return skip('merge failed');
   const mesh = new THREE.SkinnedMesh(
     merged,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }),
   );
   mesh.name = 'character';
   mesh.castShadow = true;
   mesh.frustumCulled = false;
-  first.parent?.add(mesh);
-  mesh.position.copy(first.position);
-  mesh.quaternion.copy(first.quaternion);
-  mesh.scale.copy(first.scale);
-  mesh.bind(first.skeleton, first.bindMatrix);
+  root.add(mesh);
+  mesh.updateMatrixWorld(true);
+  // Fresh skeleton: inverse bind matrices from the current (rest) bone transforms.
+  mesh.bind(new THREE.Skeleton(bones), mesh.matrixWorld);
   for (const m of meshes) m.removeFromParent();
+}
+
+function splitClip(clip: THREE.AnimationClip): ClipSet {
+  const bone = (t: THREE.KeyframeTrack): string => t.name.split('.')[0] ?? '';
+  return {
+    full: clip,
+    upper: new THREE.AnimationClip(
+      `${clip.name}#upper`,
+      clip.duration,
+      clip.tracks.filter((t) => UPPER_BODY.test(bone(t))),
+    ),
+    lower: new THREE.AnimationClip(
+      `${clip.name}#lower`,
+      clip.duration,
+      clip.tracks.filter((t) => !UPPER_BODY.test(bone(t))),
+    ),
+  };
+}
+
+export function findBoneByName(root: THREE.Object3D, pattern: RegExp): THREE.Bone | null {
+  const found: THREE.Bone[] = [];
+  root.traverse((o) => {
+    if (o instanceof THREE.Bone && pattern.test(o.name)) found.push(o);
+  });
+  return found[0] ?? null;
+}
+
+const scratchQ = new THREE.Quaternion();
+const scratchM = new THREE.Matrix4();
+const scratchFwd = new THREE.Vector3();
+
+/** Finds the hand-local rotation that points a held weapon forward in the aim pose. */
+function calibrateGrip(template: THREE.Object3D, aim: THREE.AnimationClip | undefined): THREE.Quaternion {
+  const probe = cloneSkinned(template);
+  const handBone = findBoneByName(probe, /wrist\.?r$|hand.?r$/i);
+  if (!handBone || !aim) return new THREE.Quaternion();
+  const mixer = new THREE.AnimationMixer(probe);
+  mixer.clipAction(aim).play();
+  mixer.update(aim.duration * 0.5);
+  probe.updateMatrixWorld(true);
+  probe.getWorldDirection(scratchFwd); // character forward (+Z)
+  scratchM.lookAt(scratchFwd, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+  const desired = new THREE.Quaternion().setFromRotationMatrix(scratchM);
+  handBone.getWorldQuaternion(scratchQ);
+  return scratchQ.invert().multiply(desired);
 }
 
 export async function loadAssets(onProgress: (fraction: number) => void): Promise<ModelLibrary> {
   const loader = new GLTFLoader();
   const characterFiles = assetList.filter((p) => p.startsWith('models/characters/') && p.endsWith('.glb'));
+  const animationFile = 'models/animations/humanoid.glb';
   const carFiles = assetList.filter((p) => p.startsWith('models/cars/') && p.endsWith('.glb'));
   const buildingFiles = assetList.filter(
     (p) => p.startsWith('models/buildings/building-') && p.endsWith('.glb'),
@@ -202,6 +367,7 @@ export async function loadAssets(onProgress: (fraction: number) => void): Promis
     (p) => p.startsWith('models/buildings-low/') && p.endsWith('.glb'),
   );
   const wanted = [
+    animationFile,
     ...characterFiles,
     ...carFiles,
     ...buildingFiles,
@@ -234,6 +400,14 @@ export async function loadAssets(onProgress: (fraction: number) => void): Promis
   };
 
   const characters: CharacterAsset[] = [];
+  const animGltf = loaded.get(animationFile);
+  const clipLib: Partial<Record<AnimName, ClipSet>> = {};
+  for (const [name, clipName] of Object.entries(ANIM_CLIPS) as [AnimName, string][]) {
+    const pool = [...(animGltf?.animations ?? [])];
+    const clip = pool.find((a) => a.name === clipName || a.name.endsWith(`|${clipName}`));
+    if (clip) clipLib[name] = splitClip(clip);
+  }
+  let gripOffset: THREE.Quaternion | null = null;
   for (const file of characterFiles) {
     const gltf = loaded.get(file);
     if (!gltf) continue;
@@ -243,13 +417,10 @@ export async function loadAssets(onProgress: (fraction: number) => void): Promis
     const h = box.max.y - box.min.y;
     if (h > 0) template.scale.multiplyScalar(CHARACTER_HEIGHT / h);
     mergeCharacter(template);
-    const clips: Partial<Record<AnimName, THREE.AnimationClip>> = {};
-    for (const name of Object.keys(ANIM_PATTERNS) as AnimName[]) {
-      const pattern = ANIM_PATTERNS[name];
-      const clip = gltf.animations.find((a) => pattern.test(a.name));
-      if (clip) clips[name] = clip;
-    }
-    characters.push({ clips, create: () => cloneSkinned(template) });
+    // Every variant shares the rig, so one calibration fits all.
+    gripOffset ??= calibrateGrip(template, clipLib.aimGun?.full);
+    const offset = gripOffset;
+    characters.push({ clips: clipLib, gripOffset: offset, create: () => cloneSkinned(template) });
   }
 
   const weapons = new Map<PickupWeaponId, THREE.Group>();

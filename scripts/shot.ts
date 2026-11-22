@@ -13,6 +13,9 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: Number(w), height: Number(h) } });
 page.setDefaultTimeout(240_000);
+page.on('console', (m) => {
+  if (m.type() === 'warning' || m.type() === 'error') console.log(`[${m.type()}] ${m.text().slice(0, 160)}`);
+});
 page.on('pageerror', (e) => {
   if (e.message !== 'stop') console.log('pageerror', e.message);
 });

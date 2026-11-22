@@ -1,6 +1,7 @@
 /**
- * Dev-only: renders the game's real CharacterView (loadAssets → CharacterView) with each weapon,
- * to tune character + weapon presentation. Served at /asset-preview.html?mode=characters.
+ * Dev-only: renders the game's real CharacterView (loadAssets → CharacterView) holding weapons,
+ * to tune character + weapon presentation. /asset-preview.html?mode=characters
+ * Params: weapons=fists,bat,... · side=1 (side view) · attack=<seconds> · run=1 · seed=<n>
  */
 import * as THREE from 'three';
 import { loadAssets } from '../render/assets';
@@ -16,36 +17,58 @@ export async function characterPreview(): Promise<void> {
   const sun = new THREE.DirectionalLight(0xffffff, 1.5);
   sun.position.set(3, 6, 4);
   scene.add(sun);
-  scene.add(new THREE.GridHelper(20, 20));
+  scene.add(new THREE.GridHelper(40, 40));
   const models = await loadAssets(() => undefined);
-  const weapons = ['fists', 'bat', 'knife', 'pistol', 'shotgun'];
-  const views: CharacterView[] = [];
-  weapons.forEach((w, i) => {
-    const v = new CharacterView(`preview-${i}`, models, i === 0, false);
-    v.setWeapon(w);
-    v.setTransform(
-      i * 1.6 - 3.2,
-      0,
-      Math.PI / 2 + (new URLSearchParams(location.search).has('side') ? -Math.PI / 2 : 0),
-    );
+  const params = new URLSearchParams(location.search);
+  const weapons = (params.get('weapons') ?? 'fists,bat,knife,pistol,shotgun').split(',');
+  const aim = Math.PI / 2 + (params.has('side') ? -Math.PI / 2 : 0);
+  const seed = Number(params.get('seed') ?? 0);
+  const views = weapons.map((w, i) => {
+    const v = new CharacterView(`preview-${i + seed}`, models, i === 0, false);
     scene.add(v.root);
-    views.push(v);
+    return { v, w, x: (i - (weapons.length - 1) / 2) * 1.6 };
   });
+  const attackEvery = Number(params.get('attack') ?? 0);
+  const run = params.has('run');
+  let nextAttack = 0.4;
+  let t = 0;
   const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 100);
-  camera.position.set(0, 2.2, 7.5);
-  camera.lookAt(0, 0.9, 0);
   const info = document.getElementById('info');
-  const box = new THREE.Box3().setFromObject(views[0]?.root ?? new THREE.Object3D());
-  if (info)
-    info.textContent = `characters=${models.characters.length} first bbox=${box
-      .getSize(new THREE.Vector3())
-      .toArray()
-      .map((n) => n.toFixed(2))
-      .join('x')}`;
+  const meshCounts = views.map(({ v }) => {
+    let n = 0;
+    v.root.traverse((o) => {
+      if (o instanceof THREE.SkinnedMesh) n += 1;
+    });
+    return n;
+  });
+  if (info) {
+    info.textContent = `characters=${models.characters.length} weapons=${weapons.join(',')} skinnedMeshes=${meshCounts.join(',')}`;
+  }
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const dt = Math.min(0.05, clock.getDelta());
-    for (const v of views) v.update(dt);
+    t += dt;
+    if (attackEvery > 0 && t >= nextAttack) {
+      nextAttack = t + attackEvery;
+      for (const { v, w } of views) v.playAttack(w, 1);
+    }
+    const dz = run ? t * 5 : 0;
+    for (const { v, w, x } of views) {
+      v.update(dt, {
+        x,
+        z: dz,
+        aim,
+        alive: true,
+        protected: false,
+        weapon: w,
+        height: 0,
+        rolling: false,
+        sprinting: false,
+        reloading: false,
+      });
+    }
+    camera.position.set(0, 2.2, 7.5 + dz);
+    camera.lookAt(0, 0.9, dz);
     renderer.render(scene, camera);
   });
   Object.assign(window, { __previewReady: true });
