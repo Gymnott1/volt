@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Street Arena</title>
+    <meta
+      name="description"
+      content="Street Arena — a fast online 3D street brawler. Grab coins, grab weapons, top the leaderboard."
+    />
+    <meta name="theme-color" content="#14161c" />
+    <meta property="og:title" content="Street Arena" />
+    <meta
+      property="og:description"
+      content="Fast online 3D street brawler. Open the link, type a name, fight."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/og-image.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+    <div id="nametags"></div>
+    <div id="damage-vignette"></div>
+
+    <!-- Loading -->
+    <div id="loading" class="screen">
+      <div class="loading-inner">
+        <div class="logo">STREET<span>ARENA</span></div>
+        <div class="loading-track"><div id="loading-bar"></div></div>
+        <div id="loading-label">Loading…</div>
+      </div>
+    </div>
+
+    <!-- Main menu -->
+    <div id="menu" class="screen hidden">
+      <div class="menu-card">
+        <div class="logo">STREET<span>ARENA</span></div>
+        <p class="tagline">Grab coins. Grab weapons. Rule the block.</p>
+        <form id="play-form" autocomplete="off">
+          <label for="name-input" class="sr-only">Your name</label>
+          <input id="name-input" type="text" placeholder="Your name" spellcheck="false" />
+          <button id="play-btn" type="submit" class="btn primary">Play</button>
+        </form>
+        <div id="menu-error" class="menu-error" role="alert"></div>
+        <div class="menu-columns">
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Leaderboard</h2>
+              <div class="tabs">
+                <button type="button" class="tab active" data-period="all">All-time</button>
+                <button type="button" class="tab" data-period="today">Today</button>
+              </div>
+            </div>
+            <ol id="leaderboard-list" class="leaderboard"></ol>
+          </section>
+          <section class="panel">
+            <h2>Controls</h2>
+            <ul class="controls">
+              <li><kbd>W A S D</kbd><span>Move</span></li>
+              <li><kbd>Mouse</kbd><span>Aim</span></li>
+              <li><kbd>Left click</kbd><span>Attack / shoot</span></li>
+              <li><kbd>R</kbd><span>Reload</span></li>
+              <li><kbd>E</kbd><span>Pick up weapon</span></li>
+              <li><kbd>Tab</kbd><span>Scoreboard</span></li>
+              <li><kbd>Esc</kbd><span>Menu</span></li>
+            </ul>
+            <button id="menu-settings-btn" type="button" class="btn ghost">Settings</button>
+          </section>
+        </div>
+        <p id="mobile-notice" class="mobile-notice hidden">
+          Desktop recommended — touch controls are coming soon.
+        </p>
+      </div>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-vitals">
+        <div class="bar hp">
+          <div id="hp-fill" class="fill"></div>
+          <span class="bar-label">HP</span><span id="hp-text" class="bar-value">100</span>
+        </div>
+        <div class="bar armor">
+          <div id="armor-fill" class="fill"></div>
+          <span class="bar-label">ARMOR</span><span id="armor-text" class="bar-value">0</span>
+        </div>
+      </div>
+      <div class="hud-points">
+        <div class="points-label">POINTS</div>
+        <div id="points-value">0</div>
+      </div>
+      <div class="hud-weapon">
+        <div id="weapon-name">Fists</div>
+        <div id="weapon-ammo">∞</div>
+      </div>
+      <div id="killfeed"></div>
+      <div class="hud-top5">
+        <div class="top5-title">TOP 5</div>
+        <ol id="top5-list"></ol>
+      </div>
+      <div id="ping" class="ping">— ms</div>
+      <div id="pickup-hint" class="pickup-hint hidden"></div>
+      <div id="scoreboard" class="scoreboard hidden">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Player</th>
+              <th>Points</th>
+              <th>Kills</th>
+              <th>Deaths</th>
+            </tr>
+          </thead>
+          <tbody id="scoreboard-body"></tbody>
+        </table>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,139 @@
+/**
+ * Authoritative game simulation. Independent of Colyseus so it can be unit-tested directly.
+ * The room feeds it validated inputs, calls step() at 20 Hz, mirrors entities into the schema
+ * and broadcasts the queued events.
+ */
+import {
+  MAX_HP,
+  PLAYER_RADIUS,
+  SPAWN_POINTS,
+  TICK_DT,
+  distSq,
+  isPositionFree,
+  type InputMessage,
+  type Vec2,
+} from '@street-arena/shared';
+import { applyKnockback, applyMovementInput, enqueueInput, takeInputsForTick } from '../systems/movement.js';
+import type { GameEvent } from './events.js';
+import type { SimCoin, SimItem, SimPlayer } from './types.js';
+
+export interface WorldOptions {
+  rand?: () => number;
+}
+
+export interface NewPlayer {
+  id: string;
+  accountId: string | null;
+  name: string;
+  isBot: boolean;
+}
+
+export class World {
+  /** Simulation time in seconds. */
+  time = 0;
+  readonly players = new Map<string, SimPlayer>();
+  readonly coins = new Map<string, SimCoin>();
+  readonly items = new Map<string, SimItem>();
+  /** Events produced during the last step(); drained by the room. */
+  events: GameEvent[] = [];
+  readonly rand: () => number;
+  private idSeq = 0;
+
+  constructor(opts: WorldOptions = {}) {
+    this.rand = opts.rand ?? Math.random;
+  }
+
+  nextId(prefix: string): string {
+    this.idSeq += 1;
+    return `${prefix}${this.idSeq.toString(36)}`;
+  }
+
+  addPlayer(info: NewPlayer): SimPlayer {
+    const spawn = this.pickSpawn();
+    const p: SimPlayer = {
+      id: info.id,
+      accountId: info.accountId,
+      name: info.name,
+      isBot: info.isBot,
+      pos: { x: spawn.x, z: spawn.z },
+      aim: 0,
+      hp: MAX_HP,
+      armor: 0,
+      points: 0,
+      kills: 0,
+      deaths: 0,
+      peakPoints: 0,
+      coinsCollected: 0,
+      alive: true,
+      respawnAt: 0,
+      protectedUntil: 0,
+      weapon: { id: 'fists', mag: 0, reserve: 0, durability: -1 },
+      nextAttackAt: 0,
+      slowUntil: 0,
+      reloadEndsAt: 0,
+      comboCount: 0,
+      lastMeleeAt: Number.NEGATIVE_INFINITY,
+      knockback: { x: 0, z: 0 },
+      inputQueue: [],
+      moveCredits: 1,
+      input: { moveX: 0, moveZ: 0, aim: 0, attack: false, interact: false, reload: false },
+      prevInteract: false,
+      prevReload: false,
+      ack: 0,
+      history: [],
+      rttMs: 0,
+      lastKillTimes: [],
+      lastDamagedBy: null,
+    };
+    this.players.set(p.id, p);
+    return p;
+  }
+
+  removePlayer(id: string): SimPlayer | undefined {
+    const p = this.players.get(id);
+    this.players.delete(id);
+    return p;
+  }
+
+  /** Queues a validated input for a player. */
+  pushInput(id: string, input: InputMessage): void {
+    const p = this.players.get(id);
+    if (p) enqueueInput(p, input);
+  }
+
+  /** Spawn point farthest from living players (random among the best few). */
+  pickSpawn(excludeId?: string): Vec2 {
+    const others = [...this.players.values()].filter((p) => p.alive && p.id !== excludeId);
+    const scored = SPAWN_POINTS.filter((s) => isPositionFree(s, PLAYER_RADIUS)).map((s) => {
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const o of others) nearest = Math.min(nearest, distSq(s, o.pos));
+      return { s, nearest };
+    });
+    scored.sort((a, b) => b.nearest - a.nearest);
+    const top = scored.slice(0, Math.max(1, Math.min(4, scored.length)));
+    const choice = top[Math.floor(this.rand() * top.length)] ?? scored[0];
+    return choice ? { ...choice.s } : { x: 0, z: 0 };
+  }
+
+  /** Advances the simulation by one fixed tick. */
+  step(): void {
+    this.time += TICK_DT;
+    const now = this.time;
+    for (const p of this.players.values()) {
+      const inputs = takeInputsForTick(p);
+      for (const input of inputs) {
+        p.ack = input.seq;
+        p.input = input;
+        if (!p.alive) continue;
+        applyMovementInput(p, input, now);
+      }
+      if (p.alive) applyKnockback(p);
+    }
+  }
+
+  drainEvents(): GameEvent[] {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+}

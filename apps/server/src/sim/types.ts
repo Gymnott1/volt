@@ -1,0 +1,103 @@
+/** Server-side simulation entities (plain objects; mirrored into Colyseus schema each tick). */
+import type { InputMessage, PickupKind, PickupWeaponId, Vec2, WeaponId } from '@street-arena/shared';
+
+export interface HeldWeapon {
+  id: WeaponId;
+  /** Rounds in the magazine (hitscan only). */
+  mag: number;
+  /** Reserve rounds (hitscan only). */
+  reserve: number;
+  /** Swings left (breakable melee only); -1 = infinite. */
+  durability: number;
+}
+
+export interface InputState {
+  moveX: number;
+  moveZ: number;
+  aim: number;
+  attack: boolean;
+  interact: boolean;
+  reload: boolean;
+}
+
+export interface PositionSample {
+  t: number;
+  x: number;
+  z: number;
+}
+
+export interface SimPlayer {
+  id: string;
+  /** DB Player id from the JWT; null for bots. */
+  accountId: string | null;
+  name: string;
+  isBot: boolean;
+  pos: Vec2;
+  aim: number;
+  hp: number;
+  armor: number;
+  points: number;
+  kills: number;
+  deaths: number;
+  /** Highest points reached this session. */
+  peakPoints: number;
+  /** Total coin value collected this session. */
+  coinsCollected: number;
+  alive: boolean;
+  respawnAt: number;
+  protectedUntil: number;
+  weapon: HeldWeapon;
+  /** Sim time when the next attack is allowed. */
+  nextAttackAt: number;
+  /** Sim time until which the player moves at the slowed speed. */
+  slowUntil: number;
+  /** Sim time when the current reload completes; 0 = not reloading. */
+  reloadEndsAt: number;
+  comboCount: number;
+  lastMeleeAt: number;
+  /** Knockback still to apply (meters along x/z), consumed over a few ticks. */
+  knockback: Vec2;
+  /** Pending client inputs (validated), oldest first. */
+  inputQueue: InputMessage[];
+  /** Move credits: one per tick, capped — a client can never process more inputs than ticks elapsed. */
+  moveCredits: number;
+  /** The most recently applied input (held buttons persist between ticks). */
+  input: InputState;
+  prevInteract: boolean;
+  prevReload: boolean;
+  /** Last processed input seq (sent back for reconciliation). */
+  ack: number;
+  /** Recent positions for lag compensation. */
+  history: PositionSample[];
+  /** Measured round-trip time in ms (for lag compensation). */
+  rttMs: number;
+  lastKillTimes: number[];
+  lastDamagedBy: { id: string; weapon: WeaponId; at: number } | null;
+}
+
+export interface SimCoin {
+  id: string;
+  x: number;
+  z: number;
+  gold: boolean;
+  /** Sim time at which a dropped coin disappears; Infinity for map coins. */
+  expiresAt: number;
+}
+
+export interface SimItem {
+  id: string;
+  kind: PickupKind;
+  x: number;
+  z: number;
+  active: boolean;
+  /** Pad id when the item lives on a pickup pad; null for dropped weapons. */
+  padId: string | null;
+  respawnAt: number;
+  expiresAt: number;
+  /** Ammo/durability carried by dropped weapons. */
+  weaponState: HeldWeapon | null;
+}
+
+export function isPickupWeapon(kind: PickupKind): kind is PickupWeaponId {
+  return kind !== 'armor' && kind !== 'medkit';
+}

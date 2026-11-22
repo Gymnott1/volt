@@ -1,0 +1,50 @@
+/** Guest-session JWTs (HS256). The player id comes ONLY from a verified token. */
+import { SignJWT, jwtVerify } from 'jose';
+import { z } from 'zod';
+
+const ISSUER = 'street-arena';
+const AUDIENCE = 'street-arena-client';
+const TOKEN_TTL = '30d';
+
+const ClaimsSchema = z.object({ sub: z.uuid(), name: z.string().min(1).max(16) });
+export type TokenClaims = z.infer<typeof ClaimsSchema>;
+
+export class TokenService {
+  private readonly key: Uint8Array;
+
+  constructor(secret: string) {
+    this.key = new TextEncoder().encode(secret);
+  }
+
+  async sign(playerId: string, name: string): Promise<string> {
+    return new SignJWT({ name })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(playerId)
+      .setIssuer(ISSUER)
+      .setAudience(AUDIENCE)
+      .setIssuedAt()
+      .setExpirationTime(TOKEN_TTL)
+      .sign(this.key);
+  }
+
+  /** Returns the verified claims, or null for any invalid/expired/tampered token. */
+  async verify(token: string): Promise<TokenClaims | null> {
+    try {
+      const { payload } = await jwtVerify(token, this.key, {
+        issuer: ISSUER,
+        audience: AUDIENCE,
+        algorithms: ['HS256'],
+      });
+      const parsed = ClaimsSchema.safeParse(payload);
+      return parsed.success ? parsed.data : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+export function bearerToken(header: string | undefined): string | null {
+  if (!header) return null;
+  const m = /^Bearer\s+(\S+)$/i.exec(header);
+  return m?.[1] ?? null;
+}

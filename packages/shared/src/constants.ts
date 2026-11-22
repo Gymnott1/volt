@@ -1,0 +1,77 @@
+/** Single source of truth for simulation numbers (spec §2, §5.3, §6). */
+
+// --- Simulation / networking -------------------------------------------------
+export const TICK_RATE = 20;
+export const TICK_DT = 1 / TICK_RATE;
+export const TICK_MS = 1000 / TICK_RATE;
+/** Client sends one input per server tick (well below the 30/s cap). */
+export const INPUT_SEND_RATE = 20;
+/** Max queued inputs per player; older ones are dropped (prevents speed-up via flooding). */
+export const MAX_INPUT_QUEUE = 4;
+export const MAX_PLAYERS_PER_ROOM = 24;
+export const INTERPOLATION_DELAY_MS = 100;
+export const RECONCILE_SNAP_DISTANCE = 0.5;
+
+// --- Player -----------------------------------------------------------------
+export const MAX_HP = 100;
+export const MAX_ARMOR = 50;
+/** Fraction of incoming damage absorbed by armor while armor > 0. */
+export const ARMOR_ABSORB = 0.6;
+export const MOVE_SPEED = 6.0;
+export const MOVE_SPEED_ATTACKING = 4.5;
+export const PLAYER_RADIUS = 0.45;
+export const RESPAWN_DELAY = 3;
+export const SPAWN_PROTECTION = 2;
+
+// --- Points & coins ---------------------------------------------------------
+export const SILVER_COIN_VALUE = 1;
+export const GOLD_COIN_VALUE = 5;
+export const KILL_BONUS = 10;
+export const DEATH_DROP_FRACTION = 0.5;
+export const COIN_TARGET = 60;
+export const COIN_RESPAWN_INTERVAL = 2;
+export const DROPPED_COIN_TTL = 30;
+/** Fraction of map-spawned coins that are gold. */
+export const GOLD_COIN_SPAWN_CHANCE = 0.1;
+/** Player center → coin center distance for pickup. */
+export const COIN_PICKUP_RADIUS = 0.9;
+/** Max number of coin entities spawned in a single death drop (rest is merged into gold value). */
+export const MAX_DROP_COINS = 40;
+/** Radius over which dropped coins scatter around the death spot. */
+export const DROP_SCATTER_RADIUS = 1.8;
+
+// --- Pickups ----------------------------------------------------------------
+export const ITEM_PICKUP_RADIUS = 1.3;
+export const WEAPON_PAD_RESPAWN = 20;
+export const ARMOR_VEST_AMOUNT = 25;
+export const MEDKIT_AMOUNT = 40;
+export const HEALTH_PICKUP_RESPAWN = 25;
+/** Weapons dropped by dying / swapping players despawn after this many seconds. */
+export const DROPPED_WEAPON_TTL = 30;
+
+// --- Bots -------------------------------------------------------------------
+export const BOT_FILL_TARGET = 6;
+export const BOT_NAME_PREFIX = '[BOT] ';
+export const BOT_FLEE_HP = 25;
+
+// --- Anti-cheat -------------------------------------------------------------
+export const INPUT_RATE_LIMIT = 30;
+export const INPUT_RATE_BURST = 45;
+export const RATE_VIOLATIONS_TO_KICK = 3;
+export const RATE_VIOLATION_WINDOW_MS = 10_000;
+export const INVALID_MESSAGES_TO_KICK = 5;
+export const INVALID_MESSAGE_WINDOW_MS = 10_000;
+export const MAX_CONNECTIONS_PER_IP = 3;
+export const KILL_RATE_FLAG_COUNT = 10;
+export const KILL_RATE_FLAG_WINDOW_MS = 30_000;
+export const LAG_COMP_HISTORY_MS = 1000;
+export const LAG_COMP_MAX_REWIND_MS = 150;
+
+// --- Names ------------------------------------------------------------------
+export const NAME_MIN = 3;
+export const NAME_MAX = 16;
+export const NAME_PATTERN = /^[A-Za-z0-9_ ]+$/;
+
+// --- Camera (client) --------------------------------------------------------
+export const CAMERA_PITCH_DEG = 55;
+export const CAMERA_DISTANCE = 14;

@@ -1,0 +1,64 @@
+// Street Arena database schema (spec §7.1).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Player {
+  id          String      @id @default(uuid())
+  displayName String      @db.VarChar(16)
+  createdAt   DateTime    @default(now())
+  lastSeenAt  DateTime    @default(now())
+  totalKills  Int         @default(0)
+  totalDeaths Int         @default(0)
+  totalCoins  Int         @default(0)
+  bestScore   Int         @default(0)
+  isBanned    Boolean     @default(false)
+  sessions    Session[]
+  kills       KillEvent[] @relation("killer")
+  deaths      KillEvent[] @relation("victim")
+  flags       CheatFlag[]
+
+  @@index([bestScore])
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  playerId  String
+  player    Player    @relation(fields: [playerId], references: [id])
+  roomId    String
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  peakScore Int       @default(0)
+  kills     Int       @default(0)
+  deaths    Int       @default(0)
+
+  @@index([playerId])
+}
+
+model KillEvent {
+  id          String   @id @default(uuid())
+  killerId    String
+  victimId    String
+  killer      Player   @relation("killer", fields: [killerId], references: [id])
+  victim      Player   @relation("victim", fields: [victimId], references: [id])
+  weapon      String   @db.VarChar(24)
+  pointsTaken Int
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model CheatFlag {
+  id        String   @id @default(uuid())
+  playerId  String
+  player    Player   @relation(fields: [playerId], references: [id])
+  type      String   @db.VarChar(32)
+  details   Json
+  createdAt DateTime @default(now())
+}

@@ -1,0 +1,324 @@
+# STREET ARENA — Game Design & Technical Spec (v1)
+
+> Working title: **Street Arena** (rename freely).
+> A 3D, browser-based, online multiplayer street brawler. Players spawn in a low-poly city block, collect coins, grab weapons, fight, and climb the leaderboard. The loser drops their points and respawns.
+>
+> **Target:** playable, polished, and live online within 7 days, built by one developer.
+> **Inspiration:** classic 3D street brawlers (melee combos + weapon pickups), rebuilt as a fast online ".io-style" arena. Use only original names, characters and art, and never copy assets from other games.
+
+---
+
+## 1. Pillars
+
+1. **Jump in fast.** Open the link, type a name, and be fighting within 5 seconds. No downloads or sign-up.
+2. **Readable, punchy combat.** Every hit should feel good: animation, hit-flash, sound, camera shake, damage numbers.
+3. **Fair.** The server decides everything. Cheating from the browser console gives no advantage.
+4. **Professional finish.** Main menu, loading screen, HUD, kill feed, death screen, settings, leaderboard. No placeholder look.
+
+---
+
+## 2. Core Gameplay Loop
+
+```
+Join → spawn (fists) → grab coins & weapons → fight → kill: +points / die: drop 50% points + weapon → respawn in 3s → repeat
+```
+
+### 2.1 Player
+| Stat | Value |
+|---|---|
+| Health (HP) | 100 |
+| Armor | 0–50 (absorbs 60% of incoming damage until depleted) |
+| Move speed | 6.0 m/s (4.5 m/s while attacking/reloading) |
+| Collision radius | 0.45 m |
+| Respawn delay | 3 s |
+| Spawn protection | 2 s (ends early if the player attacks) |
+
+### 2.2 Points & Coins
+| Event | Effect |
+|---|---|
+| Pick up silver coin | +1 point |
+| Pick up gold coin | +5 points |
+| Kill a player | +10 points bonus (direct) |
+| Die | Lose **50%** of points. They drop as coins at the death spot (gold first, then silver), so whoever fights over them gets them. |
+| Coin spawning | Server keeps ~60 coins on the map, respawning at random valid spawn points every 2 s if below target |
+| Dropped coins | Despawn after 30 s |
+
+### 2.3 Weapons (v1)
+| Weapon | Type | Damage | Range | Cooldown | Ammo | Notes |
+|---|---|---|---|---|---|---|
+| Fists | Melee | 10 | 1.4 m | 0.40 s | ∞ | 3-hit combo: 3rd hit deals 18 and knocks back 1.5 m |
+| Baseball Bat | Melee | 22 | 1.9 m | 0.70 s | ∞ (12 swings durability) | 90° frontal arc |
+| Knife | Melee | 16 | 1.5 m | 0.35 s | ∞ (20 swings durability) | Fast |
+| Pistol | Hitscan | 18 | 30 m | 0.30 s | 12 / mag, 36 reserve | 1.2 s reload |
+| Shotgun | Hitscan ×6 pellets | 9 per pellet | 12 m (falloff after 6 m) | 0.90 s | 6 / mag, 12 reserve | 2.0 s reload, 12° spread |
+
+- A player holds **one weapon** + fists. Picking up a new weapon drops the current one.
+- Weapons spawn at fixed **weapon spawn pads** (respawn 20 s after pickup).
+- On death, the held weapon drops at the death spot.
+- All numbers live in `packages/shared/src/weapons.ts` so balancing is one file.
+
+### 2.4 Pickups
+| Pickup | Effect | Respawn |
+|---|---|---|
+| Armor vest | +25 armor (max 50) | 25 s |
+| Medkit | +40 HP (max 100) | 25 s |
+
+### 2.5 Cars (v1 = NOT drivable)
+- Cars are **static props**: parked along the street, used as **cover**.
+- They **block movement and bullets** (server collision boxes).
+- Driving and destructible cars are **v2 features**.
+
+---
+
+## 3. World & Camera
+
+- **Map:** one city block, ~80 × 80 m. Buildings form the outer boundary. It has a main street, two alleys, a small plaza, parked cars, crates and dumpsters as cover.
+- **Collision geometry** is a list of axis-aligned boxes + circles defined **once** in `packages/shared/src/map.ts`. The server uses it for collision and line-of-sight, and the client uses it to place 3D models. One source of truth.
+- **Camera:** fixed angled third-person / isometric (≈55° pitch, ~14 m distance), smoothly following the player. No free orbit in v1.
+- **Controls (desktop):** WASD move · mouse aim · left click attack/shoot · R reload · E pick up · Tab scoreboard · Esc menu.
+- **Mobile:** show a "Desktop recommended" notice in v1. Touch controls come in v2.
+
+---
+
+## 4. Art, Audio & Feel ("professional" checklist)
+
+- **Style:** consistent **low-poly** look. Use ONE asset family for consistency:
+  - Characters / animations: Quaternius (CC0) — idle, run, punch, swing, shoot, hit, death.
+  - City, cars, props, weapons: Kenney (CC0) city / car / weapon kits.
+  - Keep a `CREDITS.md` listing every pack and its license.
+- **Lighting:** one directional light with soft shadows (only it casts shadows) + hemisphere light. Light fog for depth.
+- **Juice:** hit-flash on the damaged character, floating damage numbers, small camera shake on hits taken, muzzle flash + tracer for guns, a particle burst on death, coins spin & bob, and a pickup "pop" scale animation.
+- **Audio:** punch, swing, gunshot, reload, coin pickup, death, UI click; ambient city loop. Master + SFX volume sliders.
+- **UI screens:**
+  1. Loading screen with progress bar (asset preloading).
+  2. Main menu: name input, Play button, all-time leaderboard, controls, settings.
+  3. HUD: HP bar, armor bar, current weapon + ammo, points, kill feed (top-right), live top-5 leaderboard, ping indicator.
+  4. Death screen: "Eliminated by <name> with <weapon>", points lost, respawn countdown.
+  5. Settings: volume, graphics quality (shadows on/off, pixel ratio), camera shake on/off.
+- **Performance budget:** 60 FPS on a mid-range laptop, ≥30 FPS on a weak laptop. Reuse geometries/materials, instanced meshes for coins, < 150 draw calls.
+
+---
+
+## 5. Technical Architecture
+
+```
+┌────────────── Browser ──────────────┐        ┌──────────────── Server (Node) ────────────────┐
+│ Vite + TypeScript + Three.js        │  WS    │ Colyseus ArenaRoom (authoritative, 20 Hz tick)│
+│  - input → sends INPUTS only        │ ─────► │  - movement, collision, combat, pickups       │
+│  - renders interpolated state       │ ◄───── │  - coins/points, deaths, bots                 │
+│  - predicts own movement            │ state  │ Express HTTP API (auth, leaderboard)          │
+└─────────────────────────────────────┘        │ Prisma → PostgreSQL                           │
+                                               └───────────────────────────────────────────────┘
+```
+
+### 5.1 Stack
+| Layer | Choice |
+|---|---|
+| Language | TypeScript everywhere (strict mode) |
+| Monorepo | npm workspaces |
+| Client | Vite, Three.js (GLTFLoader, AnimationMixer), plain TS + HTML/CSS UI (no heavy UI framework needed) |
+| Networking | Colyseus (server) + colyseus.js (client), `@colyseus/schema` state sync |
+| Server HTTP | Express (same process as Colyseus) |
+| Validation | zod for all HTTP bodies and room messages |
+| Database | **PostgreSQL** (local in dev; managed Postgres in prod) via **Prisma** |
+| Auth | Guest accounts + signed JWT (no passwords in v1) |
+| Tests | Vitest for shared logic + server systems |
+| Lint/format | ESLint + Prettier |
+
+### 5.2 Repository Layout
+```
+street-arena/
+├─ package.json              # workspaces
+├─ .env.example
+├─ CREDITS.md
+├─ docs/GAME_SPEC.md         # this file
+├─ packages/shared/src/
+│   ├─ constants.ts          # tick rate, speeds, HP, limits
+│   ├─ weapons.ts            # weapon definitions (single source of balance)
+│   ├─ map.ts                # collision boxes, spawn points, pickup pads
+│   ├─ protocol.ts           # message types + zod schemas
+│   └─ math.ts               # vector, collision, raycast helpers (shared + tested)
+├─ apps/server/
+│   ├─ prisma/schema.prisma
+│   └─ src/
+│       ├─ index.ts          # Express + Colyseus bootstrap
+│       ├─ http/             # auth.ts, leaderboard.ts, health.ts
+│       ├─ rooms/ArenaRoom.ts
+│       ├─ schema/           # Colyseus state classes
+│       ├─ systems/          # movement.ts, combat.ts, pickups.ts, coins.ts, bots.ts, anticheat.ts
+│       └─ db/               # prisma client, stats writer (batched)
+└─ apps/client/
+    ├─ index.html
+    ├─ public/assets/        # .glb models, audio, textures
+    └─ src/
+        ├─ main.ts
+        ├─ net/              # connection, interpolation, prediction
+        ├─ render/           # scene, camera, characters, effects, map builder
+        ├─ input/            # keyboard/mouse → input messages
+        ├─ ui/               # menu, HUD, kill feed, death screen, settings
+        └─ audio/
+```
+
+### 5.3 Networking Model
+- **Server tick:** 20 Hz simulation (`setSimulationInterval`), state patches at 20 Hz.
+- **Client → server:** only `input` messages, max 30/s:
+  ```ts
+  { seq: number, moveX: number, moveZ: number, aim: number, attack: boolean, interact: boolean, reload: boolean }
+  ```
+  The server clamps `moveX/moveZ` to [-1, 1], normalizes the vector, and uses **its own** delta time.
+- **Server → client:** Colyseus state (players, coins, pickups, weapon drops) + events (`hit`, `kill`, `shot`) for effects.
+- **Own player:** client-side prediction + reconciliation using `seq` (snap/smooth to the server position if error > 0.5 m).
+- **Other players:** interpolation with a ~100 ms buffer.
+- **Room size:** max 24 players per room. Rooms auto-create when full.
+
+---
+
+## 6. Security & Anti-Cheat (non-negotiable)
+
+**Rule #1: the server is the only authority.** The client never sends positions, hits, damage, scores, ammo, or pickups. It sends intentions (inputs) only.
+
+| Threat | Defense |
+|---|---|
+| Speed hack / teleport | Server computes movement from inputs with its own max speed and dt. Client positions are ignored. |
+| Fake hits / damage | Server checks cooldown, range, arc and **line of sight against map geometry** before applying damage. |
+| Rapid fire / infinite ammo | Fire rate, magazine, reserve and reload timers tracked server-side only. |
+| Fake coin / weapon pickup | Pickup only if the server sees the player within radius of a server-owned entity. |
+| Message flooding | Per-client rate limit (max 30 inputs/s, burst 45). Exceeding the limit 3 times in 10 s → disconnect + `CheatFlag` row. |
+| Malformed payloads | Every message validated with zod. Invalid → dropped; repeated → disconnect. Unknown message types ignored. |
+| Spoofed identity | Join requires a server-signed JWT checked in `onAuth`. Player id comes from the token, never from the client body. |
+| Name abuse / XSS | Names: 3–16 chars, `[A-Za-z0-9_ ]`, basic profanity filter. All UI text rendered with `textContent`, never `innerHTML`. |
+| Bot farms / DoS | Max 3 concurrent connections per IP, HTTP rate limiting (`express-rate-limit`), `helmet`, strict CORS to the game origin. |
+| SQL injection | Prisma only, no raw string SQL. |
+| Secrets leak | `DATABASE_URL`, `JWT_SECRET` in `.env` (gitignored); `.env.example` committed with placeholders. |
+| Stat tampering | DB writes happen only on the server (on kill, death, leave), batched and async so they never block the tick. |
+
+**Anomaly logging (for later bans):** record a `CheatFlag` when inputs exceed rate limits, invalid messages repeat, or kill rates are statistically absurd (e.g. > 10 kills / 30 s).
+
+**Gun fairness (stretch, Friday):** basic lag compensation: keep 1 s of position history per player and rewind targets by the shooter's measured RTT (capped at 150 ms) for hitscan checks.
+
+---
+
+## 7. Database (PostgreSQL via Prisma)
+
+Local dev uses your existing Postgres:
+```
+DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/street_arena?schema=public"
+JWT_SECRET="change-me-to-a-long-random-string"
+CLIENT_ORIGIN="http://localhost:5173"
+PORT=2567
+```
+
+### 7.1 Schema
+```prisma
+model Player {
+  id          String     @id @default(uuid())
+  displayName String     @db.VarChar(16)
+  createdAt   DateTime   @default(now())
+  lastSeenAt  DateTime   @default(now())
+  totalKills  Int        @default(0)
+  totalDeaths Int        @default(0)
+  totalCoins  Int        @default(0)
+  bestScore   Int        @default(0)
+  isBanned    Boolean    @default(false)
+  sessions    Session[]
+  kills       KillEvent[] @relation("killer")
+  deaths      KillEvent[] @relation("victim")
+  flags       CheatFlag[]
+  @@index([bestScore])
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  playerId  String
+  player    Player    @relation(fields: [playerId], references: [id])
+  roomId    String
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  peakScore Int       @default(0)
+  kills     Int       @default(0)
+  deaths    Int       @default(0)
+  @@index([playerId])
+}
+
+model KillEvent {
+  id        String   @id @default(uuid())
+  killerId  String
+  victimId  String
+  killer    Player   @relation("killer", fields: [killerId], references: [id])
+  victim    Player   @relation("victim", fields: [victimId], references: [id])
+  weapon    String   @db.VarChar(24)
+  pointsTaken Int
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+
+model CheatFlag {
+  id        String   @id @default(uuid())
+  playerId  String
+  player    Player   @relation(fields: [playerId], references: [id])
+  type      String   @db.VarChar(32)
+  details   Json
+  createdAt DateTime @default(now())
+}
+```
+Bots are not stored in the DB.
+
+### 7.2 HTTP API
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/guest` | `{ name }` → create/refresh guest `Player`, return `{ token, playerId, name }` |
+| GET | `/api/leaderboard?period=all\|today` | Top 20 by best score (all-time) or by session peak (today); cached 30 s |
+| GET | `/api/me` | Stats for the token owner |
+| GET | `/health` | Liveness check for hosting |
+
+The token is stored in `localStorage` so returning players keep their stats.
+
+---
+
+## 8. Bots (so the game never feels empty)
+
+- When a room has fewer than **6 humans**, server-side bots fill it up to 6 total. They leave as humans join.
+- Bot behavior (simple state machine): wander → go for nearest coin → pick up weapon if close → attack the nearest player in range → flee when HP < 25.
+- Bots go through **the same systems** (movement, combat) as humans, so they can't cheat either.
+- Bot names are prefixed with `[BOT]` so players know who's real.
+
+---
+
+## 9. Seven-Day Roadmap
+
+| Day | Phase | Deliverable / acceptance criteria |
+|---|---|---|
+| **1** | Foundation | Monorepo, shared package, Prisma migrated on local Postgres, Express + Colyseus running, Vite client shows the 3D street block (placeholder boxes OK). Two tabs see each other's capsules move smoothly with prediction + interpolation. |
+| **2** | World & economy | Real map from `map.ts` with CC0 models, collision vs buildings/cars, animated characters (idle/run), coins (instanced, spin), pickups, points, live top-5 HUD. |
+| **3** | Combat | Fists combo, bat, knife, HP/armor, hit effects, death, dropping 50% points + weapon, respawn + spawn protection, kill feed, death screen. KillEvent + stats written to DB. |
+| **4** | Guns & pickups | Pistol + shotgun (hitscan, LOS vs map/cars, ammo, reload), muzzle flash + tracers, weapon pads, armor vest, medkit, sounds. |
+| **5** | Hardening & bots | Full anti-cheat table (section 6) implemented + tested, bots, guest auth + leaderboard API, main menu, settings, loading screen, perf pass. Stretch: lag compensation. |
+| **6** | Deploy & playtest | Production build, deploy server (Fly.io / Railway / Render) + managed Postgres + static client host, HTTPS/WSS, playtest with 5–10 real people on real networks. |
+| **7** | Polish & launch | Fix bugs from playtest, balance numbers, favicon/OG image/share link, `CREDITS.md`, launch posts. |
+
+### Definition of Done (v1)
+- [ ] Join from a link to playing in < 5 s on broadband.
+- [ ] 24 players + bots stable at 20 Hz with no server tick > 15 ms.
+- [ ] Editing values in the browser console changes nothing on the server.
+- [ ] All room messages and HTTP bodies validated; rate limits active.
+- [ ] Stats persist in Postgres; leaderboard works.
+- [ ] 60 FPS on a mid-range laptop.
+- [ ] No placeholder art or text left in the shipped build.
+- [ ] Unit tests pass for movement, collision, combat, damage/armor, points-drop logic, rate limiter.
+
+---
+
+## 10. Out of Scope for v1 (v2 backlog)
+
+Drivable cars · destructible cars · mobile touch controls · accounts with passwords / OAuth · skins & cosmetics shop · in-game chat · multiple maps · regions / matchmaking · teams / squads · replays · any real-money or crypto value attached to coins.
+
+> ⚠️ Keep coins/points purely for fun. Attaching real-money value would raise cheating stakes dramatically and may bring gambling regulations into play.
+
+---
+
+## 11. Deployment Notes
+
+- **Server:** one Node process (Express + Colyseus) in a Docker container on Fly.io / Railway / Render. Expose WSS over HTTPS.
+- **Database:** managed Postgres (Neon, Supabase, Railway). Run `prisma migrate deploy` on release.
+- **Client:** static build (`vite build`) on Netlify / Vercel / Cloudflare Pages, with `VITE_SERVER_URL` pointing at the server.
+- **Monitoring:** log room count, player count, tick time, and errors. `/health` endpoint for uptime checks.

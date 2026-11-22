@@ -1,0 +1,378 @@
+/**
+ * Builds the 3D city block from the shared map definition (packages/shared/src/map.ts).
+ * Repeated props use InstancedMesh to keep draw calls low. When CC0 GLB models are present,
+ * `models` provides them and they replace the procedural placeholders automatically.
+ */
+import * as THREE from 'three';
+import {
+  BOX_PROPS,
+  DECOR,
+  GROUND_ZONES,
+  ROUND_PROPS,
+  WORLD_HALF,
+  type BoxProp,
+  type GroundKind,
+} from '@street-arena/shared';
+import type { ModelLibrary } from './assets';
+import { asphaltTexture, crateTexture, facadeTexture, roofTexture, tileTexture } from './textures';
+
+const BUILDING_STYLES: readonly { wall: string; trim: string; glass: string }[] = [
+  { wall: '#c9a27e', trim: '#efe3cf', glass: '#7fa7c9' },
+  { wall: '#8d9aa8', trim: '#dfe5ea', glass: '#9cc3de' },
+  { wall: '#b4654a', trim: '#ead8c4', glass: '#86aecb' },
+  { wall: '#d8cba8', trim: '#7b6c58', glass: '#88b1cf' },
+];
+const CAR_COLORS = [0xd94b3d, 0x2f6fd1, 0xf2c14e, 0xeeeeee, 0x2e9e6a];
+const FACADE_TILE = 3;
+
+/** Box geometry whose UVs are in "tiles" (one tile = FACADE_TILE meters) so textures don't stretch. */
+function tiledBox(w: number, h: number, d: number): THREE.BoxGeometry {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const uv = geo.getAttribute('uv');
+  // Face order: +x, -x, +y, -y, +z, -z (4 vertices each).
+  const faceSize: [number, number][] = [
+    [d, h],
+    [d, h],
+    [w, d],
+    [w, d],
+    [w, h],
+    [w, h],
+  ];
+  for (let f = 0; f < 6; f += 1) {
+    const [fw, fh] = faceSize[f] ?? [1, 1];
+    for (let v = 0; v < 4; v += 1) {
+      const i = f * 4 + v;
+      uv.setXY(
+        i,
+        uv.getX(i) * Math.max(1, Math.round(fw / FACADE_TILE)),
+        uv.getY(i) * Math.max(1, Math.round(fh / FACADE_TILE)),
+      );
+    }
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+function center(b: BoxProp): { cx: number; cz: number; w: number; d: number } {
+  return { cx: (b.minX + b.maxX) / 2, cz: (b.minZ + b.maxZ) / 2, w: b.maxX - b.minX, d: b.maxZ - b.minZ };
+}
+
+function makeInstanced(
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  matrices: THREE.Matrix4[],
+  colors?: THREE.Color[],
+  castShadow = true,
+): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, matrices.length));
+  mesh.count = matrices.length;
+  matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+  if (colors) colors.forEach((c, i) => mesh.setColorAt(i, c));
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  mesh.instanceMatrix.needsUpdate = true;
+  return mesh;
+}
+
+const tmpObj = new THREE.Object3D();
+function trs(x: number, y: number, z: number, rotY = 0, sx = 1, sy = 1, sz = 1): THREE.Matrix4 {
+  tmpObj.position.set(x, y, z);
+  tmpObj.rotation.set(0, rotY, 0);
+  tmpObj.scale.set(sx, sy, sz);
+  tmpObj.updateMatrix();
+  return tmpObj.matrix.clone();
+}
+
+export function buildMap(models: ModelLibrary): THREE.Group {
+  const root = new THREE.Group();
+  root.name = 'map';
+  root.add(buildGround());
+  root.add(buildBuildings());
+  root.add(buildCars(models));
+  root.add(buildSmallProps(models));
+  root.add(buildRoundProps());
+  root.add(buildLamps());
+  return root;
+}
+
+function buildGround(): THREE.Group {
+  const g = new THREE.Group();
+  const concrete = tileTexture('#a9a59d', '#8f8b83', 2);
+  concrete.repeat.set(WORLD_HALF, WORLD_HALF);
+  const base = new THREE.Mesh(
+    new THREE.PlaneGeometry(WORLD_HALF * 5, WORLD_HALF * 5),
+    new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.95 }),
+  );
+  base.rotation.x = -Math.PI / 2;
+  base.receiveShadow = true;
+  g.add(base);
+
+  const mats: Record<GroundKind, THREE.MeshStandardMaterial> = {
+    road: new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.9 }),
+    sidewalk: new THREE.MeshStandardMaterial({ map: tileTexture('#c9c5bd', '#a39f97', 4), roughness: 0.9 }),
+    plaza: new THREE.MeshStandardMaterial({ map: tileTexture('#d6c3a0', '#b49f7a', 3), roughness: 0.85 }),
+    lot: new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.92, color: 0xbfbfbf }),
+    alley: new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.95, color: 0x9a948c }),
+  };
+  const heights: Record<GroundKind, number> = {
+    road: 0.01,
+    sidewalk: 0.04,
+    plaza: 0.03,
+    lot: 0.02,
+    alley: 0.02,
+  };
+  for (const zone of GROUND_ZONES) {
+    const w = zone.maxX - zone.minX;
+    const d = zone.maxZ - zone.minZ;
+    const mat = mats[zone.kind].clone();
+    if (mat.map) {
+      mat.map = mat.map.clone();
+      const scale = zone.kind === 'sidewalk' ? 2 : zone.kind === 'plaza' ? 3 : 8;
+      mat.map.repeat.set(w / scale, d / scale);
+      mat.map.needsUpdate = true;
+    }
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set((zone.minX + zone.maxX) / 2, heights[zone.kind], (zone.minZ + zone.maxZ) / 2);
+    m.receiveShadow = true;
+    g.add(m);
+  }
+
+  // Road markings: dashed center line + edge lines (one instanced mesh).
+  const lineMat = new THREE.MeshStandardMaterial({ color: 0xf3f1e7, roughness: 0.6 });
+  const lines: THREE.Matrix4[] = [];
+  for (let x = -30; x <= 30; x += 4) lines.push(trs(x, 0.02, 0, 0, 2, 1, 0.18));
+  for (const z of [-3.85, 3.85])
+    for (let x = -31; x <= 31; x += 2) lines.push(trs(x, 0.02, z, 0, 2, 1, 0.12));
+  // Parking bays in the lot.
+  for (const z of [12, 24])
+    for (let x = -13.5; x <= 5.5; x += 2.5) lines.push(trs(x, 0.03, z, 0, 0.1, 1, 4.6));
+  const lineGeo = new THREE.PlaneGeometry(1, 1);
+  lineGeo.rotateX(-Math.PI / 2);
+  g.add(makeInstanced(lineGeo, lineMat, lines, undefined, false));
+  return g;
+}
+
+function buildBuildings(): THREE.Group {
+  const g = new THREE.Group();
+  const roof = new THREE.MeshStandardMaterial({ map: roofTexture(), roughness: 1 });
+  const wallMats = BUILDING_STYLES.map(
+    (s) => new THREE.MeshStandardMaterial({ map: facadeTexture(s.wall, s.trim, s.glass), roughness: 0.85 }),
+  );
+  const barrierMat = new THREE.MeshStandardMaterial({ color: 0xbdb7ad, roughness: 0.9 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd9532b, roughness: 0.7 });
+
+  for (const b of BOX_PROPS) {
+    if (b.kind !== 'building' && b.kind !== 'barrier') continue;
+    const { cx, cz, w, d } = center(b);
+    if (b.kind === 'barrier') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, b.height, d), barrierMat);
+      m.position.set(cx, b.height / 2, cz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.35, d + 0.02), stripeMat);
+      stripe.position.set(cx, b.height - 0.4, cz);
+      g.add(stripe);
+      continue;
+    }
+    const wall = wallMats[b.variant % wallMats.length] ?? wallMats[0];
+    if (!wall) continue;
+    const mesh = new THREE.Mesh(tiledBox(w, b.height, d), [wall, wall, roof, roof, wall, wall]);
+    mesh.position.set(cx, b.height / 2, cz);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+  return g;
+}
+
+function buildCars(models: ModelLibrary): THREE.Group {
+  const g = new THREE.Group();
+  const cars = BOX_PROPS.filter((b) => b.kind === 'car');
+  const bodies: THREE.Matrix4[] = [];
+  const cabins: THREE.Matrix4[] = [];
+  const wheels: THREE.Matrix4[] = [];
+  const colors: THREE.Color[] = [];
+
+  for (const car of cars) {
+    const { cx, cz, w, d } = center(car);
+    const alongX = w >= d;
+    const rot = alongX ? 0 : Math.PI / 2;
+    const model = models.car(car.variant);
+    if (model) {
+      model.position.set(cx, 0, cz);
+      model.rotation.y = rot;
+      g.add(model);
+      continue;
+    }
+    const len = Math.max(w, d);
+    const wid = Math.min(w, d);
+    bodies.push(trs(cx, 0.65, cz, rot, len, 0.7, wid));
+    const off = -0.2;
+    const ox = alongX ? off : 0;
+    const oz = alongX ? 0 : off;
+    cabins.push(trs(cx + ox, 1.25, cz + oz, rot, len * 0.52, 0.55, wid * 0.88));
+    colors.push(new THREE.Color(CAR_COLORS[car.variant % CAR_COLORS.length] ?? 0xffffff));
+    for (const sl of [-1, 1]) {
+      for (const sw of [-1, 1]) {
+        const lx = sl * len * 0.32;
+        const lz = sw * wid * 0.47;
+        const wx = alongX ? lx : lz;
+        const wz = alongX ? lz : lx;
+        tmpObj.position.set(cx + wx, 0.36, cz + wz);
+        // Cylinder axis is +Y; lay it along the axle (perpendicular to the car's length).
+        tmpObj.rotation.set(alongX ? Math.PI / 2 : 0, 0, alongX ? 0 : Math.PI / 2);
+        tmpObj.scale.set(1, 1, 1);
+        tmpObj.updateMatrix();
+        wheels.push(tmpObj.matrix.clone());
+      }
+    }
+  }
+  if (bodies.length > 0) {
+    const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
+    g.add(
+      makeInstanced(
+        bodyGeo,
+        new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.2 }),
+        bodies,
+        colors,
+      ),
+    );
+    g.add(
+      makeInstanced(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshStandardMaterial({ color: 0x223040, roughness: 0.2, metalness: 0.5 }),
+        cabins,
+      ),
+    );
+    g.add(
+      makeInstanced(
+        new THREE.CylinderGeometry(0.36, 0.36, 0.28, 12),
+        new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.8 }),
+        wheels,
+      ),
+    );
+  }
+  return g;
+}
+
+function buildSmallProps(models: ModelLibrary): THREE.Group {
+  const g = new THREE.Group();
+  const crates: THREE.Matrix4[] = [];
+  const dumpsters: THREE.Matrix4[] = [];
+  const lids: THREE.Matrix4[] = [];
+  const benches: THREE.Matrix4[] = [];
+
+  for (const b of BOX_PROPS) {
+    const { cx, cz, w, d } = center(b);
+    const custom = models.prop(b.kind, b.variant);
+    if (custom && (b.kind === 'crate' || b.kind === 'dumpster' || b.kind === 'bench')) {
+      custom.position.set(cx, 0, cz);
+      custom.rotation.y = w >= d ? 0 : Math.PI / 2;
+      g.add(custom);
+      continue;
+    }
+    if (b.kind === 'crate') crates.push(trs(cx, b.height / 2, cz, b.variant * 0.15, w, b.height, d));
+    if (b.kind === 'dumpster') {
+      dumpsters.push(trs(cx, b.height / 2 - 0.05, cz, 0, w, b.height - 0.1, d));
+      lids.push(trs(cx, b.height - 0.02, cz, 0, w + 0.08, 0.1, d + 0.08));
+    }
+    if (b.kind === 'bench') benches.push(trs(cx, 0.42, cz, 0, w, 0.12, d));
+  }
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  if (crates.length)
+    g.add(
+      makeInstanced(unit, new THREE.MeshStandardMaterial({ map: crateTexture(), roughness: 0.9 }), crates),
+    );
+  if (dumpsters.length) {
+    g.add(
+      makeInstanced(
+        unit,
+        new THREE.MeshStandardMaterial({ color: 0x2f6b46, roughness: 0.7, metalness: 0.2 }),
+        dumpsters,
+      ),
+    );
+    g.add(makeInstanced(unit, new THREE.MeshStandardMaterial({ color: 0x1f3a2a, roughness: 0.6 }), lids));
+  }
+  if (benches.length)
+    g.add(makeInstanced(unit, new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.8 }), benches));
+  return g;
+}
+
+function buildRoundProps(): THREE.Group {
+  const g = new THREE.Group();
+  const trunks: THREE.Matrix4[] = [];
+  const crowns: THREE.Matrix4[] = [];
+  for (const p of ROUND_PROPS) {
+    if (p.kind === 'tree') {
+      trunks.push(trs(p.x, 0.9, p.z, 0, 1, 1, 1));
+      crowns.push(trs(p.x, 2.9, p.z, p.x, 1, 1, 1));
+    } else if (p.kind === 'fountain') {
+      const stone = new THREE.MeshStandardMaterial({ color: 0xbab3a6, roughness: 0.85 });
+      const basin = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r + 0.1, p.height * 0.7, 28), stone);
+      basin.position.set(p.x, (p.height * 0.7) / 2, p.z);
+      basin.castShadow = true;
+      basin.receiveShadow = true;
+      const water = new THREE.Mesh(
+        new THREE.CylinderGeometry(p.r - 0.25, p.r - 0.25, 0.05, 28),
+        new THREE.MeshStandardMaterial({
+          color: 0x4fa6d8,
+          roughness: 0.1,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 0.85,
+        }),
+      );
+      water.position.set(p.x, p.height * 0.62, p.z);
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 1.8, 12), stone);
+      pillar.position.set(p.x, 0.9, p.z);
+      pillar.castShadow = true;
+      g.add(basin, water, pillar);
+    }
+  }
+  if (trunks.length) {
+    g.add(
+      makeInstanced(
+        new THREE.CylinderGeometry(0.18, 0.26, 1.8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.9 }),
+        trunks,
+      ),
+    );
+    g.add(
+      makeInstanced(
+        new THREE.IcosahedronGeometry(1.5, 0),
+        new THREE.MeshStandardMaterial({ color: 0x4e8f3a, roughness: 0.8, flatShading: true }),
+        crowns,
+      ),
+    );
+  }
+  return g;
+}
+
+function buildLamps(): THREE.Group {
+  const g = new THREE.Group();
+  const poles: THREE.Matrix4[] = [];
+  const heads: THREE.Matrix4[] = [];
+  for (const l of DECOR) {
+    poles.push(trs(l.x, 1.7, l.z, 0, 1, 1, 1));
+    const hx = l.x + Math.cos(l.rot) * 0.6;
+    const hz = l.z + Math.sin(l.rot) * 0.6;
+    heads.push(trs(hx, 3.4, hz, -l.rot, 1, 1, 1));
+  }
+  g.add(
+    makeInstanced(
+      new THREE.CylinderGeometry(0.06, 0.09, 3.4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x5d6670, roughness: 0.5, metalness: 0.5 }),
+      poles,
+    ),
+  );
+  g.add(
+    makeInstanced(
+      new THREE.BoxGeometry(0.35, 0.18, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0x2b2f33, emissive: 0xffe9b0, emissiveIntensity: 0.25 }),
+      heads,
+    ),
+  );
+  return g;
+}

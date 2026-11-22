@@ -1,0 +1,37 @@
+{
+  "name": "@street-arena/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "start": "node --enable-source-maps dist/index.js",
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "db:migrate": "dotenv -e ../../.env -- prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:generate": "prisma generate",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@colyseus/core": "~0.16.26",
+    "@colyseus/schema": "~3.0.76",
+    "@colyseus/ws-transport": "~0.16.5",
+    "@prisma/client": "~6.19.3",
+    "@street-arena/shared": "0.1.0",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.2.0",
+    "helmet": "^8.1.0",
+    "jose": "^6.1.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
+    "dotenv-cli": "^10.0.0",
+    "esbuild": "^0.25.0",
+    "prisma": "~6.19.3",
+    "tsx": "^4.20.0"
+  }
+}

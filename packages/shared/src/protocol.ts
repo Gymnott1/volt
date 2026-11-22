@@ -1,0 +1,142 @@
+/**
+ * Network protocol: message names, zod schemas for everything the client sends,
+ * and TypeScript shapes of server → client events.
+ *
+ * RULE: the client sends INPUTS ONLY. Never add a client message carrying positions,
+ * hits, damage, scores, ammo or pickup claims.
+ */
+import { z } from 'zod';
+import { NAME_MAX } from './constants.js';
+import type { PickupKind } from './map.js';
+import type { WeaponId } from './weapons.js';
+
+export const ROOM_NAME = 'arena';
+
+/** Client → server message types. Anything else is ignored by the server. */
+export const ClientMsg = {
+  Input: 'input',
+} as const;
+
+/** Server → client event types. */
+export const ServerMsg = {
+  Hit: 'hit',
+  Kill: 'kill',
+  Shot: 'shot',
+  Swing: 'swing',
+  Pickup: 'pickup',
+  Reload: 'reload',
+  Kicked: 'kicked',
+} as const;
+
+const finite = z.number().finite();
+
+export const InputMessageSchema = z
+  .object({
+    seq: z
+      .number()
+      .int()
+      .min(0)
+      .max(2 ** 31 - 1),
+    moveX: finite,
+    moveZ: finite,
+    aim: finite,
+    attack: z.boolean(),
+    interact: z.boolean(),
+    reload: z.boolean(),
+  })
+  .strict();
+export type InputMessage = z.infer<typeof InputMessageSchema>;
+
+/** Options passed to `joinOrCreate`. Only the token — identity comes from it, never from the body. */
+export const JoinOptionsSchema = z.object({ token: z.string().min(1).max(2048) }).strict();
+export type JoinOptions = z.infer<typeof JoinOptionsSchema>;
+
+// --- HTTP ----------------------------------------------------------------------
+export const GuestRequestSchema = z.object({ name: z.string().max(NAME_MAX * 4) }).strict();
+export type GuestRequest = z.infer<typeof GuestRequestSchema>;
+
+export interface GuestResponse {
+  token: string;
+  playerId: string;
+  name: string;
+}
+
+export const LeaderboardQuerySchema = z.object({ period: z.enum(['all', 'today']).default('all') }).strict();
+export type LeaderboardPeriod = z.infer<typeof LeaderboardQuerySchema>['period'];
+
+export interface LeaderboardEntry {
+  rank: number;
+  name: string;
+  score: number;
+  kills: number;
+}
+
+export interface LeaderboardResponse {
+  period: LeaderboardPeriod;
+  entries: LeaderboardEntry[];
+}
+
+export interface MeResponse {
+  playerId: string;
+  name: string;
+  totalKills: number;
+  totalDeaths: number;
+  totalCoins: number;
+  bestScore: number;
+}
+
+export interface ApiError {
+  error: string;
+}
+
+// --- Server → client events -------------------------------------------------------
+export interface HitEvent {
+  targetId: string;
+  attackerId: string;
+  damage: number;
+  absorbed: number;
+  x: number;
+  z: number;
+  weapon: WeaponId;
+}
+
+export interface KillEvent {
+  killerId: string;
+  killerName: string;
+  victimId: string;
+  victimName: string;
+  weapon: WeaponId;
+  pointsLost: number;
+}
+
+export interface ShotEvent {
+  shooterId: string;
+  weapon: WeaponId;
+  fromX: number;
+  fromZ: number;
+  /** End points of each pellet/bullet tracer (flat array: x0, z0, x1, z1, ...). */
+  ends: number[];
+}
+
+export interface SwingEvent {
+  attackerId: string;
+  weapon: WeaponId;
+  /** 1-based index in the combo chain (fists), else 1. */
+  combo: number;
+}
+
+export type PickupEventKind = PickupKind | 'coin_silver' | 'coin_gold';
+export interface PickupEvent {
+  playerId: string;
+  kind: PickupEventKind;
+  x: number;
+  z: number;
+}
+
+export interface ReloadEvent {
+  playerId: string;
+}
+
+export interface KickedEvent {
+  reason: string;
+}

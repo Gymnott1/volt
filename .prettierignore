@@ -1,0 +1,7 @@
+dist
+node_modules
+coverage
+apps/server/src/generated
+docs
+assets
+*.md

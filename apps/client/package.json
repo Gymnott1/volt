@@ -1,0 +1,22 @@
+{
+  "name": "@street-arena/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@colyseus/schema": "~3.0.76",
+    "@street-arena/shared": "0.1.0",
+    "colyseus.js": "~0.16.22",
+    "three": "~0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "~0.187.0",
+    "vite": "^8.0.0"
+  }
+}
