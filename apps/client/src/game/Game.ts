@@ -8,11 +8,14 @@ import {
   INTERPOLATION_DELAY_MS,
   INPUT_SEND_RATE,
   ITEM_PICKUP_RADIUS,
+  PLAYER_RADIUS,
   ServerMsg,
   TICK_MS,
   WEAPONS,
   angleDiff,
   angleFromDir,
+  dumpsterNear,
+  isCrouching,
   jumpHeight,
   isWeaponId,
   slotOf,
@@ -35,7 +38,7 @@ import { Minimap, type MinimapPlayer } from '../ui/minimap';
 import type { ArenaRoom } from '../net/connection';
 import { SnapshotBuffer } from '../net/interpolation';
 import { Predictor } from '../net/prediction';
-import { moverFromView, type PlayerView } from '../net/stateTypes';
+import { moverFromView, StealthLevel, type PlayerView, type ScoreRow } from '../net/stateTypes';
 import type { ModelLibrary } from '../render/assets';
 import { cameraRelative, FollowCamera } from '../render/camera';
 import { CharacterView } from '../render/character';
@@ -91,6 +94,7 @@ export class Game {
   private device: InputDevice = 'kbm';
   private readonly minimap = new Minimap();
   private localSprinting = false;
+  private localCrouching = false;
   private readonly coins = new CoinRenderer();
   private readonly items: ItemRenderer;
   private readonly effects = new Effects();
@@ -346,6 +350,7 @@ export class Game {
       jump: s.jump,
       roll: s.roll,
       sprint: s.sprint,
+      crouch: s.crouch,
       throw: s.throw,
       drop: s.drop,
       slot: s.slot,
@@ -359,7 +364,14 @@ export class Game {
       if (first !== undefined) this.sentAt.delete(first);
     }
     if (me?.alive && this.predictor.isInitialized) {
-      this.predictor.applyLocal(msg, me.slowed || s.attack);
+      const slowed = me.slowed || s.attack;
+      // Inside a dumpster the server ignores movement — predict the same.
+      const inside = me.stealth === StealthLevel.Dumpster;
+      const predicted: InputMessage = inside
+        ? { ...msg, moveX: 0, moveZ: 0, jump: false, roll: false, sprint: false, crouch: false }
+        : msg;
+      this.localCrouching = isCrouching(this.predictor.state, predicted, slowed);
+      this.predictor.applyLocal(predicted, slowed);
       if (s.attack) this.predictLocalAttack(me, now);
       if (s.throw && me.grenades > 0) {
         this.local?.playGesture();
@@ -440,6 +452,8 @@ export class Game {
         rolling: me.alive && this.predictor.state.rollT >= 0,
         sprinting: this.localSprinting && this.predictor.state.stamina > 0,
         reloading: me.reloading,
+        crouching: me.alive && this.localCrouching,
+        stealth: me.alive ? me.stealth : 0,
       });
       const cam = this.input.takeCamera(dt);
       if (cam.yaw !== 0) this.cameraRig.rotate(cam.yaw);
@@ -450,6 +464,7 @@ export class Game {
       updateCutaway(camera, pos);
       this.hud.updateLocal(me);
       this.hud.setStamina(me.alive ? this.predictor.state.stamina : 100);
+      this.hud.setStealth(me.stealth, me.hideLeft, me.alive);
       if (me.alive) this.death.hide();
       else this.death.update(me.respawnIn);
       this.tags.update(this.localId, me.name, pos.x, pos.z, me.hp / 100, me.alive, false, camera);
@@ -477,6 +492,8 @@ export class Game {
         rolling: s.roll,
         sprinting: p.sprinting,
         reloading: p.reloading,
+        crouching: p.crouching,
+        stealth: 0,
       });
       this.tags.update(id, p.name, s.x, s.z, p.hp / 100, p.alive, p.isBot, camera);
     }
@@ -495,21 +512,28 @@ export class Game {
         ITEM_PICKUP_RADIUS,
       );
       let hint: string | null = null;
-      if (near && isWeaponId(near)) {
+      if (me.stealth === StealthLevel.Dumpster) {
+        hint = `${this.useKey()} or jump to climb out · attack to ambush`;
+      } else if (near && isWeaponId(near)) {
         const slot = slotOf(near);
         const current = slot === 'melee' ? me.meleeWeapon : slot === 'gun' ? me.gunWeapon : '';
         hint =
           current && isWeaponId(current)
             ? `${this.useKey()} to swap ${WEAPONS[current].displayName} for ${WEAPONS[near].displayName}`
             : `${this.useKey()} to pick up ${WEAPONS[near].displayName}`;
+      } else if (dumpsterNear(this.localRender, PLAYER_RADIUS)) {
+        hint = `${this.useKey()} to hide in / search the dumpster`;
       }
       this.hud.setPickupHint(hint);
     } else {
       this.hud.setPickupHint(null);
     }
 
-    const all: PlayerView[] = [];
-    state.players.forEach((p) => all.push(p));
+    // Scoreboard / top 5 come from the public roster (players you can't see are listed too).
+    const all: ScoreRow[] = [];
+    state.roster.forEach((r, id) =>
+      all.push({ id, name: r.name, isBot: r.isBot, points: r.points, kills: r.kills, deaths: r.deaths }),
+    );
 
     // Minimap: only players the server sends us (hidden players stay hidden).
     const dots: MinimapPlayer[] = [];

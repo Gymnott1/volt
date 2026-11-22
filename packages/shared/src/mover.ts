@@ -5,6 +5,7 @@
 import { ARENA_WORLD, moveCircle, type CollisionWorld } from './collision.js';
 import { INTERIOR, SOLID_BOXES, SOLID_CIRCLES } from './map.js';
 import {
+  CROUCH_SPEED,
   JUMP_CLEAR_HEIGHT,
   JUMP_COOLDOWN,
   JUMP_DURATION,
@@ -55,6 +56,8 @@ export interface MoverInput {
   roll: boolean;
   /** Held. */
   sprint: boolean;
+  /** Held (toggled on the client): crouch-walk. Sprinting stands you up. */
+  crouch: boolean;
 }
 
 /** Collision world while high in the air: low props (benches, trash, hydrants) are ignored. */
@@ -144,7 +147,14 @@ export function stepMover(prev: MoverState, input: MoverInput, slowed: boolean, 
   } else {
     if (moving) {
       sprinting = input.sprint && !slowed && s.stamina > 0;
-      const speed = slowed ? MOVE_SPEED_ATTACKING : sprinting ? SPRINT_SPEED : MOVE_SPEED;
+      const crouched = input.crouch && !sprinting;
+      const speed = crouched
+        ? CROUCH_SPEED
+        : slowed
+          ? MOVE_SPEED_ATTACKING
+          : sprinting
+            ? SPRINT_SPEED
+            : MOVE_SPEED;
       tx = move.x * speed;
       tz = move.z * speed;
     }
@@ -199,4 +209,9 @@ export function stepMover(prev: MoverState, input: MoverInput, slowed: boolean, 
 export function isSprinting(s: MoverState, input: MoverInput, slowed: boolean): boolean {
   const move = sanitizeMoveVector(input.moveX, input.moveZ);
   return input.sprint && !slowed && s.stamina > 0 && s.rollT < 0 && (move.x !== 0 || move.z !== 0);
+}
+
+/** True when the mover is crouched this step (not while sprinting, jumping or rolling). */
+export function isCrouching(s: MoverState, input: MoverInput, slowed: boolean): boolean {
+  return input.crouch && !isSprinting(s, input, slowed) && s.rollT < 0 && s.jumpT < 0;
 }

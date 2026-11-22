@@ -39,6 +39,11 @@ export interface PlayerView {
   vx: number;
   vz: number;
   sprinting: boolean;
+  crouching: boolean;
+  /** 0 visible, 1 sneaking (off radar), 2 hidden in a hedge, 3 in a dumpster. */
+  stealth: number;
+  /** Whole seconds left in the dumpster. */
+  hideLeft: number;
   slot: string;
   meleeWeapon: string;
   gunWeapon: string;
@@ -89,8 +94,26 @@ export interface ItemView {
   dropped: boolean;
 }
 
+/** Public scoreboard row (every player, no position). */
+export interface RosterView {
+  name: string;
+  isBot: boolean;
+  points: number;
+  kills: number;
+  deaths: number;
+}
+
+/** A roster row with its player id (for the HUD). */
+export interface ScoreRow extends RosterView {
+  id: string;
+}
+
+export const StealthLevel = { Visible: 0, Sneaking: 1, Hedge: 2, Dumpster: 3 } as const;
+
 export interface ArenaStateView {
+  /** Only the players the server lets you see. */
   players: SchemaMap<PlayerView>;
+  roster: SchemaMap<RosterView>;
   coins: SchemaMap<CoinView>;
   items: SchemaMap<ItemView>;
   grenades: SchemaMap<GrenadeView>;

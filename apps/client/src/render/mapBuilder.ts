@@ -9,6 +9,7 @@ import {
   BOX_PROPS,
   DECOR,
   GROUND_ZONES,
+  HEDGES,
   ROUND_PROPS,
   WORLD_HALF,
   type BoxProp,
@@ -125,7 +126,42 @@ export function buildMap(models: ModelLibrary): THREE.Group {
   root.add(buildSmallProps(props.handled));
   root.add(buildRoundProps(props.handled));
   if (!props.handled.has('lamp')) root.add(buildLamps());
+  root.add(buildHedges());
   return root;
+}
+
+/** Hedges (hide spots): dense clumps of leafy blobs on a low planter box (2 draw calls). */
+function buildHedges(): THREE.Group {
+  const g = new THREE.Group();
+  const boxes: THREE.Matrix4[] = [];
+  const blobs: THREE.Matrix4[] = [];
+  for (const h of HEDGES) {
+    const cx = (h.minX + h.maxX) / 2;
+    const cz = (h.minZ + h.maxZ) / 2;
+    const w = h.maxX - h.minX;
+    const d = h.maxZ - h.minZ;
+    boxes.push(trs(cx, 0.2, cz, 0, w, 0.4, d));
+    const nx = Math.max(1, Math.round(w / 0.8));
+    const nz = Math.max(1, Math.round(d / 0.8));
+    for (let i = 0; i < nx; i += 1) {
+      for (let j = 0; j < nz; j += 1) {
+        const x = h.minX + (w / nx) * (i + 0.5);
+        const z = h.minZ + (d / nz) * (j + 0.5);
+        const s = 0.95 + ((i * 7 + j * 3) % 4) * 0.08;
+        blobs.push(trs(x, h.height - 0.42, z, i + j, s, 0.9, s));
+      }
+    }
+  }
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  g.add(makeInstanced(unit, new THREE.MeshStandardMaterial({ color: 0x6b5a46, roughness: 0.9 }), boxes));
+  g.add(
+    makeInstanced(
+      new THREE.IcosahedronGeometry(0.5, 1),
+      new THREE.MeshStandardMaterial({ color: 0x2f7d4a, roughness: 0.85, flatShading: true }),
+      blobs,
+    ),
+  );
+  return g;
 }
 
 function buildGround(): THREE.Group {

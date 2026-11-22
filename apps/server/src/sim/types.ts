@@ -49,6 +49,18 @@ export interface SimPlayer {
   mv: MoverFields;
   /** Whether the last processed input was sprinting (animation only). */
   sprinting: boolean;
+  /** Crouched during the last processed input (slower, harder to spot). */
+  crouching: boolean;
+  /** Hedge the player stands in (recomputed every tick), or null. */
+  hedgeId: string | null;
+  /** Dumpster the player is hiding in, or null. */
+  dumpsterId: string | null;
+  /** Sim time when the player is pushed out of the dumpster. */
+  dumpsterUntil: number;
+  /** Sim time when the player may climb into a dumpster again. */
+  dumpsterReadyAt: number;
+  /** Visible to everyone until this sim time (attacking, throwing, getting hit). */
+  revealUntil: number;
   aim: number;
   hp: number;
   armor: number;

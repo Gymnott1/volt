@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CROUCH_SPEED,
   JUMP_DURATION,
   JUMP_HEIGHT,
   MOVE_SPEED,
@@ -13,6 +14,7 @@ import {
 import { BOX_PROPS } from './map.js';
 import {
   initialMover,
+  isCrouching,
   isInvulnerable,
   jumpHeight,
   stepMover,
@@ -20,12 +22,38 @@ import {
   type MoverState,
 } from './mover.js';
 
-const idle: MoverInput = { moveX: 0, moveZ: 0, aim: 0, jump: false, roll: false, sprint: false };
+const idle: MoverInput = {
+  moveX: 0,
+  moveZ: 0,
+  aim: 0,
+  jump: false,
+  roll: false,
+  sprint: false,
+  crouch: false,
+};
 const run = (s: MoverState, input: Partial<MoverInput>, ticks: number, slowed = false): MoverState => {
   let cur = s;
   for (let i = 0; i < ticks; i += 1) cur = stepMover(cur, { ...idle, ...input }, slowed, TICK_DT);
   return cur;
 };
+
+describe('mover: crouch', () => {
+  it('crouch-walks slower than walking and never faster', () => {
+    const s = run(initialMover(-12, 0), { moveX: 1, crouch: true }, 10);
+    expect(s.vx).toBeCloseTo(CROUCH_SPEED, 4);
+    expect(isCrouching(s, { ...idle, moveX: 1, crouch: true }, false)).toBe(true);
+  });
+  it('sprinting stands you up (sprint speed, not crouched)', () => {
+    const input = { ...idle, moveX: 1, crouch: true, sprint: true };
+    const s = run(initialMover(-12, 0), input, 10);
+    expect(s.vx).toBeCloseTo(SPRINT_SPEED, 4);
+    expect(isCrouching(s, input, false)).toBe(false);
+  });
+  it('not crouched while jumping', () => {
+    const s = run(initialMover(-12, 0), { jump: true, crouch: true }, 1);
+    expect(isCrouching(s, { ...idle, crouch: true }, false)).toBe(false);
+  });
+});
 
 describe('mover: sprint', () => {
   it('accelerates smoothly to walking / sprinting speed and drains stamina while sprinting', () => {

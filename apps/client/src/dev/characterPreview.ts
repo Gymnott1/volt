@@ -1,7 +1,7 @@
 /**
  * Dev-only: renders the game's real CharacterView (loadAssets → CharacterView) holding weapons,
  * to tune character + weapon presentation. /asset-preview.html?mode=characters
- * Params: weapons=fists,bat,... · side=1 (side view) · attack=<seconds> · run=1 · seed=<n>
+ * Params: weapons=fists,bat,... · side=1 (side view) · attack=<seconds> · run=1 · crouch=1 · seed=<n>
  */
 import * as THREE from 'three';
 import { loadAssets } from '../render/assets';
@@ -30,6 +30,7 @@ export async function characterPreview(): Promise<void> {
   });
   const attackEvery = Number(params.get('attack') ?? 0);
   const run = params.has('run');
+  const crouch = params.has('crouch');
   let nextAttack = 0.4;
   let t = 0;
   const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 100);
@@ -52,7 +53,7 @@ export async function characterPreview(): Promise<void> {
       nextAttack = t + attackEvery;
       for (const { v, w } of views) v.playAttack(w, 1);
     }
-    const dz = run ? t * 5 : 0;
+    const dz = run ? t * (crouch ? 3.2 : 5) : 0;
     for (const { v, w, x } of views) {
       v.update(dt, {
         x,
@@ -65,6 +66,8 @@ export async function characterPreview(): Promise<void> {
         rolling: false,
         sprinting: false,
         reloading: false,
+        crouching: crouch,
+        stealth: 0,
       });
     }
     camera.position.set(0, 2.2, 7.5 + dz);

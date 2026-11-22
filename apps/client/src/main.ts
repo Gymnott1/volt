@@ -81,7 +81,7 @@ async function boot(): Promise<void> {
     const hint = byId<HTMLDivElement>('device-hint');
     hint.textContent =
       d === 'gamepad'
-        ? 'Gamepad: LS move · RS aim · RT attack · LT sprint · A jump · B roll · X use · Y swap · RB grenade · D-pad camera'
+        ? 'Gamepad: LS move · RS aim · RT attack · LT sprint · A jump · B roll · L3 crouch · X use · Y swap · RB grenade · D-pad camera'
         : 'Shift sprint · Space jump · V roll · C crouch · F grenade · Q swap · Z/X rotate · wheel zoom · M map';
   };
   input.onDeviceChange = applyDevice;

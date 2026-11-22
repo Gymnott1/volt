@@ -4,6 +4,7 @@ import {
   PLAYER_RADIUS,
   TICK_DT,
   initialMover,
+  isCrouching,
   isSprinting,
   moveCircle,
   stepMover,
@@ -46,6 +47,7 @@ export function applyMovementInput(p: SimPlayer, input: InputMessage, now: numbe
   const slowed = isSlowed(p, now);
   const before = moverOf(p);
   p.sprinting = isSprinting(before, input, slowed);
+  p.crouching = isCrouching(before, input, slowed);
   const { x, z, ...rest } = stepMover(before, input, slowed, TICK_DT);
   p.pos = { x, z };
   p.mv = rest;

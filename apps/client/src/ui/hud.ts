@@ -1,6 +1,6 @@
 /** In-game HUD: HP/armor, weapon + ammo, points, kill feed, live top-5, ping, scoreboard. */
 import { MAX_ARMOR, MAX_HP, WEAPONS, isWeaponId, type KillEvent } from '@street-arena/shared';
-import type { PlayerView } from '../net/stateTypes';
+import { StealthLevel, type PlayerView, type ScoreRow } from '../net/stateTypes';
 import { byId, clear, el, show } from './dom';
 
 const FEED_TTL_MS = 6000;
@@ -34,6 +34,8 @@ export class Hud {
   private lastPoints = -1;
   private feedEntries: { node: HTMLDivElement; at: number }[] = [];
   private scoreboardVisible = false;
+  private readonly stealthBadge = byId<HTMLDivElement>('stealth-badge');
+  private lastStealthKey = '';
 
   setVisible(v: boolean): void {
     show(this.root, v);
@@ -87,7 +89,7 @@ export class Hud {
     }
   }
 
-  updatePlayers(players: PlayerView[], localId: string): void {
+  updatePlayers(players: ScoreRow[], localId: string): void {
     const sorted = [...players].sort((a, b) => b.points - a.points || b.kills - a.kills);
     const top = sorted.slice(0, 5);
     const key = top.map((p) => `${p.id}:${p.points}:${p.name}`).join('|') + `#${localId}`;
@@ -120,7 +122,7 @@ export class Hud {
     if (this.scoreboardVisible) this.renderScoreboard(sorted, localId);
   }
 
-  private renderScoreboard(sorted: PlayerView[], localId: string): void {
+  private renderScoreboard(sorted: ScoreRow[], localId: string): void {
     clear(this.scoreboardBody);
     sorted.forEach((p, i) => {
       const row = el('tr', { class: p.id === localId ? 'me' : '' }, [
@@ -132,6 +134,36 @@ export class Hud {
       ]);
       this.scoreboardBody.appendChild(row);
     });
+  }
+
+  /** "Hidden" / "Sneaking" / "In a dumpster" badge (what the server says about you). */
+  setStealth(level: number, hideLeft: number, alive: boolean): void {
+    const key = alive ? `${level}:${hideLeft}` : 'dead';
+    if (key === this.lastStealthKey) return;
+    this.lastStealthKey = key;
+    let title = '';
+    let sub = '';
+    let cls = '';
+    if (alive && level === StealthLevel.Dumpster) {
+      title = 'IN A DUMPSTER';
+      sub = `Nobody can see you · ${hideLeft}s`;
+      cls = 'dumpster';
+    } else if (alive && level === StealthLevel.Hedge) {
+      title = 'HIDDEN';
+      sub = 'Crouch or keep still to stay unseen';
+      cls = 'hedge';
+    } else if (alive && level === StealthLevel.Sneaking) {
+      title = 'SNEAKING';
+      sub = 'Off the radar';
+      cls = 'sneak';
+    }
+    this.stealthBadge.className = `stealth-badge ${cls}`;
+    clear(this.stealthBadge);
+    if (title) {
+      this.stealthBadge.appendChild(el('span', { class: 'sb-title', text: title }));
+      this.stealthBadge.appendChild(el('span', { class: 'sb-sub', text: sub }));
+    }
+    show(this.stealthBadge, title !== '');
   }
 
   setScoreboard(visible: boolean): void {
@@ -234,5 +266,6 @@ export class Hud {
     this.lastTop5Key = '';
     this.lastPoints = -1;
     this.lastLoadoutKey = '';
+    this.lastStealthKey = '';
   }
 }

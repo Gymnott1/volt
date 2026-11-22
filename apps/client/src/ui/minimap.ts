@@ -3,7 +3,7 @@
  * Only players the server sends you are drawn — hidden players stay hidden here too.
  * Click / tap (or press M) to toggle the large, north-up map of the whole district.
  */
-import { BOX_PROPS, GROUND_ZONES, INTERIOR, ROUND_PROPS, WORLD_HALF } from '@street-arena/shared';
+import { BOX_PROPS, GROUND_ZONES, HEDGES, INTERIOR, ROUND_PROPS, WORLD_HALF } from '@street-arena/shared';
 import { byId } from './dom';
 
 const PX_PER_M = 4;
@@ -76,7 +76,9 @@ export class Minimap {
             ? '#6b5a2e'
             : b.kind === 'car'
               ? '#5d6b86'
-              : '#4d5670';
+              : b.kind === 'dumpster'
+                ? '#3f8a5a'
+                : '#4d5670';
       g.fillRect(tx(b.minX), tx(b.minZ), (b.maxX - b.minX) * PX_PER_M, (b.maxZ - b.minZ) * PX_PER_M);
       if (b.kind === 'building') {
         g.strokeStyle = 'rgba(47, 228, 255, 0.18)';
@@ -87,6 +89,11 @@ export class Minimap {
           (b.maxZ - b.minZ) * PX_PER_M - 1,
         );
       }
+    }
+    // Hedges: hide spots.
+    g.fillStyle = '#2f7d4a';
+    for (const h of HEDGES) {
+      g.fillRect(tx(h.minX), tx(h.minZ), (h.maxX - h.minX) * PX_PER_M, (h.maxZ - h.minZ) * PX_PER_M);
     }
     for (const p of ROUND_PROPS) {
       g.fillStyle = p.kind === 'tree' ? '#2f6b4a' : '#55607a';

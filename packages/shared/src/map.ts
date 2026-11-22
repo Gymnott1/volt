@@ -5,8 +5,9 @@
  * Coordinates: X = east, Z = south, Y = up. Origin is the block center. Units are meters.
  * Buildings ring the outside; the playable interior is INTERIOR (64 × 64 m).
  */
+import { DUMPSTER_RANGE, HEDGE_HEIGHT } from './constants.js';
 import type { Aabb, Circle, Vec2 } from './math.js';
-import { circleIntersectsAabb, circleIntersectsCircle } from './math.js';
+import { circleIntersectsAabb, circleIntersectsCircle, clamp, pointInAabb } from './math.js';
 import type { PickupWeaponId } from './weapons.js';
 
 export const WORLD_HALF = 40;
@@ -264,6 +265,69 @@ export const PICKUP_PADS: readonly PickupPad[] = [
   { id: 'pad-grenade-1', kind: 'grenade', x: 6, z: 0 },
   { id: 'pad-grenade-2', kind: 'grenade', x: -12, z: 18 },
 ];
+
+/**
+ * Hedges: walk-through planters you can hide in (no collision, don't stop bullets).
+ * Concealment rules live on the server (systems/visibility.ts).
+ */
+export interface Hedge extends Aabb {
+  id: string;
+  height: number;
+}
+
+let hedgeSeq = 0;
+function hedge(cx: number, cz: number, w: number, d: number): Hedge {
+  hedgeSeq += 1;
+  return {
+    id: `hedge-${hedgeSeq}`,
+    minX: cx - w / 2,
+    maxX: cx + w / 2,
+    minZ: cz - d / 2,
+    maxZ: cz + d / 2,
+    height: HEDGE_HEIGHT,
+  };
+}
+
+export const HEDGES: readonly Hedge[] = [
+  hedge(13.6, -18, 1.6, 4.2), // plaza, west side
+  hedge(28.8, -21, 1.6, 4.2), // plaza, east side
+  hedge(-14, -5.1, 3.6, 1.4), // north sidewalk
+  hedge(18, 5.1, 3.6, 1.4), // south sidewalk
+  hedge(-3, 17.8, 3.2, 1.6), // parking lot median
+  hedge(-22, 13.6, 3.4, 1.5), // south-west yard
+  hedge(-4.5, -13.2, 1.6, 3.4), // north court
+  hedge(30.6, 8.2, 1.4, 3.4), // east corner
+  hedge(-27.5, -13, 3.4, 1.5), // west yard
+];
+
+/** The hedge whose footprint contains `p`, if any. */
+export function hedgeAt(p: Vec2): Hedge | null {
+  for (const h of HEDGES) if (pointInAabb(p, h)) return h;
+  return null;
+}
+
+export const DUMPSTERS: readonly BoxProp[] = BOX_PROPS.filter((b) => b.kind === 'dumpster');
+
+/** Distance from `p` to the edge of box `b` (0 inside). */
+export function distToAabb(p: Vec2, b: Aabb): number {
+  const dx = p.x - clamp(p.x, b.minX, b.maxX);
+  const dz = p.z - clamp(p.z, b.minZ, b.maxZ);
+  return Math.hypot(dx, dz);
+}
+
+/** Closest dumpster within reach of a player of radius `r` standing at `p`. */
+export function dumpsterNear(p: Vec2, r: number): BoxProp | null {
+  let best: BoxProp | null = null;
+  let bestD = r + DUMPSTER_RANGE;
+  for (const d of DUMPSTERS) {
+    const dd = distToAabb(p, d);
+    if (dd <= bestD) {
+      bestD = dd;
+      best = d;
+    }
+  }
+  return best;
+}
 
 /** Solid (movement-blocking) geometry. */
 export const SOLID_BOXES: readonly BoxProp[] = BOX_PROPS;

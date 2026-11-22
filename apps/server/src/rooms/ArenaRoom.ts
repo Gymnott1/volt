@@ -2,6 +2,7 @@
  * The authoritative arena room. Clients may only send `input`; everything else is computed here.
  */
 import { Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
+import { StateView } from '@colyseus/schema';
 import type { PrismaClient } from '@prisma/client';
 import {
   ClientMsg,
@@ -55,6 +56,25 @@ export function configureArena(d: ArenaDeps): void {
 function requireDeps(): ArenaDeps {
   if (!deps) throw new Error('ArenaRoom used before configureArena()');
   return deps;
+}
+
+/** The player whose position an event gives away (null = public event). */
+export function eventActor(e: GameEvent): string | null {
+  switch (e.type) {
+    case 'shot':
+      return e.data.shooterId;
+    case 'swing':
+      return e.data.attackerId;
+    case 'pickup':
+    case 'reload':
+    case 'throw':
+      return e.data.playerId;
+    case 'hit':
+      return e.data.targetId;
+    case 'kill':
+    case 'explosion':
+      return null;
+  }
 }
 
 /** WebSocket close codes (4000-4999 are application-defined). */
@@ -127,11 +147,14 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     const d = requireDeps();
     const sessionDbId = d.stats.startSession(auth.accountId, this.roomId);
     client.userData = { guard: new MessageGuard(Date.now()), sessionDbId, rtt: new RttTracker(client.ref) };
+    // Per-client view of `players`: hidden players are never sent (see systems/visibility.ts).
+    client.view = new StateView();
     this.sessionRows.set(client.sessionId, sessionDbId);
     this.killMonitors.set(client.sessionId, new KillRateMonitor());
     this.world.addPlayer({ id: client.sessionId, accountId: auth.accountId, name: auth.name, isBot: false });
     this.rebalanceBots(this.clients.length);
     syncState(this.world, this.state);
+    this.syncViews();
   }
 
   override onLeave(client: Client<ClientData, ArenaAuth>): void {
@@ -228,6 +251,36 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     }
   }
 
+  /** Adds / removes players from each client's view to match server visibility. */
+  private syncViews(): void {
+    for (const c of this.clients) {
+      const view = c.view;
+      if (!view) continue;
+      this.state.players.forEach((s, id) => {
+        const should = this.world.canSee(c.sessionId, id);
+        const has = view.has(s);
+        if (should && !has) view.add(s);
+        else if (!should && has) view.remove(s);
+      });
+    }
+  }
+
+  /**
+   * Events that reveal where a player is (shots, swings, pickups, reloads, hits) only go to
+   * clients that can see that player. Kills and explosions are public.
+   */
+  private sendEvent(e: GameEvent): void {
+    const actor = eventActor(e);
+    if (actor === null) {
+      this.broadcast(e.type, e.data);
+      return;
+    }
+    const attacker = e.type === 'hit' ? e.data.attackerId : null;
+    for (const c of this.clients) {
+      if (c.sessionId === attacker || this.world.canSee(c.sessionId, actor)) c.send(e.type, e.data);
+    }
+  }
+
   private writeSession(p: SimPlayer, ended: boolean): void {
     const row = this.sessionRows.get(p.id);
     if (!row) return;
@@ -279,10 +332,11 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     }
     this.world.step();
     for (const e of this.world.drainEvents()) {
-      this.broadcast(e.type, e.data);
+      this.sendEvent(e);
       if (e.type === 'kill') this.onKill(e);
     }
     syncState(this.world, this.state);
+    this.syncViews();
     const ms = performance.now() - start;
     this.tickTimes.push(ms);
     if (this.tickTimes.length > 100) this.tickTimes.shift();

@@ -36,6 +36,10 @@ export interface CharacterFrameState {
   rolling: boolean;
   sprinting: boolean;
   reloading: boolean;
+  /** Crouched (sneaking) — legs bend, body lowers. */
+  crouching: boolean;
+  /** Own stealth level (local player only): 2 = in a hedge (ghosted), 3 = in a dumpster (hidden). */
+  stealth: number;
 }
 
 export type WeaponClass = 'none' | 'melee' | 'gun';
@@ -78,6 +82,7 @@ interface GlbRig {
   actions: Map<string, THREE.AnimationAction>;
   wrist: THREE.Object3D | null;
   palm: THREE.Object3D | null;
+  crouch: CrouchBones;
 }
 
 type OneShot = { anim: AnimName; until: number; fullBody: boolean };
@@ -86,6 +91,46 @@ type OneShot = { anim: AnimName; until: number; fullBody: boolean };
 const vA = new THREE.Vector3();
 const vB = new THREE.Vector3();
 const qHand = new THREE.Quaternion();
+const qParent = new THREE.Quaternion();
+const qAxis = new THREE.Quaternion();
+const qTmp = new THREE.Quaternion();
+const vAxis = new THREE.Vector3();
+
+/** Crouch pose (radians / meters at full crouch), layered on top of the animation. */
+const CROUCH_THIGH = 1.05;
+const CROUCH_SHIN = -1.7;
+const CROUCH_FOOT = 0.55;
+const CROUCH_LEAN = -0.38;
+const CROUCH_DROP = 0.33;
+
+interface CrouchBones {
+  thighs: THREE.Object3D[];
+  shins: THREE.Object3D[];
+  feet: THREE.Object3D[];
+  spine: THREE.Object3D | null;
+}
+
+function findBones(root: THREE.Object3D, ...patterns: RegExp[]): THREE.Object3D[] {
+  const out: THREE.Object3D[] = [];
+  for (const re of patterns) {
+    const b = findBoneByName(root, re);
+    if (b) out.push(b);
+  }
+  return out;
+}
+
+/** Rotates `bone` by `angle` about a world-space axis (keeps the animated pose underneath). */
+function rotateBoneWorld(bone: THREE.Object3D, axis: THREE.Vector3, angle: number): void {
+  const parent = bone.parent;
+  if (!parent) return;
+  parent.updateWorldMatrix(true, false);
+  parent.getWorldQuaternion(qParent);
+  qAxis.setFromAxisAngle(axis, angle);
+  // local' = P⁻¹ · R · P · local
+  qTmp.copy(qParent).invert().multiply(qAxis).multiply(qParent);
+  bone.quaternion.premultiply(qTmp);
+  bone.updateMatrixWorld(true);
+}
 
 export class CharacterView {
   readonly root = new THREE.Group();
@@ -108,6 +153,9 @@ export class CharacterView {
   private oneShot: OneShot | null = null;
   private dead = false;
   private castsShadow = true;
+  /** 0 = standing, 1 = fully crouched (smoothed). */
+  private crouchW = 0;
+  private ghost = 1;
   // procedural fallback animation state
   private phase = 0;
   private deathT = 0;
@@ -149,6 +197,12 @@ export class CharacterView {
         actions: new Map(),
         wrist: findBoneByName(obj, /wrist\.?r$|hand.?r$/i),
         palm: findBoneByName(obj, /middle1\.?r$/i),
+        crouch: {
+          thighs: findBones(obj, /upperleg\.?l$/i, /upperleg\.?r$/i),
+          shins: findBones(obj, /lowerleg\.?l$/i, /lowerleg\.?r$/i),
+          feet: findBones(obj, /^foot\.?l$/i, /^foot\.?r$/i),
+          spine: findBoneByName(obj, /^abdomen$|^spine$/i),
+        },
       };
     } else {
       this.rig = buildProceduralCharacter({
@@ -301,9 +355,14 @@ export class CharacterView {
     if (this.flashTime > 0) this.flashTime = Math.max(0, this.flashTime - dt);
     const f = this.flashTime > 0 ? 0.9 : 0;
     for (const m of this.flashMats) m.emissive.setRGB(f, f * 0.2, f * 0.15);
-    const visible = !st.alive || !st.protected || Math.floor(this.time * 8) % 2 === 0;
+    const blinkOn = !st.alive || !st.protected || Math.floor(this.time * 8) % 2 === 0;
+    const inDumpster = st.alive && st.stealth === 3;
+    const visible = blinkOn && !inDumpster;
     this.body.visible = visible;
     this.ringMesh.visible = st.alive;
+    this.setGhost(st.alive && st.stealth === 2 ? 0.5 : inDumpster ? 0.35 : 1, dt);
+    const wantCrouch = st.alive && st.crouching && !st.rolling && st.height <= 0.05 ? 1 : 0;
+    this.crouchW += (wantCrouch - this.crouchW) * Math.min(1, dt * 12);
     if (this.weaponObj) this.weaponObj.visible = visible && st.alive;
     if (this.oneShot && this.time >= this.oneShot.until) this.oneShot = null;
     if (this.actionKind !== 'none') {
@@ -390,7 +449,39 @@ export class CharacterView {
     }
 
     g.mixer.update(dt);
+    this.applyCrouch(g);
     this.attachWeapon(g);
+  }
+
+  /** Bends the legs and lowers the body on top of whatever the animation is doing. */
+  private applyCrouch(g: GlbRig): void {
+    const w = this.crouchW;
+    this.body.position.y = -CROUCH_DROP * w;
+    if (w < 0.01) return;
+    this.root.updateMatrixWorld(true);
+    // Pitch axis in world space (body faces +Z locally; positive = bend forward).
+    vAxis.set(-1, 0, 0).applyQuaternion(this.body.getWorldQuaternion(qHand)).normalize();
+    if (g.crouch.spine) rotateBoneWorld(g.crouch.spine, vAxis, CROUCH_LEAN * w);
+    for (const b of g.crouch.thighs) rotateBoneWorld(b, vAxis, CROUCH_THIGH * w);
+    for (const b of g.crouch.shins) rotateBoneWorld(b, vAxis, CROUCH_SHIN * w);
+    for (const b of g.crouch.feet) rotateBoneWorld(b, vAxis, CROUCH_FOOT * w);
+  }
+
+  /** Fades the character (your own body while hidden), so you can still see yourself. */
+  private setGhost(target: number, dt: number): void {
+    this.ghost += (target - this.ghost) * Math.min(1, dt * 10);
+    if (Math.abs(this.ghost - target) < 0.01) this.ghost = target;
+    const transparent = this.ghost < 0.999;
+    for (const m of this.flashMats) {
+      if (m.transparent !== transparent) {
+        m.transparent = transparent;
+        m.needsUpdate = true;
+      }
+      m.opacity = this.ghost;
+      m.depthWrite = !transparent;
+    }
+    const ring = this.ringMesh.material;
+    if (ring instanceof THREE.MeshBasicMaterial) ring.opacity = 0.85 * this.ghost;
   }
 
   /** Held weapon follows the right hand (grip between wrist and palm, calibrated rotation). */

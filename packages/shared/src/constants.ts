@@ -46,6 +46,28 @@ export const MOVE_ACCEL = 48;
 export const MOVE_DECEL = 36;
 export const SPAWN_PROTECTION = 2;
 
+// --- Stealth: crouch, hedges, dumpsters (v1.2) ---------------------------------
+/** Crouch-walk speed (quiet; can't sprint while crouched). */
+export const CROUCH_SPEED = 3.2;
+/** In a hedge, crouched or standing still: only seen from this close. */
+export const HEDGE_REVEAL_STILL = 2.2;
+/** In a hedge, moving upright (the leaves rustle): seen from this close. */
+export const HEDGE_REVEAL_MOVING = 5.5;
+/** Crouched in the open: off the radar beyond this range or without line of sight. */
+export const SNEAK_REVEAL_RANGE = 15;
+/** Attacking, throwing or taking damage reveals you for this long (seconds). */
+export const REVEAL_AFTER_ACTION = 1.5;
+/** Extra range (m) before a visible player disappears again (stops edge flicker). */
+export const VISIBILITY_HYSTERESIS = 1;
+/** Max gap (m) between the player's edge and a dumpster to climb in or search it. */
+export const DUMPSTER_RANGE = 1.0;
+/** Longest stay in a dumpster before you're pushed out (seconds). */
+export const DUMPSTER_MAX_TIME = 20;
+/** Wait before you can climb into a dumpster again (seconds). */
+export const DUMPSTER_COOLDOWN = 5;
+/** Hedge height (m): a standing player's head shows above it, a crouched one doesn't. */
+export const HEDGE_HEIGHT = 1.25;
+
 // --- Points & coins ---------------------------------------------------------
 export const SILVER_COIN_VALUE = 1;
 export const GOLD_COIN_VALUE = 5;

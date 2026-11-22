@@ -32,6 +32,7 @@ import {
 import type { GameEvent } from '../sim/events.js';
 import type { SimGrenade, SimPlayer } from '../sim/types.js';
 import { addPoints, computeDeathDrop, type CoinDrop } from './coins.js';
+import { exitDumpster, reveal } from './hiding.js';
 import { freshMoverFields, moverOf, startKnockback } from './movement.js';
 import { FISTS, dropInventory, loseActiveWeapon, type ItemWorld } from './pickups.js';
 
@@ -61,8 +62,9 @@ export function isProtected(p: SimPlayer, now: number): boolean {
   return now < p.protectedUntil;
 }
 
-function canBeHit(p: SimPlayer, now: number): boolean {
-  return p.alive && !isProtected(p, now);
+/** Players hiding in a dumpster can't be shot or hit — only a grenade blast reaches them. */
+function canBeHit(p: SimPlayer, now: number, blast = false): boolean {
+  return p.alive && !isProtected(p, now) && (blast || p.dumpsterId === null);
 }
 
 // --- Lag compensation (hitscan only) ------------------------------------------------
@@ -105,6 +107,9 @@ function hit(
   now: number,
 ): void {
   if (isInvulnerable(moverOf(target))) return; // dodge-roll i-frames
+  // Getting hit gives you away (and blasts you out of a dumpster).
+  exitDumpster(target, now, true);
+  reveal(target, now);
   const res = applyDamage(target, raw);
   const evt: HitEvent = {
     targetId: target.id,
@@ -128,6 +133,8 @@ export function killPlayer(
 ): void {
   if (!victim.alive) return;
   victim.alive = false;
+  victim.dumpsterId = null;
+  victim.hedgeId = null;
   victim.hp = 0;
   victim.deaths += 1;
   victim.respawnAt = now + RESPAWN_DELAY;
@@ -162,6 +169,9 @@ export function respawnIfReady(world: CombatWorld, p: SimPlayer, now: number): b
   p.hp = MAX_HP;
   p.armor = 0;
   p.alive = true;
+  p.dumpsterId = null;
+  p.revealUntil = 0;
+  p.crouching = false;
   p.protectedUntil = now + SPAWN_PROTECTION;
   p.weapon = { ...FISTS };
   p.melee = null;
@@ -213,6 +223,7 @@ export function tryAttack(world: CombatWorld, p: SimPlayer, now: number): boolea
     return false;
   }
   p.protectedUntil = 0; // attacking ends spawn protection early
+  reveal(p, now);
   p.nextAttackAt = now + def.cooldown;
   p.slowUntil = now + def.cooldown;
   if (def.kind === 'melee') meleeAttack(world, p, def, now);
@@ -339,6 +350,7 @@ export function throwGrenade(world: GrenadeWorld, p: SimPlayer, aimDist: number,
   p.grenades -= 1;
   p.nextThrowAt = now + def.cooldown;
   p.protectedUntil = 0;
+  reveal(p, now);
   const id = world.nextId('g');
   world.grenades.set(id, {
     id,
@@ -366,7 +378,7 @@ export function updateGrenades(world: GrenadeWorld, now: number): void {
     world.emit({ type: 'explosion', data: { ownerId: g.ownerId, x: at.x, z: at.z, radius: def.radius } });
     const owner = world.players.get(g.ownerId);
     for (const target of [...world.players.values()]) {
-      if (!canBeHit(target, now)) continue;
+      if (!canBeHit(target, now, true)) continue;
       const d = dist(at, target.pos);
       if (d > def.radius + PLAYER_RADIUS || !hasLineOfSight(at, target.pos)) continue;
       const k = Math.min(1, d / def.radius);

@@ -41,6 +41,8 @@ import {
   requestSlot,
   updateItems,
 } from '../systems/pickups.js';
+import { insideInput, updateHiding, useDumpster, wantsOut, exitDumpster } from '../systems/hiding.js';
+import { computeVisibility, type VisibilityMap } from '../systems/visibility.js';
 import type { GameEvent } from './events.js';
 import type { SimCoin, SimGrenade, SimItem, SimPlayer } from './types.js';
 
@@ -62,6 +64,8 @@ export class World {
   readonly coins = new Map<string, SimCoin>();
   readonly items = new Map<string, SimItem>();
   readonly grenades = new Map<string, SimGrenade>();
+  /** Who can see whom after the last step (drives per-client state filtering and bots). */
+  visibility: VisibilityMap = new Map();
   /** Events produced during the last step(); drained by the room. */
   events: GameEvent[] = [];
   readonly rand: () => number;
@@ -95,6 +99,12 @@ export class World {
       pos: { x: spawn.x, z: spawn.z },
       mv: freshMoverFields(),
       sprinting: false,
+      crouching: false,
+      hedgeId: null,
+      dumpsterId: null,
+      dumpsterUntil: 0,
+      dumpsterReadyAt: 0,
+      revealUntil: 0,
       aim: 0,
       hp: MAX_HP,
       armor: 0,
@@ -175,19 +185,35 @@ export class World {
       if (respawnIfReady(this, p, now)) p.inputQueue = [];
       updateReload(p, now);
       const inputs = takeInputsForTick(p);
-      for (const input of inputs) {
-        p.ack = input.seq;
-        const interactPressed = input.interact && !p.prevInteract;
+      for (const raw of inputs) {
+        p.ack = raw.seq;
+        let interactPressed = raw.interact && !p.prevInteract;
+        p.prevInteract = raw.interact;
+        if (!p.alive) {
+          p.prevReload = raw.reload;
+          p.input = raw;
+          continue;
+        }
+        // In a dumpster: E, jump or attack climbs out (that same input then acts normally).
+        if (p.dumpsterId && wantsOut(raw, interactPressed)) {
+          exitDumpster(p, now, raw.attack);
+          interactPressed = false;
+        }
+        const input = p.dumpsterId ? insideInput(raw) : raw;
         const reloadPressed = input.reload && !p.prevReload;
-        p.prevInteract = input.interact;
         p.prevReload = input.reload;
         p.input = input;
-        if (!p.alive) continue;
         applyMovementInput(p, input, now);
+        if (p.dumpsterId) {
+          p.prevThrow = raw.throw;
+          p.prevDrop = raw.drop;
+          continue;
+        }
         if (interactPressed) {
           const picked = interactPickup(this, p);
           if (picked)
             this.emit({ type: 'pickup', data: { playerId: p.id, kind: picked, x: p.pos.x, z: p.pos.z } });
+          else useDumpster(this, p, now);
         }
         const throwPressed = input.throw && !p.prevThrow;
         const dropPressed = input.drop && !p.prevDrop;
@@ -202,6 +228,7 @@ export class World {
       if (!p.alive) continue;
       applyKnockback(p);
       recordHistory(p, now);
+      if (p.dumpsterId) continue; // no coin / item pickups from inside a dumpster
       for (const c of this.coinSystem.collect(this, p)) {
         this.emit({
           type: 'pickup',
@@ -215,6 +242,13 @@ export class World {
     this.coinSystem.update(this);
     updateItems(this);
     updateGrenades(this, now);
+    updateHiding(this, now);
+    this.visibility = computeVisibility(this.players.values(), now, this.visibility);
+  }
+
+  /** Whether `viewerId` could see `targetId` after the last step. */
+  canSee(viewerId: string, targetId: string): boolean {
+    return viewerId === targetId || (this.visibility.get(viewerId)?.has(targetId) ?? false);
   }
 
   emit(e: GameEvent): void {

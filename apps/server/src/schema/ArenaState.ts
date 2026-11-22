@@ -2,7 +2,7 @@
  * Colyseus state (server → client sync). Fields use `declare` + defineTypes so the schema's
  * prototype accessors are not shadowed by class-field initializers.
  */
-import { MapSchema, Schema, defineTypes } from '@colyseus/schema';
+import { MapSchema, Schema, defineTypes, view } from '@colyseus/schema';
 
 export class PlayerState extends Schema {
   declare id: string;
@@ -40,6 +40,12 @@ export class PlayerState extends Schema {
   declare vx: number;
   declare vz: number;
   declare sprinting: boolean;
+  // Stealth (v1.2)
+  declare crouching: boolean;
+  /** 0 visible, 1 sneaking, 2 hidden in a hedge, 3 in a dumpster (see systems/hiding.ts). */
+  declare stealth: number;
+  /** Whole seconds left in the dumpster. */
+  declare hideLeft: number;
   // Inventory (v1.1)
   declare slot: string;
   declare meleeWeapon: string;
@@ -82,6 +88,9 @@ export class PlayerState extends Schema {
     this.vx = 0;
     this.vz = 0;
     this.sprinting = false;
+    this.crouching = false;
+    this.stealth = 0;
+    this.hideLeft = 0;
     this.slot = 'fists';
     this.meleeWeapon = '';
     this.gunWeapon = '';
@@ -123,12 +132,43 @@ defineTypes(PlayerState, {
   vx: 'float32',
   vz: 'float32',
   sprinting: 'boolean',
+  crouching: 'boolean',
+  stealth: 'uint8',
+  hideLeft: 'uint8',
   slot: 'string',
   meleeWeapon: 'string',
   gunWeapon: 'string',
   gunMag: 'uint8',
   gunReserve: 'uint8',
   grenades: 'uint8',
+});
+
+/**
+ * Public scoreboard row for every player (no position) — `players` is filtered per client,
+ * so the top-5 / scoreboard read this instead.
+ */
+export class RosterState extends Schema {
+  declare name: string;
+  declare isBot: boolean;
+  declare points: number;
+  declare kills: number;
+  declare deaths: number;
+
+  constructor() {
+    super();
+    this.name = '';
+    this.isBot = false;
+    this.points = 0;
+    this.kills = 0;
+    this.deaths = 0;
+  }
+}
+defineTypes(RosterState, {
+  name: 'string',
+  isBot: 'boolean',
+  points: 'uint32',
+  kills: 'uint16',
+  deaths: 'uint16',
 });
 
 export class CoinState extends Schema {
@@ -195,7 +235,9 @@ defineTypes(GrenadeState, {
 });
 
 export class ArenaState extends Schema {
+  /** Filtered per client (StateView): you only receive the players you can see. */
   declare players: MapSchema<PlayerState>;
+  declare roster: MapSchema<RosterState>;
   declare coins: MapSchema<CoinState>;
   declare items: MapSchema<ItemState>;
   declare grenades: MapSchema<GrenadeState>;
@@ -205,6 +247,7 @@ export class ArenaState extends Schema {
   constructor() {
     super();
     this.players = new MapSchema<PlayerState>();
+    this.roster = new MapSchema<RosterState>();
     this.coins = new MapSchema<CoinState>();
     this.items = new MapSchema<ItemState>();
     this.grenades = new MapSchema<GrenadeState>();
@@ -213,8 +256,12 @@ export class ArenaState extends Schema {
 }
 defineTypes(ArenaState, {
   players: { map: PlayerState },
+  roster: { map: RosterState },
   coins: { map: CoinState },
   items: { map: ItemState },
   grenades: { map: GrenadeState },
   time: 'float64',
 });
+// Per-client filtering of `players` (StateView). Note: `defineTypes` ignores a `view: true` key,
+// so the tag must be applied with the decorator function. Covered by schema/view.test.ts.
+view()(ArenaState.prototype, 'players');

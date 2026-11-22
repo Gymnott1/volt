@@ -46,6 +46,8 @@ const BOT_NAMES = [
 ];
 
 const SIGHT_RANGE = 13;
+/** Crouched players are noticed much later — sneaking up on a bot works. */
+const SIGHT_RANGE_CROUCHED = 7;
 const COIN_RANGE = 16;
 const WEAPON_RANGE = 12;
 const GUN_ENGAGE_RANGE = 9;
@@ -70,6 +72,8 @@ export interface BotWorld {
   coins: Map<string, SimCoin>;
   items: Map<string, SimItem>;
   rand: () => number;
+  /** Server visibility (bots can't see hidden players either). */
+  canSee(viewerId: string, targetId: string): boolean;
 }
 
 export class BotBrain {
@@ -198,7 +202,10 @@ export class BotBrain {
     let bestD = SIGHT_RANGE * SIGHT_RANGE;
     for (const p of world.players.values()) {
       if (p.id === bot.id || !p.alive || world.time < p.protectedUntil) continue;
+      if (!world.canSee(bot.id, p.id)) continue;
       const d = distSq(bot.pos, p.pos);
+      const revealed = world.time < p.revealUntil;
+      if (p.crouching && !revealed && d > SIGHT_RANGE_CROUCHED * SIGHT_RANGE_CROUCHED) continue;
       if (d < bestD && hasLineOfSight(bot.pos, p.pos)) {
         bestD = d;
         best = p;

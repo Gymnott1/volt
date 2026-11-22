@@ -1,8 +1,9 @@
 /** Mirrors simulation entities into the Colyseus schema (only changed fields are sent). */
 import { RESPAWN_DELAY } from '@street-arena/shared';
 import type { World } from '../sim/World.js';
+import { stealthLevel } from '../systems/hiding.js';
 import { isSlowed } from '../systems/movement.js';
-import { ArenaState, CoinState, GrenadeState, ItemState, PlayerState } from './ArenaState.js';
+import { ArenaState, CoinState, GrenadeState, ItemState, PlayerState, RosterState } from './ArenaState.js';
 
 /** Rounds to 2 decimals so tiny float noise doesn't produce patches. */
 const q = (v: number): number => Math.round(v * 100) / 100;
@@ -64,6 +65,9 @@ export function syncState(world: World, state: ArenaState): void {
     s.vx = p.mv.vx;
     s.vz = p.mv.vz;
     s.sprinting = p.sprinting;
+    s.crouching = p.crouching;
+    s.stealth = stealthLevel(p, now);
+    s.hideLeft = p.dumpsterId ? Math.max(0, Math.ceil(p.dumpsterUntil - now)) : 0;
     s.slot = p.slot;
     s.meleeWeapon = p.melee?.id ?? '';
     s.gunWeapon = p.gun?.id ?? '';
@@ -72,6 +76,20 @@ export function syncState(world: World, state: ArenaState): void {
     s.grenades = p.grenades;
   }
   for (const id of [...state.players.keys()]) if (!world.players.has(id)) state.players.delete(id);
+
+  for (const [id, p] of world.players) {
+    let r = state.roster.get(id);
+    if (!r) {
+      r = new RosterState();
+      r.name = p.name;
+      r.isBot = p.isBot;
+      state.roster.set(id, r);
+    }
+    r.points = p.points;
+    r.kills = p.kills;
+    r.deaths = p.deaths;
+  }
+  for (const id of [...state.roster.keys()]) if (!world.players.has(id)) state.roster.delete(id);
 
   for (const [id, c] of world.coins) {
     if (!state.coins.has(id)) {

@@ -4,11 +4,14 @@
  * Joins two headless clients and checks the Phase-1+ acceptance criteria and anti-cheat basics.
  */
 import {
+  DUMPSTERS,
   PICKUP_PADS,
+  PLAYER_RADIUS,
   TICK_DT,
   findPath,
   hasLineOfSight,
   initialMover,
+  isPositionFree,
   stepMover,
   type MoverState,
   type Vec2,
@@ -248,6 +251,7 @@ async function main(): Promise<void> {
         jump: extra.jump ?? false,
         roll: extra.roll ?? false,
         sprint: extra.sprint ?? false,
+        crouch: false,
       },
       false,
       TICK_DT,
@@ -372,6 +376,55 @@ async function main(): Promise<void> {
     await wait(300);
     const after = b.state.players.get(b.sessionId) as unknown as { slot: string; weapon: string } | undefined;
     check(after?.slot === 'fists' && after.weapon === 'fists', `slot 1 switches to fists (${after?.slot})`);
+    seq = seqN.v;
+  }
+
+  console.log('Stealth (server-side visibility)');
+  {
+    const seqN = { v: seq };
+    const self = b.state.players.get(b.sessionId);
+    // A free spot right next to the nearest dumpster.
+    const spots = DUMPSTERS.flatMap((d) => {
+      const cx = (d.minX + d.maxX) / 2;
+      const cz = (d.minZ + d.maxZ) / 2;
+      return [
+        { x: d.maxX + 0.8, z: cz },
+        { x: d.minX - 0.8, z: cz },
+        { x: cx, z: d.maxZ + 0.8 },
+        { x: cx, z: d.minZ - 0.8 },
+      ];
+    }).filter((p) => isPositionFree(p, PLAYER_RADIUS));
+    spots.sort(
+      (p1, p2) =>
+        Math.hypot(p1.x - (self?.x ?? 0), p1.z - (self?.z ?? 0)) -
+        Math.hypot(p2.x - (self?.x ?? 0), p2.z - (self?.z ?? 0)),
+    );
+    const spot = spots[0];
+    if (!spot) throw new Error('no dumpster spot');
+    const reached = await walkTo(b, spot, 0.35, seqN, 40_000);
+    check(reached, 'B walked next to a dumpster');
+    await wait(1700); // any earlier reveal (grenade throw) wears off
+    check(a.state.players.get(b.sessionId) !== undefined, 'A sees B standing in the open');
+    seqN.v += 1;
+    b.send('input', input(seqN.v, 0, 0, { interact: true }));
+    seqN.v += 1;
+    b.send('input', input(seqN.v, 0, 0, { interact: false }));
+    await wait(400);
+    const hidden = b.state.players.get(b.sessionId) as unknown as { stealth: number } | undefined;
+    check(hidden?.stealth === 3, `E climbs into the dumpster (stealth ${hidden?.stealth})`);
+    check(
+      a.state.players.get(b.sessionId) === undefined,
+      "the hider's position is not sent to A at all (StateView)",
+    );
+    const roster = (a.state as unknown as { roster: { get(k: string): { name: string } | undefined } })
+      .roster;
+    check(roster.get(b.sessionId) !== undefined, "B is still listed on A's scoreboard (roster)");
+    seqN.v += 1;
+    b.send('input', input(seqN.v, 0, 0, { interact: true }));
+    seqN.v += 1;
+    b.send('input', input(seqN.v, 0, 0, { interact: false }));
+    await wait(400);
+    check(a.state.players.get(b.sessionId) !== undefined, 'E climbs out and A sees B again');
     seq = seqN.v;
   }
 

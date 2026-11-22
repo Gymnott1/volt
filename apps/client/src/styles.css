@@ -592,6 +592,52 @@ kbd {
   background: rgba(10, 12, 16, 0.75);
   border: 1px solid rgba(47, 228, 255, 0.5);
 }
+.stealth-badge {
+  position: absolute;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 14px 6px;
+  border-radius: 8px;
+  background: rgba(10, 12, 16, 0.72);
+  border: 1px solid rgba(120, 220, 140, 0.55);
+  pointer-events: none;
+  animation: stealth-in 0.18s ease-out;
+}
+.stealth-badge .sb-title {
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.16em;
+}
+.stealth-badge .sb-sub {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.stealth-badge.hedge .sb-title {
+  color: #7be08f;
+}
+.stealth-badge.sneak {
+  border-color: rgba(47, 228, 255, 0.5);
+}
+.stealth-badge.sneak .sb-title {
+  color: var(--accent);
+}
+.stealth-badge.dumpster {
+  border-color: rgba(255, 176, 46, 0.6);
+}
+.stealth-badge.dumpster .sb-title {
+  color: #ffb02e;
+}
+@keyframes stealth-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+}
 .scoreboard {
   position: absolute;
   top: 50%;
