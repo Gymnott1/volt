@@ -36,6 +36,8 @@ export interface PlayerView {
   rollDirZ: number;
   rollCd: number;
   restT: number;
+  vx: number;
+  vz: number;
   sprinting: boolean;
   slot: string;
   meleeWeapon: string;
@@ -68,6 +70,8 @@ export function moverFromView(p: PlayerView): MoverState {
     rollDirZ: p.rollDirZ,
     rollCd: p.rollCd,
     restT: p.restT,
+    vx: p.vx,
+    vz: p.vz,
   };
 }
 

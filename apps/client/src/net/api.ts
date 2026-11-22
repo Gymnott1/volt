@@ -9,6 +9,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -51,18 +52,22 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const msg =
-      typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string'
-        ? body.error
-        : `Request failed (${res.status}).`;
-    throw new ApiError(msg, res.status);
+    const obj = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+    const msg = typeof obj.error === 'string' ? obj.error : `Request failed (${res.status}).`;
+    throw new ApiError(msg, res.status, typeof obj.code === 'string' ? obj.code : undefined);
   }
   return body as T;
 }
 
 /** Creates or refreshes the guest account and stores the token for next time. */
-export async function loginGuest(name: string): Promise<GuestResponse> {
-  const out = await request<GuestResponse>('/api/guest', { method: 'POST', body: JSON.stringify({ name }) });
+export async function loginGuest(
+  name: string,
+  age?: { birthDate: string; country: string },
+): Promise<GuestResponse> {
+  const out = await request<GuestResponse>('/api/guest', {
+    method: 'POST',
+    body: JSON.stringify(age ? { name, ...age } : { name }),
+  });
   safeStorageSet(TOKEN_KEY, out.token);
   safeStorageSet(NAME_KEY, out.name);
   return out;

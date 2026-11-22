@@ -35,7 +35,7 @@ import { SnapshotBuffer } from '../net/interpolation';
 import { Predictor } from '../net/prediction';
 import { moverFromView, type PlayerView } from '../net/stateTypes';
 import type { ModelLibrary } from '../render/assets';
-import { FollowCamera } from '../render/camera';
+import { cameraRelative, FollowCamera } from '../render/camera';
 import { CharacterView } from '../render/character';
 import { CoinRenderer } from '../render/coins';
 import { updateCutaway } from '../render/cutaway';
@@ -174,6 +174,7 @@ export class Game {
       this.callbacks.onExit(reason);
     });
     this.ctx.scene.add(this.world);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.input.enabled = true;
     this.input.onScoreboard = (v) => this.hud.setScoreboard(v);
     this.hud.reset();
@@ -282,10 +283,12 @@ export class Game {
     this.ndc.set(s.mouseNdcX, s.mouseNdcY);
     this.updateAim();
     this.seq += 1;
+    // Movement is relative to the camera: W always walks away from it.
+    const move = cameraRelative(s.moveX, s.moveZ, this.cameraRig.yaw);
     const msg: InputMessage = {
       seq: this.seq,
-      moveX: s.moveX,
-      moveZ: s.moveZ,
+      moveX: Math.round(move.x * 1000) / 1000,
+      moveZ: Math.round(move.z * 1000) / 1000,
       aim: Math.round(this.aim * 1000) / 1000,
       attack: s.attack,
       interact: s.interact,
@@ -384,7 +387,12 @@ export class Game {
         sprinting: this.localSprinting && this.predictor.state.stamina > 0,
         reloading: me.reloading,
       });
-      this.cameraRig.update(pos.x, pos.z, dt);
+      const cam = this.input.takeCamera(dt);
+      if (cam.yaw !== 0) this.cameraRig.rotate(cam.yaw);
+      if (cam.zoom !== 0) this.cameraRig.zoom(cam.zoom);
+      // Look a little toward the aim so you see more of what you're aiming at.
+      const ahead = me.alive ? Math.min(2.2, this.aimDist * 0.22) : 0;
+      this.cameraRig.update(pos.x, pos.z, dt, Math.cos(this.aim) * ahead, Math.sin(this.aim) * ahead);
       updateCutaway(camera, pos);
       this.hud.updateLocal(me);
       this.hud.setStamina(me.alive ? this.predictor.state.stamina : 100);

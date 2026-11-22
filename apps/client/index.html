@@ -3,13 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Street Arena</title>
+    <title>Volt District</title>
     <meta
       name="description"
-      content="Street Arena — a fast online 3D street brawler. Grab coins, grab weapons, top the leaderboard."
+      content="Volt District — a fast online 3D street brawler in a neon city. Grab coins, grab weapons, rule the district."
     />
     <meta name="theme-color" content="#14161c" />
-    <meta property="og:title" content="Street Arena" />
+    <meta property="og:title" content="Volt District" />
     <meta
       property="og:description"
       content="Fast online 3D street brawler. Open the link, type a name, fight."
@@ -27,7 +27,7 @@
     <!-- Loading -->
     <div id="loading" class="screen">
       <div class="loading-inner">
-        <div class="logo">STREET<span>ARENA</span></div>
+        <div class="logo">VOLT<span class="logo-sep">//</span><span>DISTRICT</span></div>
         <div class="loading-track"><div id="loading-bar"></div></div>
         <div id="loading-label">Loading…</div>
       </div>
@@ -36,8 +36,8 @@
     <!-- Main menu -->
     <div id="menu" class="screen hidden">
       <div class="menu-card">
-        <div class="logo">STREET<span>ARENA</span></div>
-        <p class="tagline">Grab coins. Grab weapons. Rule the block.</p>
+        <div class="logo">VOLT<span class="logo-sep">//</span><span>DISTRICT</span></div>
+        <p class="tagline">Grab coins. Grab weapons. Rule the district.</p>
         <form id="play-form" autocomplete="off">
           <label for="name-input" class="sr-only">Your name</label>
           <input id="name-input" type="text" placeholder="Your name" spellcheck="false" />
@@ -64,18 +64,40 @@
               <li><kbd>C</kbd> / <kbd>Right click</kbd><span>Dodge roll</span></li>
               <li><kbd>Left click</kbd><span>Attack / shoot</span></li>
               <li><kbd>F</kbd><span>Throw grenade</span></li>
-              <li><kbd>1 2 3</kbd> / <kbd>Q</kbd> / <kbd>Wheel</kbd><span>Fists / melee / gun</span></li>
+              <li><kbd>1 2 3</kbd> / <kbd>Q</kbd><span>Fists / melee / gun</span></li>
               <li><kbd>E</kbd> · <kbd>G</kbd><span>Pick up · drop weapon</span></li>
               <li><kbd>R</kbd><span>Reload</span></li>
+              <li>
+                <kbd>Z</kbd> <kbd>X</kbd> / <kbd>Middle drag</kbd> · <kbd>Wheel</kbd
+                ><span>Rotate · zoom camera</span>
+              </li>
               <li><kbd>Tab</kbd> · <kbd>Esc</kbd><span>Scoreboard · menu</span></li>
             </ul>
             <button id="menu-settings-btn" type="button" class="btn ghost">Settings</button>
           </section>
         </div>
+        <p class="rating-badge">Rated 15+ · 18+ in Kenya</p>
         <p id="mobile-notice" class="mobile-notice hidden">
           Desktop recommended — touch controls are coming soon.
         </p>
       </div>
+    </div>
+
+    <!-- Age gate -->
+    <div id="age-gate" class="screen overlay hidden">
+      <form id="age-form" class="dialog" autocomplete="off">
+        <h2>Confirm your age</h2>
+        <p id="age-note" class="dialog-note"></p>
+        <label class="field"
+          ><span>Country</span
+          ><select id="age-country"></select
+        ></label>
+        <label class="field"><span>Date of birth</span><input id="age-birth" type="date" required /></label>
+        <div id="age-error" class="menu-error" role="alert"></div>
+        <button type="submit" class="btn primary wide">Continue</button>
+        <button id="age-cancel" type="button" class="btn wide">Back</button>
+        <p class="dialog-note small">We only keep a "verified" flag — your date of birth is not stored.</p>
+      </form>
     </div>
 
     <!-- In-game menu -->

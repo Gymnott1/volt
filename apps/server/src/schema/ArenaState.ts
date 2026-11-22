@@ -37,6 +37,8 @@ export class PlayerState extends Schema {
   declare rollDirZ: number;
   declare rollCd: number;
   declare restT: number;
+  declare vx: number;
+  declare vz: number;
   declare sprinting: boolean;
   // Inventory (v1.1)
   declare slot: string;
@@ -77,6 +79,8 @@ export class PlayerState extends Schema {
     this.rollDirZ = 1;
     this.rollCd = 0;
     this.restT = 99;
+    this.vx = 0;
+    this.vz = 0;
     this.sprinting = false;
     this.slot = 'fists';
     this.meleeWeapon = '';
@@ -116,6 +120,8 @@ defineTypes(PlayerState, {
   rollDirZ: 'float32',
   rollCd: 'float32',
   restT: 'float32',
+  vx: 'float32',
+  vz: 'float32',
   sprinting: 'boolean',
   slot: 'string',
   meleeWeapon: 'string',

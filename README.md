@@ -1,4 +1,6 @@
-# Street Arena
+# Volt District
+
+> Codename `street-arena` (package names, database name) — the player-facing name is **Volt District**.
 
 A fast, browser-based 3D online street brawler. Open the link, type a name, fight. Grab coins and
 weapons, knock out other players, and climb the leaderboard. When you die you drop half your points.

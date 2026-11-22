@@ -92,13 +92,19 @@ export function buildModelBuildings(models: ModelLibrary, extraBoxes: BoxProp[] 
         const pool = touching.length > 0 && !skyline.has(b.id) ? detailed : low;
         const template = pool[h % pool.length];
         if (!template) continue;
-        // The camera sits ~8 m south and 11.5 m up of the player, looking north. A building
-        // south of open ground hides the player unless it's low near that edge, so the allowed
-        // height grows with distance from the open ground to its north (a stepped skyline).
+        // The camera can look from any side, so buildings near open ground stay low (two
+        // storeys) and rise with distance from it — a stepped skyline that never swallows the
+        // view. Blocks with no open face (outside the walls) can be tall.
         const natural = naturalHeight(template, tw, td, FACE_ROT[face]);
-        const openNorthZ = faces.has('N') ? b.minZ : b.minZ >= INTERIOR.maxZ ? INTERIOR.maxZ : null;
-        const tileMinZ = b.minZ + td * j;
-        const cap = openNorthZ === null ? 24 : Math.min(24, 4 + 1.3 * (tileMinZ - openNorthZ));
+        const tMinX = b.minX + tw * i;
+        const tMinZ = b.minZ + td * j;
+        const dists: number[] = [];
+        if (faces.has('N')) dists.push(tMinZ - b.minZ);
+        if (faces.has('S')) dists.push(b.maxZ - (tMinZ + td));
+        if (faces.has('W')) dists.push(tMinX - b.minX);
+        if (faces.has('E')) dists.push(b.maxX - (tMinX + tw));
+        const nearOpen = dists.length > 0 ? Math.min(...dists) : Infinity;
+        const cap = skyline.has(b.id) ? 30 : Math.min(24, 5 + 1.2 * nearOpen);
         placements.push({
           template,
           matrix: fitMatrix(template, {

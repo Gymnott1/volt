@@ -37,6 +37,7 @@ export async function mapPreview(): Promise<void> {
     new THREE.MeshStandardMaterial({ color: 0x3d8bff, emissive: 0x112244 }),
   );
   ctx.scene.add(marker);
+  const yaw = Number(new URLSearchParams(location.search).get('yaw') ?? 0);
   const param = new URLSearchParams(location.search).get('points');
   const points: [number, number][] = param
     ? param.split(';').map((p) => p.split(',').map(Number) as [number, number])
@@ -58,7 +59,12 @@ export async function mapPreview(): Promise<void> {
     const cx = (i % cols) * vw;
     const cy = H - (Math.floor(i / cols) + 1) * vh;
     marker.position.set(x, 1, z);
-    ctx.camera.position.set(x, Math.sin(pitch) * CAMERA_DISTANCE, z + Math.cos(pitch) * CAMERA_DISTANCE);
+    const horiz = Math.cos(pitch) * CAMERA_DISTANCE;
+    ctx.camera.position.set(
+      x + Math.sin(yaw) * horiz,
+      Math.sin(pitch) * CAMERA_DISTANCE,
+      z + Math.cos(yaw) * horiz,
+    );
     ctx.camera.lookAt(x, 0.8, z);
     ctx.camera.updateMatrixWorld();
     updateCutaway(ctx.camera, { x, z });

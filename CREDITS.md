@@ -1,6 +1,6 @@
 # Credits
 
-Street Arena uses only original work and **CC0 (public domain)** assets. Never add assets, names
+Volt District uses only original work and **CC0 (public domain)** assets. Never add assets, names
 or characters copied from other games.
 
 ## 3D models (CC0 1.0)

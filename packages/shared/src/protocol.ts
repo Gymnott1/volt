@@ -6,6 +6,7 @@
  * hits, damage, scores, ammo or pickup claims.
  */
 import { z } from 'zod';
+import { BIRTH_DATE, COUNTRY_CODE } from './age.js';
 import { NAME_MAX } from './constants.js';
 import type { PickupKind } from './map.js';
 import type { WeaponId } from './weapons.js';
@@ -89,7 +90,20 @@ export const JoinOptionsSchema = z.object({ token: z.string().min(1).max(2048) }
 export type JoinOptions = z.infer<typeof JoinOptionsSchema>;
 
 // --- HTTP ----------------------------------------------------------------------
-export const GuestRequestSchema = z.object({ name: z.string().max(NAME_MAX * 4) }).strict();
+export const GuestRequestSchema = z
+  .object({
+    name: z.string().max(NAME_MAX * 4),
+    /** Age gate (required unless the existing token is already age-verified). */
+    birthDate: z.string().regex(BIRTH_DATE).optional(),
+    country: z.string().regex(COUNTRY_CODE).optional(),
+  })
+  .strict();
+
+/** Error codes the guest endpoint can return besides a message. */
+export const GuestErrorCode = {
+  AgeRequired: 'AGE_REQUIRED',
+  AgeRestricted: 'AGE_RESTRICTED',
+} as const;
 export type GuestRequest = z.infer<typeof GuestRequestSchema>;
 
 export interface GuestResponse {
@@ -124,6 +138,7 @@ export interface MeResponse {
 
 export interface ApiError {
   error: string;
+  code?: string;
 }
 
 // --- Server → client events -------------------------------------------------------

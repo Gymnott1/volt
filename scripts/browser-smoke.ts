@@ -52,6 +52,11 @@ async function main(): Promise<void> {
   for (const [i, p] of pages.entries()) {
     await p.fill('#name-input', `Browser_${i}`);
     await p.click('#play-btn');
+    // First visit: confirm age (country pre-selected from the browser; pick a fixed one here).
+    await p.waitForSelector('#age-gate:not(.hidden)');
+    await p.selectOption('#age-country', 'DE');
+    await p.fill('#age-birth', '1995-05-05');
+    await p.click('#age-form button[type=submit]');
     await p.waitForSelector('#hud:not(.hidden)', { timeout: 60_000 });
   }
   await a.waitForTimeout(800);

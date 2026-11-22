@@ -1,4 +1,4 @@
-# Street Arena — rules for working in this repo
+# Volt District (codename: street-arena) — rules for working in this repo
 
 The source of truth is [docs/GAME_SPEC.md](docs/GAME_SPEC.md). Follow its stack, layout, numbers,
 security rules and DB schema exactly. If something there looks unclear or wrong, **ask before changing it**.

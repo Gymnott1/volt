@@ -80,6 +80,7 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
 
     const claims = token ? await d.tokens.verify(token) : null;
     if (!claims) throw new ServerError(401, 'Invalid session. Please rejoin.');
+    if (claims.age !== true) throw new ServerError(403, 'Please confirm your age to play.');
 
     const player = await d.prisma.player.findUnique({
       where: { id: claims.sub },

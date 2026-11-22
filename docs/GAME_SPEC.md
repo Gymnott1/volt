@@ -1,6 +1,6 @@
 # STREET ARENA — Game Design & Technical Spec (v1)
 
-> Working title: **Street Arena** (rename freely).
+> Working title: **Street Arena** (rename freely). **Released name: Volt District** (codename `street-arena`).
 > A 3D, browser-based, online multiplayer street brawler. Players spawn in a low-poly city block, collect coins, grab weapons, fight, and climb the leaderboard. The loser drops their points and respawns.
 >
 > **Target:** playable, polished, and live online within 7 days, built by one developer.

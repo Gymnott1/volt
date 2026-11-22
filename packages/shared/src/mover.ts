@@ -9,6 +9,8 @@ import {
   JUMP_COOLDOWN,
   JUMP_DURATION,
   JUMP_HEIGHT,
+  MOVE_ACCEL,
+  MOVE_DECEL,
   MOVE_SPEED,
   MOVE_SPEED_ATTACKING,
   PLAYER_RADIUS,
@@ -39,6 +41,9 @@ export interface MoverState {
   rollCd: number;
   /** Seconds since stamina was last spent (regen starts after STAMINA_REGEN_DELAY). */
   restT: number;
+  /** Current velocity (m/s) — movement has momentum (accelerates / decelerates smoothly). */
+  vx: number;
+  vz: number;
 }
 
 export interface MoverInput {
@@ -71,6 +76,8 @@ export function initialMover(x: number, z: number): MoverState {
     rollDirZ: 1,
     rollCd: 0,
     restT: 99,
+    vx: 0,
+    vz: 0,
   };
 }
 
@@ -127,19 +134,37 @@ export function stepMover(prev: MoverState, input: MoverInput, slowed: boolean, 
   }
   if (input.jump && s.jumpT < 0 && s.rollT < 0 && s.jumpCd <= 0) s.jumpT = 0;
 
-  // Velocity.
-  let vx = 0;
-  let vz = 0;
+  // Velocity: rolls set it directly; walking/sprinting accelerates toward the target.
+  let tx = 0;
+  let tz = 0;
   let sprinting = false;
   if (s.rollT >= 0) {
-    vx = s.rollDirX * ROLL_SPEED;
-    vz = s.rollDirZ * ROLL_SPEED;
-  } else if (moving) {
-    sprinting = input.sprint && !slowed && s.stamina > 0;
-    const speed = slowed ? MOVE_SPEED_ATTACKING : sprinting ? SPRINT_SPEED : MOVE_SPEED;
-    vx = move.x * speed;
-    vz = move.z * speed;
+    s.vx = s.rollDirX * ROLL_SPEED;
+    s.vz = s.rollDirZ * ROLL_SPEED;
+  } else {
+    if (moving) {
+      sprinting = input.sprint && !slowed && s.stamina > 0;
+      const speed = slowed ? MOVE_SPEED_ATTACKING : sprinting ? SPRINT_SPEED : MOVE_SPEED;
+      tx = move.x * speed;
+      tz = move.z * speed;
+    }
+    const dx = tx - s.vx;
+    const dz = tz - s.vz;
+    const dv = Math.hypot(dx, dz);
+    if (dv > 1e-9) {
+      const speeding = tx * tx + tz * tz >= s.vx * s.vx + s.vz * s.vz;
+      const maxDv = (speeding ? MOVE_ACCEL : MOVE_DECEL) * dt;
+      const k = Math.min(1, maxDv / dv);
+      s.vx += dx * k;
+      s.vz += dz * k;
+    }
+    if (Math.abs(s.vx) < 1e-4 && Math.abs(s.vz) < 1e-4) {
+      s.vx = 0;
+      s.vz = 0;
+    }
   }
+  const vx = s.vx;
+  const vz = s.vz;
 
   // Stamina.
   if (sprinting) {
@@ -154,6 +179,11 @@ export function stepMover(prev: MoverState, input: MoverInput, slowed: boolean, 
   if (vx !== 0 || vz !== 0) {
     const world: CollisionWorld = jumpHeight(s.jumpT) > JUMP_CLEAR_HEIGHT * 0.5 ? AIR_WORLD : ARENA_WORLD;
     const p = moveCircle({ x: s.x, z: s.z }, PLAYER_RADIUS, vx * dt, vz * dt, world);
+    // Blocked by a wall → lose that part of the velocity (no speed build-up against walls).
+    if (s.rollT < 0) {
+      s.vx = (p.x - s.x) / dt;
+      s.vz = (p.z - s.z) / dt;
+    }
     s.x = p.x;
     s.z = p.z;
   } else if (s.jumpT < 0) {

@@ -41,6 +41,9 @@ export const ROLL_STAMINA = 30;
 export const ROLL_COOLDOWN = 0.9;
 /** Invulnerable for the first part of a roll. */
 export const ROLL_IFRAMES = 0.32;
+/** Momentum: how fast velocity changes toward the input (m/s²). */
+export const MOVE_ACCEL = 48;
+export const MOVE_DECEL = 36;
 export const SPAWN_PROTECTION = 2;
 
 // --- Points & coins ---------------------------------------------------------

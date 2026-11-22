@@ -36,6 +36,10 @@ export class InputController {
   private throwLatched = false;
   private dropLatched = false;
   private slotLatched = 0;
+  private yawAccum = 0;
+  private zoomAccum = 0;
+  private dragging = false;
+  private lastDragX = 0;
   enabled = false;
   onScoreboard: (visible: boolean) => void = () => {};
   onEscape: () => void = () => {};
@@ -89,6 +93,13 @@ export class InputController {
 
   private handleMouseDown = (e: MouseEvent): void => {
     if (!this.enabled) return;
+    if (e.button === 1) {
+      // middle mouse: drag to rotate the camera
+      e.preventDefault();
+      this.dragging = true;
+      this.lastDragX = e.clientX;
+      return;
+    }
     if (e.button === 2) {
       this.rollLatched = true; // right click = dodge roll
       return;
@@ -100,14 +111,32 @@ export class InputController {
 
   private handleWheel = (e: WheelEvent): void => {
     if (!this.enabled || Math.abs(e.deltaY) < 1) return;
-    this.slotLatched = 4; // next weapon
+    this.zoomAccum += Math.sign(e.deltaY) * 1.5; // zoom the camera
   };
+
+  /** Camera input accumulated since the last call (yaw radians, zoom meters). */
+  takeCamera(dt: number): { yaw: number; zoom: number } {
+    let yaw = this.yawAccum;
+    if (this.enabled) {
+      if (this.keys.has('KeyZ')) yaw -= 2.2 * dt;
+      if (this.keys.has('KeyX')) yaw += 2.2 * dt;
+    }
+    const out = { yaw, zoom: this.zoomAccum };
+    this.yawAccum = 0;
+    this.zoomAccum = 0;
+    return out;
+  }
 
   private handleMouseUp = (e: MouseEvent): void => {
     if (e.button === 0) this.mouseDown = false;
+    if (e.button === 1) this.dragging = false;
   };
 
   private handleMouseMove = (e: MouseEvent): void => {
+    if (this.dragging) {
+      this.yawAccum -= (e.clientX - this.lastDragX) * 0.008;
+      this.lastDragX = e.clientX;
+    }
     const rect = this.canvas.getBoundingClientRect();
     this.mouseNdcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouseNdcY = -(((e.clientY - rect.top) / rect.height) * 2 - 1);

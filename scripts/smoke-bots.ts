@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   const res = await fetch(`${HTTP}/api/guest`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'Bot_Watcher' }),
+    body: JSON.stringify({ name: 'Bot_Watcher', birthDate: '1995-05-05', country: 'DE' }),
   });
   const { token } = (await res.json()) as { token: string };
   const c = new Client(HTTP.replace(/^http/, 'ws'));

@@ -6,7 +6,13 @@ const ISSUER = 'street-arena';
 const AUDIENCE = 'street-arena-client';
 const TOKEN_TTL = '30d';
 
-const ClaimsSchema = z.object({ sub: z.uuid(), name: z.string().min(1).max(16) });
+const ClaimsSchema = z.object({
+  sub: z.uuid(),
+  name: z.string().min(1).max(16),
+  /** Passed the age gate (no birth date is stored anywhere). */
+  age: z.boolean().optional(),
+  cc: z.string().length(2).optional(),
+});
 export type TokenClaims = z.infer<typeof ClaimsSchema>;
 
 export class TokenService {
@@ -16,8 +22,8 @@ export class TokenService {
     this.key = new TextEncoder().encode(secret);
   }
 
-  async sign(playerId: string, name: string): Promise<string> {
-    return new SignJWT({ name })
+  async sign(playerId: string, name: string, age?: { country: string }): Promise<string> {
+    return new SignJWT(age ? { name, age: true, cc: age.country } : { name })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(playerId)
       .setIssuer(ISSUER)

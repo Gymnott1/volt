@@ -61,6 +61,8 @@ export function syncState(world: World, state: ArenaState): void {
     s.rollCd = p.mv.rollCd;
     // restT keeps growing while resting; it only matters until regen starts, so cap it.
     s.restT = Math.min(p.mv.restT, 5);
+    s.vx = p.mv.vx;
+    s.vz = p.mv.vz;
     s.sprinting = p.sprinting;
     s.slot = p.slot;
     s.meleeWeapon = p.melee?.id ?? '';

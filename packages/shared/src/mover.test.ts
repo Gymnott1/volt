@@ -28,19 +28,29 @@ const run = (s: MoverState, input: Partial<MoverInput>, ticks: number, slowed = 
 };
 
 describe('mover: sprint', () => {
-  it('sprints faster than walking and drains stamina', () => {
+  it('accelerates smoothly to walking / sprinting speed and drains stamina while sprinting', () => {
     const walk = run(initialMover(-12, 0), { moveX: 1 }, 10);
     const sprint = run(initialMover(-12, 0), { moveX: 1, sprint: true }, 10);
-    expect(walk.x + 12).toBeCloseTo(MOVE_SPEED * 10 * TICK_DT, 4);
-    expect(sprint.x + 12).toBeCloseTo(SPRINT_SPEED * 10 * TICK_DT, 4);
+    expect(walk.vx).toBeCloseTo(MOVE_SPEED, 4);
+    expect(sprint.vx).toBeCloseTo(SPRINT_SPEED, 4);
+    // the first step is slower than full speed (momentum), but top speed is reached within ~0.25 s
+    const first = run(initialMover(-12, 0), { moveX: 1 }, 1);
+    expect(first.vx).toBeLessThan(MOVE_SPEED);
+    expect(run(initialMover(-12, 0), { moveX: 1 }, 5).vx).toBeCloseTo(MOVE_SPEED, 4);
+    expect(sprint.x + 12).toBeGreaterThan(walk.x + 12);
     expect(sprint.stamina).toBeLessThan(STAMINA_MAX);
+  });
+  it('slows down smoothly and stops against walls without storing speed', () => {
+    let s = run(initialMover(-12, 0), { moveX: 1 }, 10);
+    s = run(s, {}, 1);
+    expect(s.vx).toBeGreaterThan(0);
+    expect(run(s, {}, 6).vx).toBe(0);
   });
   it('falls back to walking when stamina runs out, then regenerates after a pause', () => {
     let s = run(initialMover(-12, 0), { moveX: 0.01, sprint: true }, 20 * 8);
     expect(s.stamina).toBe(0);
-    const before = s.x;
-    s = run(s, { moveX: 1, sprint: true }, 1);
-    expect(s.x - before).toBeCloseTo(MOVE_SPEED * TICK_DT, 4);
+    s = run(s, { moveX: 1, sprint: true }, 10);
+    expect(s.vx).toBeCloseTo(MOVE_SPEED, 4); // no stamina → walking speed
     s = run(s, {}, 20 * 3);
     expect(s.stamina).toBeGreaterThan(30);
   });

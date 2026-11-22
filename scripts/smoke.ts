@@ -176,7 +176,7 @@ async function guest(name: string): Promise<string> {
   const res = await fetch(`${HTTP}/api/guest`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, birthDate: '1995-05-05', country: 'DE' }),
   });
   const body = (await res.json()) as { token: string };
   return body.token;

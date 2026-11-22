@@ -26,12 +26,16 @@ function worldWithPlayer(): World {
 }
 
 describe('server movement system', () => {
-  it('moves exactly speed * dt per processed input', () => {
+  it('accelerates to exactly MOVE_SPEED (momentum) and never beyond', () => {
     const w = worldWithPlayer();
-    w.pushInput('p', input(1, 1));
-    w.step();
-    expect(w.players.get('p')?.pos.x).toBeCloseTo(-12 + MOVE_SPEED * TICK_DT, 5);
-    expect(w.players.get('p')?.ack).toBe(1);
+    for (let i = 1; i <= 10; i += 1) {
+      w.pushInput('p', input(i, 1));
+      w.step();
+    }
+    const p = w.players.get('p');
+    expect(p?.mv.vx).toBeCloseTo(MOVE_SPEED, 5);
+    expect(p?.ack).toBe(10);
+    expect((p?.pos.x ?? 0) + 12).toBeLessThanOrEqual(10 * MOVE_SPEED * TICK_DT);
   });
 
   it('a flood of inputs cannot move a player faster than one input per tick (+ small catch-up)', () => {

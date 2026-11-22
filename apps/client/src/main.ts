@@ -3,7 +3,9 @@ import './styles.css';
 import { AudioEngine } from './audio/audio';
 import { Game } from './game/Game';
 import { InputController } from './input/input';
+import { GuestErrorCode } from '@street-arena/shared';
 import { ApiError, loginGuest } from './net/api';
+import { AgeGate } from './ui/ageGate';
 import { joinArena } from './net/connection';
 import { loadAssets } from './render/assets';
 import { buildMap } from './render/mapBuilder';
@@ -58,7 +60,57 @@ async function boot(): Promise<void> {
   const tags = new NameTags();
   const menu = new MainMenu();
   const pause = new PauseMenu();
+  const ageGate = new AgeGate();
   show(byId<HTMLParagraphElement>('mobile-notice'), isTouchDevice());
+
+  /**
+   * Guest login with the age gate: first-time players confirm their age before the request;
+   * returning players (age-verified session) go straight in. The server re-checks either way.
+   */
+  const AGE_OK_KEY = 'volt-district.age-verified';
+  const ageVerified = (): boolean => {
+    try {
+      return localStorage.getItem(AGE_OK_KEY) === '1';
+    } catch {
+      return false;
+    }
+  };
+  const rememberAge = (): void => {
+    try {
+      localStorage.setItem(AGE_OK_KEY, '1');
+    } catch {
+      // private mode: they'll be asked again next time
+    }
+  };
+  const login = async (name: string): Promise<Awaited<ReturnType<typeof loginGuest>> | null> => {
+    if (ageVerified()) {
+      try {
+        return await loginGuest(name);
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.code !== GuestErrorCode.AgeRequired) throw err;
+      }
+    }
+    let message: string | undefined;
+    for (;;) {
+      const answer = await ageGate.ask(message);
+      if (!answer) return null;
+      try {
+        const session = await loginGuest(name, answer);
+        rememberAge();
+        return session;
+      } catch (err) {
+        if (err instanceof ApiError && err.code === GuestErrorCode.AgeRestricted) {
+          if (err.status === 403) {
+            menu.setError(err.message);
+            return null;
+          }
+          message = err.message;
+          continue;
+        }
+        throw err;
+      }
+    }
+  };
 
   // Slowly orbit the map behind the menu.
   let menuAngle = 0;
@@ -98,7 +150,11 @@ async function boot(): Promise<void> {
     void (async () => {
       try {
         // Returning players keep their account: the stored token is sent along and refreshed.
-        const session = await loginGuest(name);
+        const session = await login(name);
+        if (!session) {
+          menu.setBusy(false);
+          return;
+        }
         const room = await joinArena(session.token);
         cancelAnimationFrame(menuRaf);
         menu.hide();

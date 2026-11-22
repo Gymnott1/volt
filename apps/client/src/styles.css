@@ -5,8 +5,8 @@
   --line: rgba(255, 255, 255, 0.1);
   --text: #f2f3f5;
   --muted: #9aa3b2;
-  --accent: #ffb627;
-  --accent-2: #ff5a36;
+  --accent: #2fe4ff;
+  --accent-2: #ff3fd0;
   --blue: #3d8bff;
   --hp: #3ecf6b;
   --hp-low: #ff4d4d;
@@ -74,7 +74,26 @@ body {
 }
 .logo span {
   color: var(--accent);
-  margin-left: 0.25em;
+  margin-left: 0.2em;
+  text-shadow:
+    0 0 18px rgba(47, 228, 255, 0.55),
+    0 4px 0 rgba(0, 0, 0, 0.35);
+}
+.logo .logo-sep {
+  color: var(--accent-2);
+  margin-left: 0.15em;
+  text-shadow: 0 0 14px rgba(255, 63, 208, 0.7);
+}
+.rating-badge {
+  display: inline-block;
+  margin: 14px 0 0;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
 }
 
 /* ---------- Loading ---------- */
@@ -146,7 +165,7 @@ body {
 }
 #name-input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(255, 182, 39, 0.2);
+  box-shadow: 0 0 0 3px rgba(47, 228, 255, 0.22);
 }
 .btn {
   font: inherit;
@@ -173,8 +192,9 @@ body {
   cursor: default;
 }
 .btn.primary {
-  background: linear-gradient(180deg, #ffc24a, #f59f00);
-  color: #1b1300;
+  background: linear-gradient(180deg, #52ecff, #12a8e0);
+  color: #03141c;
+  box-shadow: 0 0 22px rgba(47, 228, 255, 0.35);
   border: none;
   min-width: 120px;
   font-size: 17px;
@@ -182,7 +202,7 @@ body {
   text-transform: uppercase;
 }
 .btn.primary:hover {
-  background: linear-gradient(180deg, #ffd06e, #ffab14);
+  background: linear-gradient(180deg, #7af1ff, #23bdf2);
 }
 .btn.ghost {
   margin-top: 14px;
@@ -237,7 +257,7 @@ body {
 .tab.active {
   background: var(--accent);
   border-color: var(--accent);
-  color: #1b1300;
+  color: #03141c;
   font-weight: 700;
 }
 .leaderboard {
@@ -477,7 +497,7 @@ kbd {
   animation: slide-in 0.2s ease;
 }
 .feed-row.mine {
-  border-color: rgba(255, 182, 39, 0.6);
+  border-color: rgba(47, 228, 255, 0.6);
 }
 .feed-row.fading {
   opacity: 0;
@@ -570,7 +590,7 @@ kbd {
   font-size: 15px;
   border-radius: 8px;
   background: rgba(10, 12, 16, 0.75);
-  border: 1px solid rgba(255, 182, 39, 0.5);
+  border: 1px solid rgba(47, 228, 255, 0.5);
 }
 .scoreboard {
   position: absolute;
@@ -832,7 +852,7 @@ kbd {
   white-space: nowrap;
 }
 .loadout-slot.active {
-  color: #1b1300;
+  color: #03141c;
   background: var(--accent);
   border-color: var(--accent);
 }
@@ -848,4 +868,18 @@ kbd {
   font-size: 12px;
   color: #c9e29a;
   min-height: 15px;
+}
+
+.dialog-note.small {
+  font-size: 11px;
+  margin: 2px 0 0;
+}
+.field input[type='date'] {
+  font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color-scheme: dark;
 }
