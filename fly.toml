@@ -1,0 +1,41 @@
+# Fly.io config for the game server. Deploy from the repo root: `fly deploy`
+# Rooms live in memory, so run exactly ONE machine (see README → Scaling).
+app = "street-arena"            # change to your app name
+primary_region = "ams"          # pick the region closest to your players
+
+[build]
+  dockerfile = "apps/server/Dockerfile"
+
+[deploy]
+  # Runs in a one-off machine before the new version goes live.
+  release_command = "npx prisma migrate deploy"
+  strategy = "immediate"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "2567"
+  TRUST_PROXY = "1"
+  # CLIENT_ORIGIN is set per environment: fly secrets set CLIENT_ORIGIN=https://your-game.example
+
+[http_service]
+  internal_port = 2567
+  force_https = true
+  auto_stop_machines = "off"     # never stop a machine with live game rooms
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 400
+    hard_limit = 500
+
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "15s"
+    method = "GET"
+    path = "/health"
+    timeout = "3s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

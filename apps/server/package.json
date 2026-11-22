@@ -24,6 +24,7 @@
     "express-rate-limit": "^8.2.0",
     "helmet": "^8.1.0",
     "jose": "^6.1.0",
+    "prisma": "~6.19.3",
     "zod": "^4.1.0"
   },
   "devDependencies": {
@@ -31,7 +32,6 @@
     "@types/express": "^5.0.3",
     "dotenv-cli": "^10.0.0",
     "esbuild": "^0.25.0",
-    "prisma": "~6.19.3",
     "tsx": "^4.20.0"
   }
 }

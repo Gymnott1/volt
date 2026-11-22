@@ -51,12 +51,17 @@ npm install
 npm run dev          # server (:2567) + client (:5173)
 npm run typecheck    # tsc --noEmit across workspaces
 npm run lint         # eslint
-npm test             # vitest
+npm test             # vitest (DB integration test runs when .env has DATABASE_URL)
+npm run test:perf    # tick benchmark, run in isolation
 npm run db:migrate   # prisma migrate dev (needs .env)
 npm run build        # production builds
+npm run smoke -- http://localhost:2568      # e2e vs a server started with DISABLE_BOTS=true PORT=2568
+npm run smoke:bots                          # bots vs the normal dev server
+npm run smoke:browser -- <screenshot-dir>   # headless Chrome, fails on console errors
 ```
 
-Before every commit, run typecheck, lint and tests and make them pass.
+Before every commit, run typecheck, lint, tests **and the browser smoke test** (unit tests don't catch
+client boot errors) and make them pass.
 
 ## Implementation decisions (where the spec leaves room)
 
@@ -66,3 +71,7 @@ Before every commit, run typecheck, lint and tests and make them pass.
   All pickups are validated by server distance.
 - Death drop = `floor(points * 0.5)`, paid out as gold (5) first, then silver (1).
 - Colyseus 0.16 (`@colyseus/core` + `@colyseus/ws-transport`, client `colyseus.js` 0.16), Prisma 6, TypeScript 5.9.
+- Ping is estimated client-side from input acks (no ping message). Lag compensation uses server-side
+  WebSocket ping frames (protocol level), so the client still sends inputs only.
+- Death drops above 150 gold coins are capped (excess value leaves play) to bound room state.
+- One server process: rooms are in memory (no Redis presence in v1).

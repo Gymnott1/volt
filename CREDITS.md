@@ -8,6 +8,8 @@ characters copied from other games.
 | Asset | Source | License |
 |---|---|---|
 | City block, buildings, cars, props, characters, weapons (procedural low-poly placeholders) | Original, generated in code (`apps/client/src/render/*`) | Original work |
+| Sound effects + ambient loop (procedurally synthesised with WebAudio) | Original, generated in code (`apps/client/src/audio/audio.ts`) | Original work |
+| Share image `og-image.png`, favicon | Original (rendered from the game / hand-written SVG) | Original work |
 
 ## Planned / optional CC0 packs
 

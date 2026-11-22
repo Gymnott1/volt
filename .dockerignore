@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+.env
+.env.*
+!.env.example
+.git
+assets
+docs
+coverage
+smoke-output
+apps/client/public/assets
+*.log
