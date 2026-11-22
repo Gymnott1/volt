@@ -46,7 +46,7 @@ const cyl = (r1: number, r2: number, len: number): THREE.BufferGeometry =>
 const box = (w: number, h: number, d: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d);
 
 function buildGeometry(id: Exclude<WeaponId, 'fists'>): THREE.BufferGeometry {
-  let parts: THREE.BufferGeometry[];
+  let parts: THREE.BufferGeometry[] = [];
   switch (id) {
     case 'bat':
       parts = [
@@ -64,6 +64,41 @@ function buildGeometry(id: Exclude<WeaponId, 'fists'>): THREE.BufferGeometry {
       parts = [
         piece(box(0.06, 0.08, 0.26), COLORS.gunmetal, 0, 0.05, 0.1),
         piece(box(0.05, 0.14, 0.07), COLORS.grip, 0, -0.03, 0),
+      ];
+      break;
+    case 'axe':
+      parts = [
+        piece(cyl(0.035, 0.035, 0.8), COLORS.darkWood, 0, 0, 0.3),
+        piece(box(0.04, 0.22, 0.14), COLORS.steel, 0, 0.08, 0.64),
+      ];
+      break;
+    case 'smg':
+      parts = [
+        piece(box(0.06, 0.09, 0.4), COLORS.gunmetal, 0, 0.05, 0.12),
+        piece(box(0.05, 0.16, 0.06), COLORS.grip, 0, -0.04, 0),
+        piece(box(0.04, 0.14, 0.05), COLORS.grip, 0, -0.06, 0.16),
+      ];
+      break;
+    case 'rifle':
+      parts = [
+        piece(cyl(0.025, 0.025, 0.5), COLORS.gunmetal, 0, 0.05, 0.5),
+        piece(box(0.07, 0.1, 0.45), COLORS.gunmetal, 0, 0.03, 0.12),
+        piece(box(0.05, 0.18, 0.08), COLORS.darkWood, 0, -0.05, 0.16),
+        piece(box(0.06, 0.12, 0.28), COLORS.darkWood, 0, 0, -0.22),
+      ];
+      break;
+    case 'sniper':
+      parts = [
+        piece(cyl(0.022, 0.022, 0.8), COLORS.gunmetal, 0, 0.05, 0.62),
+        piece(box(0.07, 0.09, 0.5), COLORS.gunmetal, 0, 0.03, 0.1),
+        piece(cyl(0.035, 0.035, 0.28), COLORS.grip, 0, 0.13, 0.12),
+        piece(box(0.06, 0.12, 0.3), COLORS.darkWood, 0, 0, -0.25),
+      ];
+      break;
+    case 'grenade':
+      parts = [
+        piece(new THREE.IcosahedronGeometry(0.07, 1), 0x3f5d2a, 0, 0, 0),
+        piece(box(0.03, 0.05, 0.03), COLORS.steel, 0, 0.08, 0),
       ];
       break;
     case 'shotgun':

@@ -38,6 +38,13 @@ export class PlayerState extends Schema {
   declare rollCd: number;
   declare restT: number;
   declare sprinting: boolean;
+  // Inventory (v1.1)
+  declare slot: string;
+  declare meleeWeapon: string;
+  declare gunWeapon: string;
+  declare gunMag: number;
+  declare gunReserve: number;
+  declare grenades: number;
 
   constructor() {
     super();
@@ -71,6 +78,12 @@ export class PlayerState extends Schema {
     this.rollCd = 0;
     this.restT = 99;
     this.sprinting = false;
+    this.slot = 'fists';
+    this.meleeWeapon = '';
+    this.gunWeapon = '';
+    this.gunMag = 0;
+    this.gunReserve = 0;
+    this.grenades = 0;
   }
 }
 defineTypes(PlayerState, {
@@ -104,6 +117,12 @@ defineTypes(PlayerState, {
   rollCd: 'float32',
   restT: 'float32',
   sprinting: 'boolean',
+  slot: 'string',
+  meleeWeapon: 'string',
+  gunWeapon: 'string',
+  gunMag: 'uint8',
+  gunReserve: 'uint8',
+  grenades: 'uint8',
 });
 
 export class CoinState extends Schema {
@@ -139,20 +158,57 @@ export class ItemState extends Schema {
 }
 defineTypes(ItemState, { kind: 'string', x: 'float32', z: 'float32', active: 'boolean', dropped: 'boolean' });
 
+export class GrenadeState extends Schema {
+  declare x0: number;
+  declare z0: number;
+  declare x1: number;
+  declare z1: number;
+  declare t0: number;
+  declare flight: number;
+  declare explodeAt: number;
+
+  constructor() {
+    super();
+    this.x0 = 0;
+    this.z0 = 0;
+    this.x1 = 0;
+    this.z1 = 0;
+    this.t0 = 0;
+    this.flight = 0;
+    this.explodeAt = 0;
+  }
+}
+defineTypes(GrenadeState, {
+  x0: 'float32',
+  z0: 'float32',
+  x1: 'float32',
+  z1: 'float32',
+  t0: 'float64',
+  flight: 'float32',
+  explodeAt: 'float64',
+});
+
 export class ArenaState extends Schema {
   declare players: MapSchema<PlayerState>;
   declare coins: MapSchema<CoinState>;
   declare items: MapSchema<ItemState>;
+  declare grenades: MapSchema<GrenadeState>;
+  /** Simulation time (seconds) — lets clients place grenades along their arc. */
+  declare time: number;
 
   constructor() {
     super();
     this.players = new MapSchema<PlayerState>();
     this.coins = new MapSchema<CoinState>();
     this.items = new MapSchema<ItemState>();
+    this.grenades = new MapSchema<GrenadeState>();
+    this.time = 0;
   }
 }
 defineTypes(ArenaState, {
   players: { map: PlayerState },
   coins: { map: CoinState },
   items: { map: ItemState },
+  grenades: { map: GrenadeState },
+  time: 'float64',
 });

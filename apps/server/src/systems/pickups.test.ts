@@ -9,7 +9,15 @@ import {
 import { describe, expect, it } from 'vitest';
 import { World } from '../sim/World.js';
 import type { SimItem } from '../sim/types.js';
-import { autoPickup, dropWeapon, freshWeapon, interactPickup, updateItems } from './pickups.js';
+import {
+  autoPickup,
+  dropActive,
+  dropWeapon,
+  freshWeapon,
+  interactPickup,
+  requestSlot,
+  updateItems,
+} from './pickups.js';
 
 function item(kind: SimItem['kind'], x: number, z: number, pad = true): SimItem {
   return {
@@ -89,7 +97,7 @@ describe('pickups', () => {
     expect(interactPickup(w, p)).toBeNull();
   });
 
-  it('E swaps weapons: pad goes on cooldown, old weapon is dropped with its ammo', () => {
+  it('E takes a weapon into its slot: pad goes on cooldown, same-slot weapon drops with its ammo', () => {
     const w = setup();
     const p = w.players.get('p');
     if (!p) throw new Error('no player');
@@ -99,16 +107,50 @@ describe('pickups', () => {
     const pistol = WEAPONS.pistol;
     if (pistol.kind !== 'hitscan') throw new Error('pistol must be hitscan');
     expect(p.weapon).toEqual({ id: 'pistol', mag: pistol.magazine, reserve: pistol.reserve, durability: -1 });
+    expect(p.slot).toBe('gun');
     expect(pad.active).toBe(false);
     expect(pad.respawnAt).toBeCloseTo(w.time + WEAPON_PAD_RESPAWN);
 
+    // A melee weapon goes into the melee slot; the pistol stays in the gun slot.
     p.weapon.mag = 3;
     w.items.set('bat', { ...item('bat', 0, 0.4), id: 'bat' });
     expect(interactPickup(w, p)).toBe('bat');
+    expect(p.slot).toBe('melee');
+    expect(p.melee?.durability).toBe(12);
+    expect(p.gun?.mag).toBe(3);
+
+    // A second gun replaces the first one, which drops with its ammo.
+    w.items.set('sg', { ...item('shotgun', -0.4, 0), id: 'sg' });
+    expect(interactPickup(w, p)).toBe('shotgun');
+    expect(p.gun?.id).toBe('shotgun');
     const dropped = [...w.items.values()].find((i) => i.padId === null && i.kind === 'pistol');
     expect(dropped?.weaponState?.mag).toBe(3);
-    expect(p.weapon.id).toBe('bat');
-    expect(p.weapon.durability).toBe(12);
+  });
+
+  it('slot switching, G drops the active weapon, and grenades are auto-picked up', () => {
+    const w = setup();
+    const p = w.players.get('p');
+    if (!p) throw new Error('no player');
+    w.items.set('bat', { ...item('bat', 0, 0.4), id: 'bat' });
+    w.items.set('gun', { ...item('smg', 0.4, 0), id: 'gun' });
+    interactPickup(w, p);
+    interactPickup(w, p);
+    expect(p.melee).not.toBeNull();
+    expect(p.gun).not.toBeNull();
+    requestSlot(p, 1, w.time);
+    expect(p.weapon.id).toBe('fists');
+    requestSlot(p, 4, w.time); // next → melee
+    expect(p.slot).toBe('melee');
+    requestSlot(p, 4, w.time); // next → gun
+    expect(p.slot).toBe('gun');
+    expect(dropActive(w, p)).toBe(true);
+    expect(p.gun).toBeNull();
+    expect(p.weapon.id).toBe('fists');
+    expect([...w.items.values()].some((i) => i.kind === 'smg' && i.padId === null)).toBe(true);
+
+    w.items.set('gr', { ...item('grenade', 0, -0.4), id: 'gr' });
+    autoPickup(w, p);
+    expect(p.grenades).toBe(2);
   });
 
   it('dropped weapons despawn and fists are never dropped', () => {

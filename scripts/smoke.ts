@@ -338,6 +338,43 @@ async function main(): Promise<void> {
     seq = seqG.v;
   }
 
+  console.log('Grenades & loadout (end-to-end)');
+  {
+    const seqN = { v: seq };
+    const self = b.state.players.get(b.sessionId);
+    const pads = PICKUP_PADS.filter((p) => p.kind === 'grenade');
+    pads.sort(
+      (p1, p2) =>
+        Math.hypot(p1.x - (self?.x ?? 0), p1.z - (self?.z ?? 0)) -
+        Math.hypot(p2.x - (self?.x ?? 0), p2.z - (self?.z ?? 0)),
+    );
+    const pad = pads[0];
+    if (!pad) throw new Error('no grenade pad');
+    await walkTo(b, pad, 0.5, seqN, 30_000);
+    await wait(300);
+    const withNades = b.state.players.get(b.sessionId) as unknown as
+      { grenades: number; slot: string } | undefined;
+    check(
+      (withNades?.grenades ?? 0) >= 1,
+      `grenades are picked up automatically (${withNades?.grenades ?? 0})`,
+    );
+    const explosions: unknown[] = [];
+    b.onMessage('explosion', (e: unknown) => explosions.push(e));
+    seqN.v += 1;
+    b.send('input', input(seqN.v, 0, 0, { throw: true, aimDist: 6 }));
+    seqN.v += 1;
+    b.send('input', input(seqN.v, 0, 0, { throw: false }));
+    await wait(2200);
+    check(explosions.length === 1, `thrown grenade explodes after its fuse (${explosions.length} explosion)`);
+    // Weapon slots: switching to fists is always possible.
+    seqN.v += 1;
+    b.send('input', input(seqN.v, 0, 0, { slot: 1 }));
+    await wait(300);
+    const after = b.state.players.get(b.sessionId) as unknown as { slot: string; weapon: string } | undefined;
+    check(after?.slot === 'fists' && after.weapon === 'fists', `slot 1 switches to fists (${after?.slot})`);
+    seq = seqN.v;
+  }
+
   console.log('Anti-cheat');
   const before = b.state.players.get(b.sessionId);
   seq += 1;

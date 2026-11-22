@@ -25,6 +25,8 @@ export const ServerMsg = {
   Swing: 'swing',
   Pickup: 'pickup',
   Reload: 'reload',
+  Throw: 'throw',
+  Explosion: 'explosion',
   Kicked: 'kicked',
 } as const;
 
@@ -170,6 +172,17 @@ export interface PickupEvent {
 
 export interface ReloadEvent {
   playerId: string;
+}
+
+export interface ThrowEvent {
+  playerId: string;
+}
+
+export interface ExplosionEvent {
+  ownerId: string;
+  x: number;
+  z: number;
+  radius: number;
 }
 
 export interface KickedEvent {

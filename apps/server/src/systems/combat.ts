@@ -6,6 +6,7 @@ import {
   ARMOR_ABSORB,
   JUMP_MELEE_IMMUNE_HEIGHT,
   KILL_BONUS,
+  RECOIL_PATTERN,
   LAG_COMP_HISTORY_MS,
   LAG_COMP_MAX_REWIND_MS,
   MAX_HP,
@@ -29,10 +30,10 @@ import {
   type WeaponId,
 } from '@street-arena/shared';
 import type { GameEvent } from '../sim/events.js';
-import type { SimPlayer } from '../sim/types.js';
+import type { SimGrenade, SimPlayer } from '../sim/types.js';
 import { addPoints, computeDeathDrop, type CoinDrop } from './coins.js';
 import { freshMoverFields, moverOf, startKnockback } from './movement.js';
-import { FISTS, dropWeapon, type ItemWorld } from './pickups.js';
+import { FISTS, dropInventory, loseActiveWeapon, type ItemWorld } from './pickups.js';
 
 export interface CombatWorld extends ItemWorld {
   players: Map<string, SimPlayer>;
@@ -136,8 +137,7 @@ export function killPlayer(
   const drop = computeDeathDrop(victim.points);
   victim.points -= drop.lost;
   world.dropCoins(victim.pos, drop);
-  dropWeapon(world, victim.weapon, victim.pos.x, victim.pos.z);
-  victim.weapon = { ...FISTS };
+  dropInventory(world, victim);
 
   if (killer.id !== victim.id) {
     killer.kills += 1;
@@ -164,6 +164,11 @@ export function respawnIfReady(world: CombatWorld, p: SimPlayer, now: number): b
   p.alive = true;
   p.protectedUntil = now + SPAWN_PROTECTION;
   p.weapon = { ...FISTS };
+  p.melee = null;
+  p.gun = null;
+  p.slot = 'fists';
+  p.shots = 0;
+  p.switchUntil = 0;
   p.nextAttackAt = now;
   p.slowUntil = 0;
   p.reloadEndsAt = 0;
@@ -199,17 +204,19 @@ export function updateReload(p: SimPlayer, now: number): void {
 
 /** Attempts an attack with the held weapon. Returns true if an attack happened. */
 export function tryAttack(world: CombatWorld, p: SimPlayer, now: number): boolean {
-  if (!p.alive || now < p.nextAttackAt || p.reloadEndsAt > 0 || p.mv.rollT >= 0) return false;
+  if (!p.alive || now < p.nextAttackAt || now < p.switchUntil || p.reloadEndsAt > 0 || p.mv.rollT >= 0) {
+    return false;
+  }
   const def = WEAPONS[p.weapon.id];
   if (def.kind === 'hitscan' && p.weapon.mag <= 0) {
-    if (!startReload(world, p, now) && p.weapon.reserve <= 0) p.weapon = { ...FISTS };
+    if (!startReload(world, p, now) && p.weapon.reserve <= 0) loseActiveWeapon(p, now);
     return false;
   }
   p.protectedUntil = 0; // attacking ends spawn protection early
   p.nextAttackAt = now + def.cooldown;
   p.slowUntil = now + def.cooldown;
   if (def.kind === 'melee') meleeAttack(world, p, def, now);
-  else hitscanAttack(world, p, def, now);
+  else if (def.kind === 'hitscan') hitscanAttack(world, p, def, now);
   return true;
 }
 
@@ -246,7 +253,7 @@ function meleeAttack(world: CombatWorld, p: SimPlayer, def: MeleeWeapon, now: nu
 
   if (p.weapon.durability > 0) {
     p.weapon.durability -= 1;
-    if (p.weapon.durability === 0) p.weapon = { ...FISTS };
+    if (p.weapon.durability === 0) loseActiveWeapon(p, now);
   }
 }
 
@@ -273,7 +280,10 @@ function hitscanAttack(world: CombatWorld, p: SimPlayer, def: HitscanWeapon, now
 
   const damageBy = new Map<string, number>();
   const ends: number[] = [];
-  for (const angle of pelletAngles(p.aim, def)) {
+  // Deterministic recoil for automatic weapons (fixed pattern → fair and testable).
+  const deviation = degToRad(def.inaccuracyDeg / 2) * (RECOIL_PATTERN[p.shots % RECOIL_PATTERN.length] ?? 0);
+  p.shots += 1;
+  for (const angle of pelletAngles(p.aim + deviation, def)) {
     const dir = dirFromAngle(angle);
     const to = { x: p.pos.x + dir.x * def.range, z: p.pos.z + dir.z * def.range };
     const wallT = raycastWorld(p.pos, to) ?? 1;
@@ -303,6 +313,68 @@ function hitscanAttack(world: CombatWorld, p: SimPlayer, def: HitscanWeapon, now
   }
 
   if (p.weapon.mag <= 0) {
-    if (!startReload(world, p, now) && p.weapon.reserve <= 0) p.weapon = { ...FISTS };
+    if (!startReload(world, p, now) && p.weapon.reserve <= 0) loseActiveWeapon(p, now);
+  }
+}
+
+// --- Grenades ----------------------------------------------------------------------
+
+export interface GrenadeWorld extends CombatWorld {
+  grenades: Map<string, SimGrenade>;
+}
+
+/**
+ * F pressed: throw a grenade toward the cursor distance (clamped). The landing point is decided
+ * here and stops short of walls / cars; it explodes `fuse` seconds after the throw.
+ */
+export function throwGrenade(world: GrenadeWorld, p: SimPlayer, aimDist: number, now: number): boolean {
+  const def = WEAPONS.grenade;
+  if (def.kind !== 'throwable') return false;
+  if (!p.alive || p.grenades <= 0 || now < p.nextThrowAt || p.mv.rollT >= 0) return false;
+  const dist = Math.min(def.range, Math.max(def.minRange, Number.isFinite(aimDist) ? aimDist : def.minRange));
+  const dir = dirFromAngle(p.aim);
+  const target = { x: p.pos.x + dir.x * dist, z: p.pos.z + dir.z * dist };
+  const t = raycastWorld(p.pos, target);
+  const travel = t === null ? dist : Math.max(0.6, dist * t - 0.45);
+  p.grenades -= 1;
+  p.nextThrowAt = now + def.cooldown;
+  p.protectedUntil = 0;
+  const id = world.nextId('g');
+  world.grenades.set(id, {
+    id,
+    ownerId: p.id,
+    x0: p.pos.x,
+    z0: p.pos.z,
+    x1: p.pos.x + dir.x * travel,
+    z1: p.pos.z + dir.z * travel,
+    t0: now,
+    flight: 0.3 + travel / 20,
+    explodeAt: now + def.fuse,
+  });
+  world.emit({ type: 'throw', data: { playerId: p.id } });
+  return true;
+}
+
+/** Explodes grenades whose fuse ran out: falloff damage, line of sight, knockback. */
+export function updateGrenades(world: GrenadeWorld, now: number): void {
+  const def = WEAPONS.grenade;
+  if (def.kind !== 'throwable') return;
+  for (const [id, g] of world.grenades) {
+    if (now < g.explodeAt) continue;
+    world.grenades.delete(id);
+    const at = { x: g.x1, z: g.z1 };
+    world.emit({ type: 'explosion', data: { ownerId: g.ownerId, x: at.x, z: at.z, radius: def.radius } });
+    const owner = world.players.get(g.ownerId);
+    for (const target of [...world.players.values()]) {
+      if (!canBeHit(target, now)) continue;
+      const d = dist(at, target.pos);
+      if (d > def.radius + PLAYER_RADIUS || !hasLineOfSight(at, target.pos)) continue;
+      const k = Math.min(1, d / def.radius);
+      let dmg = def.damage + (def.edgeDamage - def.damage) * k;
+      if (target.id === g.ownerId) dmg *= def.selfDamage;
+      if (dmg <= 0) continue;
+      startKnockback(target, at.x, at.z, def.knockback * (1 - k));
+      hit(world, owner ?? target, target, dmg, 'grenade', now);
+    }
   }
 }

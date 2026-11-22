@@ -10,6 +10,11 @@ import { createWeaponPickupMesh } from './weaponMeshes';
 const POP_TIME = 0.35;
 
 const PAD_COLORS: Record<string, number> = {
+  axe: 0xffb627,
+  smg: 0xff6b3d,
+  rifle: 0xff6b3d,
+  sniper: 0xd94bd9,
+  grenade: 0x8fd14f,
   armor: 0x4aa8ff,
   medkit: 0x3ecf6b,
   bat: 0xffb627,
@@ -154,7 +159,7 @@ export class ItemRenderer {
     let best: PickupKind | null = null;
     let bestD = radius * radius;
     items.forEach((it) => {
-      if (!it.active || !isWeaponId(it.kind) || it.kind === 'fists') return;
+      if (!it.active || !isWeaponId(it.kind) || it.kind === 'fists' || it.kind === 'grenade') return;
       const d = (it.x - x) ** 2 + (it.z - z) ** 2;
       if (d <= bestD) {
         bestD = d;

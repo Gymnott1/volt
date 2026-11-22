@@ -1,4 +1,7 @@
-/** Pickups: armor vests, medkits, weapon pads and dropped weapons (spec §2.3, §2.4). */
+/**
+ * Pickups and inventory: armor vests, medkits, grenades, weapon pads and dropped weapons
+ * (spec §2.3, §2.4; v1.1: one melee + one gun slot, plus fists).
+ */
 import {
   ARMOR_VEST_AMOUNT,
   DROPPED_WEAPON_TTL,
@@ -11,10 +14,15 @@ import {
   WEAPONS,
   WEAPON_PAD_RESPAWN,
   distSq,
+  slotOf,
+  type HeldWeaponId,
   type PickupWeaponId,
-  type WeaponId,
+  type WeaponSlot,
 } from '@street-arena/shared';
-import { isPickupWeapon, type HeldWeapon, type SimItem, type SimPlayer } from '../sim/types.js';
+import { isHeldWeapon, isPickupWeapon, type HeldWeapon, type SimItem, type SimPlayer } from '../sim/types.js';
+
+/** Seconds a weapon switch takes before you can attack. */
+export const SWITCH_TIME = 0.25;
 
 export interface ItemWorld {
   time: number;
@@ -22,13 +30,70 @@ export interface ItemWorld {
   nextId(prefix: string): string;
 }
 
-export function freshWeapon(id: WeaponId): HeldWeapon {
+export function freshWeapon(id: HeldWeaponId): HeldWeapon {
   const def = WEAPONS[id];
   if (def.kind === 'hitscan') return { id, mag: def.magazine, reserve: def.reserve, durability: -1 };
-  return { id, mag: 0, reserve: 0, durability: def.durability ?? -1 };
+  if (def.kind === 'melee') return { id, mag: 0, reserve: 0, durability: def.durability ?? -1 };
+  return { id, mag: 0, reserve: 0, durability: -1 };
 }
 
 export const FISTS: Readonly<HeldWeapon> = { id: 'fists', mag: 0, reserve: 0, durability: -1 };
+
+// --- Inventory ------------------------------------------------------------------
+
+/** Makes `slot` the active hand (falls back to fists if that slot is empty). */
+export function setActiveSlot(p: SimPlayer, slot: WeaponSlot, now: number): void {
+  const w = slot === 'melee' ? p.melee : slot === 'gun' ? p.gun : null;
+  const target: WeaponSlot = w ? slot : 'fists';
+  if (target === p.slot && p.weapon === (w ?? p.weapon)) return;
+  p.slot = target;
+  p.weapon = w ?? { ...FISTS };
+  p.reloadEndsAt = 0;
+  p.comboCount = 0;
+  p.switchUntil = now + SWITCH_TIME;
+}
+
+/** Handles a slot request from input: 1 fists, 2 melee, 3 gun, 4 next available. */
+export function requestSlot(p: SimPlayer, req: number, now: number): void {
+  if (req <= 0) return;
+  if (req === 1) setActiveSlot(p, 'fists', now);
+  else if (req === 2 && p.melee) setActiveSlot(p, 'melee', now);
+  else if (req === 3 && p.gun) setActiveSlot(p, 'gun', now);
+  else if (req === 4) {
+    const order: WeaponSlot[] = ['fists', 'melee', 'gun'];
+    const available = order.filter((s) => s === 'fists' || (s === 'melee' ? p.melee : p.gun));
+    const i = available.indexOf(p.slot);
+    const next = available[(i + 1) % available.length] ?? 'fists';
+    if (next !== p.slot) setActiveSlot(p, next, now);
+  }
+}
+
+/** The active weapon broke / ran dry: empty its slot and fall back to fists. */
+export function loseActiveWeapon(p: SimPlayer, now: number): void {
+  if (p.slot === 'melee') p.melee = null;
+  if (p.slot === 'gun') p.gun = null;
+  setActiveSlot(p, 'fists', now);
+}
+
+/** Puts a weapon into its slot (returning whatever was there) and makes it active. */
+function equip(p: SimPlayer, w: HeldWeapon, now: number): HeldWeapon | null {
+  const slot = slotOf(w.id);
+  let previous: HeldWeapon | null = null;
+  if (slot === 'melee') {
+    previous = p.melee;
+    p.melee = w;
+  } else if (slot === 'gun') {
+    previous = p.gun;
+    p.gun = w;
+  }
+  if (slot === 'melee' || slot === 'gun') {
+    p.slot = 'fists'; // force setActiveSlot to switch
+    setActiveSlot(p, slot, now);
+  }
+  return previous;
+}
+
+// --- Items ---------------------------------------------------------------------
 
 /** Creates the pad items (once, at room start). */
 export function createPadItems(world: ItemWorld): void {
@@ -72,12 +137,13 @@ function consume(world: ItemWorld, it: SimItem, respawn: number): void {
 }
 
 /**
- * Auto-pickups (armor, medkit) — only consumed when the player actually benefits.
- * Returns the kinds picked up.
+ * Auto-pickups (armor, medkit, grenades) — only consumed when the player actually benefits.
+ * Returns the items picked up.
  */
 export function autoPickup(world: ItemWorld, p: SimPlayer): SimItem[] {
   if (!p.alive) return [];
   const got: SimItem[] = [];
+  const grenade = WEAPONS.grenade;
   for (const it of world.items.values()) {
     if (!inReach(p, it)) continue;
     if (it.kind === 'armor' && p.armor < MAX_ARMOR) {
@@ -88,17 +154,21 @@ export function autoPickup(world: ItemWorld, p: SimPlayer): SimItem[] {
       p.hp = Math.min(MAX_HP, p.hp + MEDKIT_AMOUNT);
       consume(world, it, HEALTH_PICKUP_RESPAWN);
       got.push(it);
+    } else if (it.kind === 'grenade' && grenade.kind === 'throwable' && p.grenades < grenade.maxCarry) {
+      p.grenades = Math.min(grenade.maxCarry, p.grenades + grenade.perPickup);
+      consume(world, it, WEAPON_PAD_RESPAWN);
+      got.push(it);
     }
   }
   return got;
 }
 
-/** Finds the nearest weapon item the player could pick up with E. */
+/** Finds the nearest hand weapon the player could pick up with E. */
 export function nearestWeaponItem(world: ItemWorld, p: SimPlayer): SimItem | null {
   let best: SimItem | null = null;
   let bestD = Number.POSITIVE_INFINITY;
   for (const it of world.items.values()) {
-    if (!isPickupWeapon(it.kind) || !inReach(p, it)) continue;
+    if (!isHeldWeapon(it.kind) || !inReach(p, it)) continue;
     const d = distSq(p.pos, it);
     if (d < bestD) {
       bestD = d;
@@ -109,8 +179,8 @@ export function nearestWeaponItem(world: ItemWorld, p: SimPlayer): SimItem | nul
 }
 
 /** Drops a weapon as a world item (keeps its ammo / durability). */
-export function dropWeapon(world: ItemWorld, weapon: HeldWeapon, x: number, z: number): void {
-  if (weapon.id === 'fists') return;
+export function dropWeapon(world: ItemWorld, weapon: HeldWeapon | null, x: number, z: number): void {
+  if (!weapon || weapon.id === 'fists') return;
   const id = world.nextId('w');
   world.items.set(id, {
     id,
@@ -125,21 +195,38 @@ export function dropWeapon(world: ItemWorld, weapon: HeldWeapon, x: number, z: n
   });
 }
 
+/** G pressed: drop the active weapon on the floor. */
+export function dropActive(world: ItemWorld, p: SimPlayer): boolean {
+  if (!p.alive || p.slot === 'fists') return false;
+  dropWeapon(world, p.weapon, p.pos.x, p.pos.z);
+  loseActiveWeapon(p, world.time);
+  return true;
+}
+
+/** Death: everything in the hands drops. */
+export function dropInventory(world: ItemWorld, p: SimPlayer): void {
+  dropWeapon(world, p.melee, p.pos.x - 0.35, p.pos.z);
+  dropWeapon(world, p.gun, p.pos.x + 0.35, p.pos.z);
+  p.melee = null;
+  p.gun = null;
+  p.slot = 'fists';
+  p.weapon = { ...FISTS };
+  p.grenades = 0;
+}
+
 /**
- * E pressed: swap to the nearest weapon in reach. The held weapon (if any) drops on the floor.
- * Returns the picked-up weapon id, or null.
+ * E pressed: take the nearest weapon in reach into its slot. Whatever was in that slot drops on
+ * the floor. Returns the picked-up weapon id, or null.
  */
 export function interactPickup(world: ItemWorld, p: SimPlayer): PickupWeaponId | null {
   if (!p.alive) return null;
   const it = nearestWeaponItem(world, p);
-  if (!it || !isPickupWeapon(it.kind)) return null;
+  if (!it || !isPickupWeapon(it.kind) || !isHeldWeapon(it.kind)) return null;
   const kind = it.kind;
   const next = it.weaponState ? { ...it.weaponState } : freshWeapon(kind);
   consume(world, it, WEAPON_PAD_RESPAWN);
-  // Drop the current weapon slightly offset so it isn't immediately re-picked by mistake.
-  dropWeapon(world, p.weapon, p.pos.x + 0.3, p.pos.z + 0.3);
-  p.weapon = next;
-  p.reloadEndsAt = 0;
-  p.comboCount = 0;
+  const previous = equip(p, next, world.time);
+  // Drop the replaced weapon slightly offset so it isn't immediately re-picked by mistake.
+  dropWeapon(world, previous, p.pos.x + 0.3, p.pos.z + 0.3);
   return kind;
 }

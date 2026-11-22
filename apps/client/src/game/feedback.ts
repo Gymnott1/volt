@@ -3,6 +3,8 @@
  * camera shake, tracers, kill feed, death screen and sounds. Purely cosmetic.
  */
 import type {
+  ExplosionEvent,
+  ThrowEvent,
   HitEvent,
   KillEvent,
   PickupEvent,
@@ -97,6 +99,23 @@ export class Feedback {
     } else if (e.killerId === localId) {
       this.ctx.audio.play('kill_confirm', 0);
     }
+  }
+
+  onThrow(e: ThrowEvent): void {
+    if (e.playerId !== this.ctx.localId()) this.ctx.character(e.playerId)?.playGesture();
+    const p = this.ctx.position(e.playerId);
+    if (p) this.ctx.audio.play('throw', this.distanceToListener(p.x, p.z));
+  }
+
+  onExplosion(e: ExplosionEvent): void {
+    const fx = this.ctx.effects;
+    fx.burst(e.x, 0.6, e.z, 0xffa53a, 60, 9, 0.7);
+    fx.burst(e.x, 0.4, e.z, 0x6b6b6b, 40, 4, 1.2);
+    fx.ring(e.x, e.z, 0xffcf6b, e.radius, 0.45);
+    fx.muzzleFlash(e.x, e.z);
+    const d = this.distanceToListener(e.x, e.z);
+    this.ctx.audio.play('explosion', Math.max(0, d - 4));
+    if (d < 14) this.ctx.camera.shake(0.8 * (1 - d / 14) + 0.15);
   }
 
   onReload(e: ReloadEvent): void {

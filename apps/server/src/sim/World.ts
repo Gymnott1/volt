@@ -17,7 +17,15 @@ import {
   type Vec2,
 } from '@street-arena/shared';
 import { CoinSystem, type CoinDrop } from '../systems/coins.js';
-import { recordHistory, respawnIfReady, startReload, tryAttack, updateReload } from '../systems/combat.js';
+import {
+  recordHistory,
+  respawnIfReady,
+  startReload,
+  throwGrenade,
+  tryAttack,
+  updateGrenades,
+  updateReload,
+} from '../systems/combat.js';
 import {
   applyKnockback,
   applyMovementInput,
@@ -25,9 +33,16 @@ import {
   freshMoverFields,
   takeInputsForTick,
 } from '../systems/movement.js';
-import { autoPickup, createPadItems, interactPickup, updateItems } from '../systems/pickups.js';
+import {
+  autoPickup,
+  createPadItems,
+  dropActive,
+  interactPickup,
+  requestSlot,
+  updateItems,
+} from '../systems/pickups.js';
 import type { GameEvent } from './events.js';
-import type { SimCoin, SimItem, SimPlayer } from './types.js';
+import type { SimCoin, SimGrenade, SimItem, SimPlayer } from './types.js';
 
 export interface WorldOptions {
   rand?: () => number;
@@ -46,6 +61,7 @@ export class World {
   readonly players = new Map<string, SimPlayer>();
   readonly coins = new Map<string, SimCoin>();
   readonly items = new Map<string, SimItem>();
+  readonly grenades = new Map<string, SimGrenade>();
   /** Events produced during the last step(); drained by the room. */
   events: GameEvent[] = [];
   readonly rand: () => number;
@@ -91,6 +107,15 @@ export class World {
       respawnAt: 0,
       protectedUntil: this.time + SPAWN_PROTECTION,
       weapon: { id: 'fists', mag: 0, reserve: 0, durability: -1 },
+      melee: null,
+      gun: null,
+      slot: 'fists',
+      grenades: 0,
+      shots: 0,
+      switchUntil: 0,
+      nextThrowAt: 0,
+      prevThrow: false,
+      prevDrop: false,
       nextAttackAt: 0,
       slowUntil: 0,
       reloadEndsAt: 0,
@@ -164,6 +189,13 @@ export class World {
           if (picked)
             this.emit({ type: 'pickup', data: { playerId: p.id, kind: picked, x: p.pos.x, z: p.pos.z } });
         }
+        const throwPressed = input.throw && !p.prevThrow;
+        const dropPressed = input.drop && !p.prevDrop;
+        p.prevThrow = input.throw;
+        p.prevDrop = input.drop;
+        if (input.slot > 0) requestSlot(p, input.slot, now);
+        if (dropPressed) dropActive(this, p);
+        if (throwPressed) throwGrenade(this, p, input.aimDist, now);
         if (reloadPressed) startReload(this, p, now);
         if (input.attack) tryAttack(this, p, now);
       }
@@ -182,6 +214,7 @@ export class World {
     }
     this.coinSystem.update(this);
     updateItems(this);
+    updateGrenades(this, now);
   }
 
   emit(e: GameEvent): void {

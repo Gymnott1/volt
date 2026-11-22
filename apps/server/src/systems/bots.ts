@@ -15,13 +15,14 @@ import {
   findPath,
   hasLineOfSight,
   neutralInput,
+  slotOf,
   walkableLine,
   randomFreePoint,
   type InputMessage,
   type Vec2,
 } from '@street-arena/shared';
 import type { SimCoin, SimItem, SimPlayer } from '../sim/types.js';
-import { isPickupWeapon } from '../sim/types.js';
+import { isHeldWeapon } from '../sim/types.js';
 
 export type BotState = 'wander' | 'coin' | 'weapon' | 'attack' | 'flee';
 
@@ -102,25 +103,36 @@ export class BotBrain {
       this.aimJitter = (world.rand() * 2 - 1) * AIM_ERROR;
     }
 
-    // 1) Flee when hurt.
+    // 1) Flee when hurt (sprint away, dodge-roll if they're right on us).
     if (bot.hp < BOT_FLEE_HP && enemy) {
       this.state = 'flee';
       const away = { x: bot.pos.x - enemy.pos.x, z: bot.pos.z - enemy.pos.z };
       const len = Math.hypot(away.x, away.z) || 1;
       const medkit = this.nearestItem(world, bot, (it) => it.kind === 'medkit', 20);
       const dest = medkit ?? { x: bot.pos.x + (away.x / len) * 8, z: bot.pos.z + (away.z / len) * 8 };
-      return this.moveToward(world, bot, dest, idle, Math.atan2(away.z, away.x));
+      const out = this.moveToward(world, bot, dest, { ...idle, sprint: true }, Math.atan2(away.z, away.x));
+      if (len < 2.5 && world.rand() < 0.08) out.roll = true;
+      return out;
     }
 
     // 2) Attack the nearest visible player in range.
     if (enemy) {
       this.state = 'attack';
-      const def = WEAPONS[bot.weapon.id];
       const dx = enemy.pos.x - bot.pos.x;
       const dz = enemy.pos.z - bot.pos.z;
       const d = Math.hypot(dx, dz);
+      // Pick the right tool: gun at range (if it has ammo), melee up close, else fists.
+      const gunReady = bot.gun !== null && bot.gun.mag + bot.gun.reserve > 0;
+      const wantSlot = gunReady && (d > 2.6 || !bot.melee) ? 3 : bot.melee ? 2 : gunReady ? 3 : 1;
+      const slotNow = bot.slot === 'gun' ? 3 : bot.slot === 'melee' ? 2 : 1;
+      const slot = wantSlot !== slotNow ? wantSlot : 0;
+      const def = WEAPONS[bot.weapon.id];
       const aim = Math.atan2(dz, dx) + this.aimJitter * (def.kind === 'hitscan' ? 1 : 0.3);
       const ready = now - this.targetSince >= REACTION_TIME;
+      // Occasionally lob a grenade at mid range.
+      if (bot.grenades > 0 && d > 5 && d < 13 && ready && world.rand() < 0.02) {
+        return { ...idle, aim: Math.atan2(dz, dx), throw: true, aimDist: d };
+      }
       if (def.kind === 'hitscan') {
         if (d <= GUN_ENGAGE_RANGE) {
           if (now > this.strafeUntil) {
@@ -130,28 +142,33 @@ export class BotBrain {
           }
           const px = (-dz / (d || 1)) * this.strafe * 0.6;
           const pz = (dx / (d || 1)) * this.strafe * 0.6;
-          return { ...idle, moveX: px, moveZ: pz, aim, attack: ready };
+          return { ...idle, moveX: px, moveZ: pz, aim, attack: ready, slot };
         }
-        return this.moveToward(world, bot, enemy.pos, idle, aim);
+        return { ...this.moveToward(world, bot, enemy.pos, idle, aim), slot };
       }
       const reach = def.range + 0.25;
-      if (d <= reach) return { ...idle, aim, attack: ready };
-      return this.moveToward(world, bot, enemy.pos, { ...idle }, aim);
+      if (d <= reach) return { ...idle, aim, attack: ready, slot };
+      return { ...this.moveToward(world, bot, enemy.pos, { ...idle, sprint: d > 7 }, aim), slot };
     }
     this.targetId = null;
 
-    // 3) Grab a weapon if close and only holding fists.
-    if (bot.weapon.id === 'fists') {
-      const weapon = this.nearestItem(world, bot, (it) => isPickupWeapon(it.kind), WEAPON_RANGE);
-      if (weapon) {
-        this.state = 'weapon';
-        if (Math.sqrt(distSq(bot.pos, weapon)) <= ITEM_PICKUP_RADIUS * 0.8) {
-          // toggle interact so the server sees a fresh key press
-          this.interactLatch = !this.interactLatch;
-          return { ...idle, interact: this.interactLatch };
-        }
-        return this.moveToward(world, bot, weapon, idle);
+    // 3) Grab a weapon for an empty slot (or grenades) if one is close.
+    const weapon = this.nearestItem(
+      world,
+      bot,
+      (it) =>
+        (isHeldWeapon(it.kind) && (slotOf(it.kind) === 'melee' ? !bot.melee : !bot.gun)) ||
+        (it.kind === 'grenade' && bot.grenades < 2),
+      WEAPON_RANGE,
+    );
+    if (weapon) {
+      this.state = 'weapon';
+      if (weapon.kind !== 'grenade' && Math.sqrt(distSq(bot.pos, weapon)) <= ITEM_PICKUP_RADIUS * 0.8) {
+        // toggle interact so the server sees a fresh key press
+        this.interactLatch = !this.interactLatch;
+        return { ...idle, interact: this.interactLatch };
       }
+      return this.moveToward(world, bot, weapon, idle);
     }
 
     // 4) Go for the nearest coin.

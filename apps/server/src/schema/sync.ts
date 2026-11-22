@@ -2,13 +2,27 @@
 import { RESPAWN_DELAY } from '@street-arena/shared';
 import type { World } from '../sim/World.js';
 import { isSlowed } from '../systems/movement.js';
-import { ArenaState, CoinState, ItemState, PlayerState } from './ArenaState.js';
+import { ArenaState, CoinState, GrenadeState, ItemState, PlayerState } from './ArenaState.js';
 
 /** Rounds to 2 decimals so tiny float noise doesn't produce patches. */
 const q = (v: number): number => Math.round(v * 100) / 100;
 
 export function syncState(world: World, state: ArenaState): void {
   const now = world.time;
+  state.time = now;
+  for (const [id, g] of world.grenades) {
+    if (state.grenades.has(id)) continue;
+    const s = new GrenadeState();
+    s.x0 = g.x0;
+    s.z0 = g.z0;
+    s.x1 = g.x1;
+    s.z1 = g.z1;
+    s.t0 = g.t0;
+    s.flight = g.flight;
+    s.explodeAt = g.explodeAt;
+    state.grenades.set(id, s);
+  }
+  for (const id of [...state.grenades.keys()]) if (!world.grenades.has(id)) state.grenades.delete(id);
 
   for (const [id, p] of world.players) {
     let s = state.players.get(id);
@@ -48,6 +62,12 @@ export function syncState(world: World, state: ArenaState): void {
     // restT keeps growing while resting; it only matters until regen starts, so cap it.
     s.restT = Math.min(p.mv.restT, 5);
     s.sprinting = p.sprinting;
+    s.slot = p.slot;
+    s.meleeWeapon = p.melee?.id ?? '';
+    s.gunWeapon = p.gun?.id ?? '';
+    s.gunMag = p.gun?.mag ?? 0;
+    s.gunReserve = p.gun?.reserve ?? 0;
+    s.grenades = p.grenades;
   }
   for (const id of [...state.players.keys()]) if (!world.players.has(id)) state.players.delete(id);
 

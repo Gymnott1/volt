@@ -5,7 +5,8 @@ import {
   SPAWN_PROTECTION,
   TICK_DT,
   WEAPONS,
-  type WeaponId,
+  slotOf,
+  type HeldWeaponId,
 } from '@street-arena/shared';
 import { describe, expect, it } from 'vitest';
 import { World } from '../sim/World.js';
@@ -17,7 +18,9 @@ import {
   positionAt,
   recordHistory,
   startReload,
+  throwGrenade,
   tryAttack,
+  updateGrenades,
   updateReload,
 } from './combat.js';
 import { applyKnockback } from './movement.js';
@@ -37,8 +40,14 @@ function arena(): { w: World; a: SimPlayer; b: SimPlayer } {
   return { w, a, b };
 }
 
-function arm(p: SimPlayer, id: WeaponId): void {
-  p.weapon = freshWeapon(id);
+/** Puts a weapon into its slot and makes it active (like picking it up). */
+function arm(p: SimPlayer, id: HeldWeaponId): void {
+  const w = freshWeapon(id);
+  const slot = slotOf(id);
+  if (slot === 'melee') p.melee = w;
+  if (slot === 'gun') p.gun = w;
+  p.slot = slot ?? 'fists';
+  p.weapon = w;
 }
 
 describe('armor / damage', () => {
@@ -284,6 +293,90 @@ describe('hitscan guns', () => {
     a.weapon.reserve = 0;
     tryAttack(w, a, 10);
     expect(a.weapon.id).toBe('fists');
+  });
+});
+
+describe('v1.1 weapons', () => {
+  it('automatic weapons follow a fixed recoil pattern and the axe hits hard', () => {
+    const { w, a, b } = arena();
+    arm(a, 'axe');
+    tryAttack(w, a, 10);
+    expect(b.hp).toBe(MAX_HP - 34);
+    arm(a, 'smg');
+    b.pos = { x: 0, z: 0 };
+    b.hp = 1000;
+    let t = 20;
+    for (let i = 0; i < 10; i += 1, t += 0.1) tryAttack(w, a, t);
+    expect(a.shots).toBe(10);
+    expect(b.hp).toBeLessThan(1000);
+  });
+
+  it('weapon switching blocks attacks briefly', () => {
+    const { w, a } = arena();
+    arm(a, 'bat');
+    a.switchUntil = w.time + 0.25;
+    expect(tryAttack(w, a, w.time)).toBe(false);
+    expect(tryAttack(w, a, w.time + 0.3)).toBe(true);
+  });
+
+  it('death drops both slots', () => {
+    const { w, a, b } = arena();
+    arm(b, 'axe');
+    arm(b, 'rifle');
+    b.hp = 1;
+    tryAttack(w, a, w.time);
+    expect(b.alive).toBe(false);
+    expect(
+      [...w.items.values()]
+        .filter((i) => i.padId === null)
+        .map((i) => i.kind)
+        .sort(),
+    ).toEqual(['axe', 'rifle']);
+  });
+});
+
+describe('grenades', () => {
+  function grenadeArena(): { w: World; a: SimPlayer; b: SimPlayer } {
+    const r = arena();
+    r.a.grenades = 2;
+    return r;
+  }
+
+  it('throws toward the cursor, explodes after the fuse, damages with falloff', () => {
+    const { w, a, b } = grenadeArena();
+    b.pos = { x: -4, z: 0 }; // 8 m in front of A, open street
+    expect(throwGrenade(w, a, 8, 10)).toBe(true);
+    expect(a.grenades).toBe(1);
+    const g = [...w.grenades.values()][0];
+    expect(g?.x1).toBeCloseTo(-4);
+    expect(throwGrenade(w, a, 8, 10.1)).toBe(false); // cooldown
+    updateGrenades(w, 10.5);
+    expect(b.hp).toBe(MAX_HP); // not yet
+    updateGrenades(w, 11.7);
+    expect(w.grenades.size).toBe(0);
+    expect(b.hp).toBeLessThan(MAX_HP - 60); // near the center
+    expect(w.events.some((e) => e.type === 'explosion')).toBe(true);
+  });
+
+  it('cover blocks the blast; the thrower takes half damage', () => {
+    const { w, a, b } = grenadeArena();
+    // Car at (-15, -2.6): grenade lands north of it, B hides south of it.
+    a.pos = { x: -15, z: -7 };
+    a.aim = Math.PI / 2;
+    b.pos = { x: -15, z: 0.4 };
+    throwGrenade(w, a, 2.5, 10);
+    const g = [...w.grenades.values()][0];
+    expect(g?.z1).toBeLessThan(-3.75); // stopped short of the car
+    a.pos = { x: g?.x1 ?? 0, z: (g?.z1 ?? 0) - 1 };
+    updateGrenades(w, 12);
+    expect(b.hp).toBe(MAX_HP);
+    expect(a.hp).toBeLessThan(MAX_HP);
+    expect(a.hp).toBeGreaterThan(MAX_HP - 45);
+  });
+
+  it('no grenades, no throw', () => {
+    const { w, a } = arena();
+    expect(throwGrenade(w, a, 8, 10)).toBe(false);
   });
 });
 

@@ -5,14 +5,16 @@ import type {
   PickupKind,
   PickupWeaponId,
   Vec2,
+  HeldWeaponId,
   WeaponId,
+  WeaponSlot,
 } from '@street-arena/shared';
 
 /** Mover fields other than the position (which lives in SimPlayer.pos). */
 export type MoverFields = Omit<MoverState, 'x' | 'z'>;
 
 export interface HeldWeapon {
-  id: WeaponId;
+  id: HeldWeaponId;
   /** Rounds in the magazine (hitscan only). */
   mag: number;
   /** Reserve rounds (hitscan only). */
@@ -60,7 +62,20 @@ export interface SimPlayer {
   alive: boolean;
   respawnAt: number;
   protectedUntil: number;
+  /** The ACTIVE weapon (fists, or the object in the melee / gun slot). */
   weapon: HeldWeapon;
+  /** Inventory: one melee weapon + one gun, plus fists. */
+  melee: HeldWeapon | null;
+  gun: HeldWeapon | null;
+  slot: WeaponSlot;
+  grenades: number;
+  /** Shots fired (drives the deterministic recoil pattern). */
+  shots: number;
+  /** Can't attack until this sim time (weapon switch). */
+  switchUntil: number;
+  nextThrowAt: number;
+  prevThrow: boolean;
+  prevDrop: boolean;
   /** Sim time when the next attack is allowed. */
   nextAttackAt: number;
   /** Sim time until which the player moves at the slowed speed. */
@@ -114,4 +129,21 @@ export interface SimItem {
 
 export function isPickupWeapon(kind: PickupKind): kind is PickupWeaponId {
   return kind !== 'armor' && kind !== 'medkit';
+}
+
+/** Weapons that go into a hand slot (not grenades). */
+export function isHeldWeapon(kind: PickupKind): kind is Exclude<PickupWeaponId, 'grenade'> {
+  return isPickupWeapon(kind) && kind !== 'grenade';
+}
+
+export interface SimGrenade {
+  id: string;
+  ownerId: string;
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  t0: number;
+  flight: number;
+  explodeAt: number;
 }

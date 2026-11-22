@@ -17,7 +17,9 @@ export type SoundName =
   | 'death'
   | 'impact'
   | 'kill_confirm'
-  | 'click';
+  | 'click'
+  | 'explosion'
+  | 'throw';
 
 const SOUND_NAMES: readonly SoundName[] = [
   'punch',
@@ -33,6 +35,8 @@ const SOUND_NAMES: readonly SoundName[] = [
   'impact',
   'kill_confirm',
   'click',
+  'explosion',
+  'throw',
 ];
 const EXTENSIONS = ['ogg', 'mp3', 'wav'] as const;
 /** Beyond this distance (m) world sounds are inaudible. */
@@ -235,6 +239,14 @@ export class AudioEngine {
         break;
       case 'click':
         this.tone(ctx, out, 'sine', 1200, 900, 0.04, 0.2);
+        break;
+      case 'explosion':
+        this.noiseBurst(ctx, out, 'lowpass', 3000, 60, 0.9, 1.0);
+        this.tone(ctx, out, 'sine', 90, 30, 0.7, 0.9);
+        this.noiseBurst(ctx, out, 'bandpass', 1500, 300, 0.25, 0.5);
+        break;
+      case 'throw':
+        this.noiseBurst(ctx, out, 'bandpass', 700, 1800, 0.16, 0.3);
         break;
     }
   }

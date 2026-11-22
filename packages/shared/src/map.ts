@@ -255,6 +255,14 @@ export const PICKUP_PADS: readonly PickupPad[] = [
   { id: 'pad-medkit-1', kind: 'medkit', x: 14, z: -28 },
   { id: 'pad-medkit-2', kind: 'medkit', x: -11, z: 30 },
   { id: 'pad-medkit-3', kind: 'medkit', x: 20, z: 9 },
+  // v1.1 weapons
+  { id: 'pad-smg-1', kind: 'smg', x: -17, z: 10 },
+  { id: 'pad-smg-2', kind: 'smg', x: 26, z: -8 },
+  { id: 'pad-rifle-1', kind: 'rifle', x: 0, z: 19 },
+  { id: 'pad-sniper-1', kind: 'sniper', x: -30, z: -10 },
+  { id: 'pad-axe-1', kind: 'axe', x: 8, z: -10 },
+  { id: 'pad-grenade-1', kind: 'grenade', x: 6, z: 0 },
+  { id: 'pad-grenade-2', kind: 'grenade', x: -12, z: 18 },
 ];
 
 /** Solid (movement-blocking) geometry. */

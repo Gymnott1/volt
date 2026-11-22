@@ -57,6 +57,11 @@ const WEAPON_SPECS: Record<PickupWeaponId, WeaponSpec> = {
   knife: { file: 'models/weapons/knife.glb', forward: '+y', length: 0.45, grip: 0.18 },
   pistol: { file: 'models/weapons/pistol.glb', forward: '-x', length: 0.3, grip: 'origin' },
   shotgun: { file: 'models/weapons/shotgun.glb', forward: '-x', length: 0.95, grip: 'origin' },
+  axe: { file: 'models/weapons/axe.glb', forward: '+z', length: 0.9, grip: 0.1 },
+  smg: { file: 'models/weapons/smg.glb', forward: '-x', length: 0.55, grip: 'origin' },
+  rifle: { file: 'models/weapons/rifle.glb', forward: '-x', length: 0.95, grip: 'origin' },
+  sniper: { file: 'models/weapons/sniper.glb', forward: '-x', length: 1.25, grip: 'origin' },
+  grenade: { file: 'models/weapons/grenade.glb', forward: '+z', length: 0.16, grip: 0.5 },
 };
 
 /** Animation clips used by characters (Quaternius "Ultimate Modular" rig, shared by all variants). */

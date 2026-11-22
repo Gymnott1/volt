@@ -37,6 +37,22 @@ export interface PlayerView {
   rollCd: number;
   restT: number;
   sprinting: boolean;
+  slot: string;
+  meleeWeapon: string;
+  gunWeapon: string;
+  gunMag: number;
+  gunReserve: number;
+  grenades: number;
+}
+
+export interface GrenadeView {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  t0: number;
+  flight: number;
+  explodeAt: number;
 }
 
 /** Mover state of a player as synced by the server (for reconciliation). */
@@ -73,4 +89,6 @@ export interface ArenaStateView {
   players: SchemaMap<PlayerView>;
   coins: SchemaMap<CoinView>;
   items: SchemaMap<ItemView>;
+  grenades: SchemaMap<GrenadeView>;
+  time: number;
 }

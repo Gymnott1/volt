@@ -23,6 +23,9 @@ export class Hud {
   private readonly scoreboardBody = byId<HTMLTableSectionElement>('scoreboard-body');
   private readonly damageVignette = byId<HTMLDivElement>('damage-vignette');
   private readonly staminaFill = byId<HTMLDivElement>('stamina-fill');
+  private readonly loadout = byId<HTMLDivElement>('loadout');
+  private readonly grenadeCount = byId<HTMLDivElement>('grenade-count');
+  private lastLoadoutKey = '';
   private readonly reloadTrack = byId<HTMLDivElement>('reload-track');
   private readonly reloadFill = byId<HTMLDivElement>('reload-fill');
   private reloadStart = 0;
@@ -70,6 +73,8 @@ export class Hud {
       this.weaponAmmo.textContent = '∞';
       this.weaponAmmo.classList.remove('empty');
     }
+
+    this.updateLoadout(p);
 
     if (p.points !== this.lastPoints) {
       if (this.lastPoints >= 0 && p.points > this.lastPoints) {
@@ -134,6 +139,40 @@ export class Hud {
     show(this.scoreboard, visible);
   }
 
+  /** Fists / melee / gun strip with the active slot highlighted, plus the grenade count. */
+  private updateLoadout(p: PlayerView): void {
+    const name = (id: string): string => (isWeaponId(id) ? WEAPONS[id].displayName : '—');
+    const slots: { key: string; slot: string; label: string; empty: boolean }[] = [
+      { key: '1', slot: 'fists', label: 'Fists', empty: false },
+      {
+        key: '2',
+        slot: 'melee',
+        label: p.meleeWeapon ? name(p.meleeWeapon) : 'Melee',
+        empty: !p.meleeWeapon,
+      },
+      {
+        key: '3',
+        slot: 'gun',
+        label: p.gunWeapon ? `${name(p.gunWeapon)} ${p.gunMag}/${p.gunReserve}` : 'Gun',
+        empty: !p.gunWeapon,
+      },
+    ];
+    const key = `${p.slot}|${slots.map((s) => s.label).join('|')}|${p.grenades}`;
+    if (key === this.lastLoadoutKey) return;
+    this.lastLoadoutKey = key;
+    clear(this.loadout);
+    for (const s of slots) {
+      const cls = `loadout-slot${s.slot === p.slot ? ' active' : ''}${s.empty ? ' empty' : ''}`;
+      this.loadout.appendChild(
+        el('span', { class: cls }, [
+          el('span', { class: 'loadout-key', text: s.key }),
+          el('span', { text: s.label }),
+        ]),
+      );
+    }
+    this.grenadeCount.textContent = p.grenades > 0 ? `Grenades ×${p.grenades}  [F]` : '';
+  }
+
   setStamina(value: number): void {
     this.staminaFill.style.width = `${Math.max(0, Math.min(100, value))}%`;
     this.staminaFill.classList.toggle('empty', value < 30);
@@ -194,5 +233,6 @@ export class Hud {
     this.feedEntries = [];
     this.lastTop5Key = '';
     this.lastPoints = -1;
+    this.lastLoadoutKey = '';
   }
 }

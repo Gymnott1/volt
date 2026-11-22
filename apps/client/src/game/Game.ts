@@ -14,12 +14,15 @@ import {
   angleFromDir,
   jumpHeight,
   isWeaponId,
+  slotOf,
   type HitEvent,
   type InputMessage,
   type KickedEvent,
   type KillEvent,
   type PickupEvent,
   type ReloadEvent,
+  type ThrowEvent,
+  type ExplosionEvent,
   type ShotEvent,
   type SwingEvent,
 } from '@street-arena/shared';
@@ -37,6 +40,7 @@ import { CharacterView } from '../render/character';
 import { CoinRenderer } from '../render/coins';
 import { updateCutaway } from '../render/cutaway';
 import { Effects } from '../render/effects';
+import { GrenadeRenderer } from '../render/grenades';
 import { ItemRenderer } from '../render/items';
 import type { SceneContext } from '../render/scene';
 import type { Hud } from '../ui/hud';
@@ -86,6 +90,10 @@ export class Game {
   private readonly coins = new CoinRenderer();
   private readonly items: ItemRenderer;
   private readonly effects = new Effects();
+  private readonly grenades: GrenadeRenderer;
+  /** Server time at the last patch, and when it arrived (for grenade arcs). */
+  private serverTimeAtPatch = 0;
+  private patchAt = 0;
   private readonly world = new THREE.Group();
   private readonly death = new DeathScreen();
   private readonly feedback: Feedback;
@@ -106,7 +114,8 @@ export class Game {
   ) {
     this.cameraRig = new FollowCamera(ctx.camera);
     this.items = new ItemRenderer(models);
-    this.world.add(this.coins.group, this.items.group, this.effects.group);
+    this.grenades = new GrenadeRenderer(models);
+    this.world.add(this.coins.group, this.items.group, this.effects.group, this.grenades.group);
     this.feedback = new Feedback({
       localId: () => this.localId,
       character: (id) => (id === this.localId ? (this.local ?? undefined) : this.remotes.get(id)?.view),
@@ -149,6 +158,8 @@ export class Game {
     this.room.onMessage(ServerMsg.Shot, (e: ShotEvent) => this.feedback.onShot(e));
     this.room.onMessage(ServerMsg.Swing, (e: SwingEvent) => this.feedback.onSwing(e));
     this.room.onMessage(ServerMsg.Reload, (e: ReloadEvent) => this.feedback.onReload(e));
+    this.room.onMessage(ServerMsg.Throw, (e: ThrowEvent) => this.feedback.onThrow(e));
+    this.room.onMessage(ServerMsg.Explosion, (e: ExplosionEvent) => this.feedback.onExplosion(e));
     this.room.onMessage('*', () => {
       // Unknown event types are ignored.
     });
@@ -199,6 +210,8 @@ export class Game {
   private onPatch(): void {
     const now = performance.now();
     const state = this.room.state;
+    this.serverTimeAtPatch = state.time;
+    this.patchAt = now;
     state.players.forEach((p, id) => {
       if (id === this.localId) {
         this.onLocalPatch(p, now);
@@ -295,6 +308,10 @@ export class Game {
     if (me?.alive && this.predictor.isInitialized) {
       this.predictor.applyLocal(msg, me.slowed || s.attack);
       if (s.attack) this.predictLocalAttack(me, now);
+      if (s.throw && me.grenades > 0) {
+        this.local?.playGesture();
+        this.audio.play('throw');
+      }
     }
   }
 
@@ -406,6 +423,7 @@ export class Game {
     const t = now / 1000;
     this.coins.update(state.coins, t);
     this.items.update(state.items, t);
+    this.grenades.update(state.grenades, this.serverTimeAtPatch + (now - this.patchAt) / 1000, t);
     this.effects.update(dt, camera);
     if (me?.alive) {
       const near = this.items.nearestWeapon(
@@ -414,9 +432,16 @@ export class Game {
         this.localRender.z,
         ITEM_PICKUP_RADIUS,
       );
-      this.hud.setPickupHint(
-        near && isWeaponId(near) ? `Press E to pick up ${WEAPONS[near].displayName}` : null,
-      );
+      let hint: string | null = null;
+      if (near && isWeaponId(near)) {
+        const slot = slotOf(near);
+        const current = slot === 'melee' ? me.meleeWeapon : slot === 'gun' ? me.gunWeapon : '';
+        hint =
+          current && isWeaponId(current)
+            ? `Press E to swap ${WEAPONS[current].displayName} for ${WEAPONS[near].displayName}`
+            : `Press E to pick up ${WEAPONS[near].displayName}`;
+      }
+      this.hud.setPickupHint(hint);
     } else {
       this.hud.setPickupHint(null);
     }

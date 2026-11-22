@@ -42,7 +42,8 @@ export type WeaponClass = 'none' | 'melee' | 'gun';
 
 export function weaponClass(id: string): WeaponClass {
   if (!isWeaponId(id) || id === 'fists') return 'none';
-  return WEAPONS[id].kind === 'hitscan' ? 'gun' : 'melee';
+  const kind = WEAPONS[id].kind;
+  return kind === 'hitscan' ? 'gun' : kind === 'melee' ? 'melee' : 'none';
 }
 
 function hash(s: string): number {
