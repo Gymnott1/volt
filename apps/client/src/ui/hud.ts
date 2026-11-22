@@ -22,6 +22,10 @@ export class Hud {
   private readonly scoreboard = byId<HTMLDivElement>('scoreboard');
   private readonly scoreboardBody = byId<HTMLTableSectionElement>('scoreboard-body');
   private readonly damageVignette = byId<HTMLDivElement>('damage-vignette');
+  private readonly reloadTrack = byId<HTMLDivElement>('reload-track');
+  private readonly reloadFill = byId<HTMLDivElement>('reload-fill');
+  private reloadStart = 0;
+  private reloadDuration = 0;
   private lastTop5Key = '';
   private lastPoints = -1;
   private feedEntries: { node: HTMLDivElement; at: number }[] = [];
@@ -43,6 +47,18 @@ export class Hud {
     const wid = isWeaponId(p.weapon) ? p.weapon : 'fists';
     const def = WEAPONS[wid];
     this.weaponName.textContent = def.displayName;
+    if (def.kind === 'hitscan' && p.reloading) {
+      if (this.reloadDuration === 0) {
+        this.reloadStart = performance.now();
+        this.reloadDuration = def.reloadTime * 1000;
+      }
+      const k = Math.min(1, (performance.now() - this.reloadStart) / this.reloadDuration);
+      this.reloadFill.style.width = `${Math.round(k * 100)}%`;
+      show(this.reloadTrack, true);
+    } else if (this.reloadDuration !== 0) {
+      this.reloadDuration = 0;
+      show(this.reloadTrack, false);
+    }
     if (def.kind === 'hitscan') {
       this.weaponAmmo.textContent = p.reloading ? 'Reloading…' : `${p.mag} / ${p.reserve}`;
       this.weaponAmmo.classList.toggle('empty', p.mag === 0 && !p.reloading);

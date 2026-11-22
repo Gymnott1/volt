@@ -3,7 +3,14 @@
  *   npx tsx scripts/smoke.ts [http://localhost:2567]
  * Joins two headless clients and checks the Phase-1+ acceptance criteria and anti-cheat basics.
  */
-import { TICK_DT, findPath, stepMovement, type Vec2 } from '@street-arena/shared';
+import {
+  PICKUP_PADS,
+  TICK_DT,
+  findPath,
+  hasLineOfSight,
+  stepMovement,
+  type Vec2,
+} from '@street-arena/shared';
 import { Client, type Room } from 'colyseus.js';
 
 const HTTP = process.argv[2] ?? 'http://localhost:2567';
@@ -14,6 +21,9 @@ interface P {
   x: number;
   z: number;
   ack: number;
+  mag: number;
+  reserve: number;
+  reloading: boolean;
   name: string;
   alive: boolean;
   points: number;
@@ -41,6 +51,74 @@ const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)
 async function me(token: string): Promise<{ totalDeaths: number; totalKills: number }> {
   const res = await fetch(`${HTTP}/api/me`, { headers: { Authorization: `Bearer ${token}` } });
   return (await res.json()) as { totalDeaths: number; totalKills: number };
+}
+
+/** Walks `r` toward `target` along an A* path until within `radius` m (or timeout). */
+async function walkTo(
+  r: Room<S>,
+  target: Vec2,
+  radius: number,
+  seqRef: { v: number },
+  timeoutMs: number,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  let path: Vec2[] = [];
+  let repathAt = 0;
+  while (Date.now() < deadline) {
+    const self = r.state.players.get(r.sessionId);
+    if (!self) return false;
+    if (Math.hypot(target.x - self.x, target.z - self.z) <= radius) return true;
+    if (Date.now() > repathAt || path.length === 0) {
+      path = findPath({ x: self.x, z: self.z }, target) ?? [];
+      repathAt = Date.now() + 1000;
+    }
+    let wp = path[0];
+    while (wp && Math.hypot(wp.x - self.x, wp.z - self.z) < 0.4) {
+      path.shift();
+      wp = path[0];
+    }
+    const tx = (wp ?? target).x - self.x;
+    const tz = (wp ?? target).z - self.z;
+    const len = Math.hypot(tx, tz) || 1;
+    seqRef.v += 1;
+    r.send('input', input(seqRef.v, tx / len, tz / len));
+    await wait(50);
+  }
+  return false;
+}
+
+/** Shoots `prey` with a held gun: approaches until in clear line of sight within 9 m, then fires. */
+async function gunfight(r: Room<S>, preyId: string, seqRef: { v: number }, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let path: Vec2[] = [];
+  let repathAt = 0;
+  while (Date.now() < deadline) {
+    const self = r.state.players.get(r.sessionId);
+    const prey = r.state.players.get(preyId);
+    if (!self || !prey || !prey.alive || self.weapon === 'fists') return;
+    const dx = prey.x - self.x;
+    const dz = prey.z - self.z;
+    const aim = Math.atan2(dz, dx);
+    seqRef.v += 1;
+    if (Math.hypot(dx, dz) < 9 && hasLineOfSight(self, prey)) {
+      r.send('input', input(seqRef.v, 0, 0, { aim, attack: true }));
+    } else {
+      if (Date.now() > repathAt || path.length === 0) {
+        path = findPath({ x: self.x, z: self.z }, { x: prey.x, z: prey.z }) ?? [];
+        repathAt = Date.now() + 1000;
+      }
+      let wp = path[0];
+      while (wp && Math.hypot(wp.x - self.x, wp.z - self.z) < 0.4) {
+        path.shift();
+        wp = path[0];
+      }
+      const tx = (wp ?? prey).x - self.x;
+      const tz = (wp ?? prey).z - self.z;
+      const len = Math.hypot(tx, tz) || 1;
+      r.send('input', input(seqRef.v, tx / len, tz / len, { aim }));
+    }
+    await wait(50);
+  }
 }
 
 /**
@@ -188,6 +266,60 @@ async function main(): Promise<void> {
   await wait(2500); // let the batched stats writer flush
   const deathsAfter = (await me(ta)).totalDeaths;
   check(deathsAfter === deathsBefore + 1, `A's death was persisted (${deathsBefore} → ${deathsAfter})`);
+
+  console.log('Guns & pickups (end-to-end)');
+  {
+    const seqG = { v: seq };
+    const self = b.state.players.get(b.sessionId);
+    const pistolPads = PICKUP_PADS.filter((p) => p.kind === 'pistol');
+    pistolPads.sort(
+      (p1, p2) =>
+        Math.hypot(p1.x - (self?.x ?? 0), p1.z - (self?.z ?? 0)) -
+        Math.hypot(p2.x - (self?.x ?? 0), p2.z - (self?.z ?? 0)),
+    );
+    const pad = pistolPads[0];
+    if (!pad) throw new Error('no pistol pad');
+    const reached = await walkTo(b, pad, 0.6, seqG, 30_000);
+    check(reached, `B walked to the pistol pad ${pad.id}`);
+    seqG.v += 1;
+    b.send('input', input(seqG.v, 0, 0, { interact: true }));
+    seqG.v += 1;
+    b.send('input', input(seqG.v, 0, 0, { interact: false }));
+    await wait(300);
+    const armed = b.state.players.get(b.sessionId);
+    check(armed?.weapon === 'pistol', `B picked up the pistol with E (holding ${armed?.weapon})`);
+    check(
+      armed?.mag === 12 && armed?.reserve === 36,
+      `fresh pistol has 12 / 36 (${armed?.mag} / ${armed?.reserve})`,
+    );
+
+    const shots: { ends: number[] }[] = [];
+    const gunKills: { weapon: string; victimId: string }[] = [];
+    b.onMessage('shot', (e: { ends: number[] }) => shots.push(e));
+    a.onMessage('kill', (e: { weapon: string; victimId: string }) => gunKills.push(e));
+    await wait(2200); // let A's spawn protection run out
+    await gunfight(b, a.sessionId, seqG, 40_000);
+    const after = b.state.players.get(b.sessionId);
+    check(shots.length > 0, `pistol shots were fired with tracers (${shots.length} shot events)`);
+    check(
+      gunKills.some((k) => k.weapon === 'pistol' && k.victimId === a.sessionId),
+      'A was eliminated with the pistol',
+    );
+    check((after?.mag ?? 12) + (after?.reserve ?? 36) < 48, 'ammo was consumed server-side');
+
+    // Manual reload with R.
+    if (after && after.weapon === 'pistol' && after.mag < 12 && after.reserve > 0) {
+      seqG.v += 1;
+      b.send('input', input(seqG.v, 0, 0, { reload: true }));
+      seqG.v += 1;
+      b.send('input', input(seqG.v, 0, 0, { reload: false }));
+      await wait(300);
+      check(b.state.players.get(b.sessionId)?.reloading === true, 'R starts a reload');
+      await wait(1300);
+      check(b.state.players.get(b.sessionId)?.mag === 12, 'reload refills the magazine after 1.2 s');
+    }
+    seq = seqG.v;
+  }
 
   console.log('Anti-cheat');
   const before = b.state.players.get(b.sessionId);
