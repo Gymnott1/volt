@@ -215,7 +215,8 @@ export class CarRenderer {
     const shadowMats: THREE.Matrix4[] = [];
     const placements: { template: THREE.Object3D; matrix: THREE.Matrix4 }[] = [];
     for (const car of cars) {
-      const pool = models.cars[car.variant % models.cars.length] ?? [];
+      // Every car type appears: a stable per-car pick over all pools (map variants only go 0..4).
+      const pool = models.cars[(car.variant + hash(car.id)) % models.cars.length] ?? [];
       const template = pool[hash(`${car.id}/model`) % Math.max(1, pool.length)];
       if (!template) continue;
       const realistic = template.userData.realistic === true;

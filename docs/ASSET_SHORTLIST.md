@@ -40,6 +40,8 @@ The pipeline skips any asset without one, or with a license it doesn't allow.
 | `forward` | Optional, if a model ends up facing the wrong way: `+z`, `-z`, `+x` or `-x` (the axis the front of the model points along in the file). |
 | `scale` | Optional, if the size comes out wrong: a multiplier applied after automatic unit detection. |
 | `brandFree` | Only when the original title names a real car (e.g. a downloaded "… BMW …"): set `true` after checking that **no logo, badge or brand name is visible** on the model or in its textures. |
+| `targetTriangles` | Optional: simplify the full-detail model to about this many triangles first (e.g. raw 3D scans with millions of triangles; drastic reductions use topology-free simplification). |
+| `textureMax` | Optional: lower texture size cap (px) for models with many texture sets. |
 | `creditTitle` | The credit title shown in the game. Required with `brandFree` (it must not name the brand). CC-BY 4.0 credits need the author, license and link, not the original title. |
 
 ---

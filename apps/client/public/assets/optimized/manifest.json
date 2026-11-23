@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-11-23T19:22:00.129Z",
+  "generated": "2026-11-23T19:23:44.707Z",
   "textures": "webp",
   "assets": [
     {
@@ -124,6 +124,47 @@
         "author": "Renafox",
         "license": "CC-BY-4.0",
         "url": "https://sketchfab.com/3d-models/graffiti-van-template-4173eae412ce49d68edaa543dd92b0c2"
+      }
+    },
+    {
+      "id": "wreck-b",
+      "kind": "vehicle",
+      "role": "sedan",
+      "name": "Scrapline Wreck",
+      "lods": [
+        {
+          "file": "vehicles/wreck-b.lod0.glb",
+          "triangles": 18281,
+          "textureBytes": 5592405,
+          "bytes": 472296,
+          "maxTexture": 1024
+        },
+        {
+          "file": "vehicles/wreck-b.lod1.glb",
+          "triangles": 10062,
+          "textureBytes": 5592405,
+          "bytes": 404296,
+          "maxTexture": 1024
+        },
+        {
+          "file": "vehicles/wreck-b.lod2.glb",
+          "triangles": 8150,
+          "textureBytes": 1398101,
+          "bytes": 201564,
+          "maxTexture": 512
+        }
+      ],
+      "size": [
+        11.601,
+        7.026,
+        15.62
+      ],
+      "clips": [],
+      "credit": {
+        "title": "Destroyed Car 07 (Raw Scan)",
+        "author": "Renafox",
+        "license": "CC-BY-4.0",
+        "url": "https://sketchfab.com/3d-models/destroyed-car-07-raw-scan-916b51c7e5644eb2a6c9b3797ebb08cf"
       }
     },
     {

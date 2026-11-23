@@ -31,6 +31,10 @@ when you add it:
 
 | File | Title | Author | License | Source |
 |---|---|---|---|---|
+| `optimized/vehicles/taxi-a.lod*.glb` ("Metro Cab") | Taxi game prop — original title names the real car; logos edited out of the textures ("Yellow Cab" ovals, "Police Interceptor" lettering, oval grille badge) | 8sianDude (https://sketchfab.com/haoliu95) | CC-BY-4.0 | https://sketchfab.com/3d-models/2001-crown-victoria-taxi-game-prop-2429a825ff1646568e8e6e1453f9c501 |
+| `optimized/vehicles/van-a.lod*.glb` ("Dray Courier Van") | Graffiti Van Template | Renafox (https://sketchfab.com/kryik1023) | CC-BY-4.0 | https://sketchfab.com/3d-models/graffiti-van-template-4173eae412ce49d68edaa543dd92b0c2 |
+| `optimized/vehicles/pickup-a.lod*.glb` ("Ridge Hauler") | Pickup Truck | 00amza (https://sketchfab.com/00amza) | CC-BY-4.0 | https://sketchfab.com/3d-models/pickup-truck-047615f53e2d45b9a1a2a4dd203d459c |
+| `optimized/vehicles/wreck-b.lod*.glb` ("Scrapline Wreck", simplified from 2.5M triangles) | Destroyed Car 07 (Raw Scan) | Renafox (https://sketchfab.com/kryik1023) | CC-BY-4.0 | https://sketchfab.com/3d-models/destroyed-car-07-raw-scan-916b51c7e5644eb2a6c9b3797ebb08cf |
 | `optimized/vehicles/wreck-sedan.lod*.glb` ("Rustline Saloon", the rusty wreck in the sedan slot) | Abandoned Car (sedan) — original title names the real car; checked: no logos or badges visible, plate shows the author's site | ROH3D (https://sketchfab.com/roh3d) | CC-BY-4.0 | https://sketchfab.com/3d-models/abandoned-car-bmw-e30-sedan-32498418a32d43a78d0847ce4c55fcb0 |
 
 ## 3D models (CC0 1.0)

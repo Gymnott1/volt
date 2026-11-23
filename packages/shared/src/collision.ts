@@ -12,6 +12,7 @@ import type { Aabb, Circle, Vec2 } from './math.js';
 import {
   circleIntersectsAabb,
   clamp,
+  pointInAabb,
   resolveCircleAabb,
   resolveCircleCircle,
   segmentAabb,
@@ -243,7 +244,12 @@ export function mantleTarget(p: Vec2, r: number, y: number, step: number, reach:
  */
 export function blockedBetween(a: Vec2, ha: number, b: Vec2, hb: number): boolean {
   const lineAt = (t: number): number => ha + (hb - ha) * t;
+  // The surface someone stands on (a roof deck, a car, a step) never hides them: their body is
+  // above it. Without this, a player on a tower could shoot down but never be shot from below.
+  const standsOn = (box: BoxProp): boolean =>
+    (pointInAabb(a, box) && ha >= box.height) || (pointInAabb(b, box) && hb >= box.height);
   for (const box of SHOT_BOXES) {
+    if (standsOn(box)) continue;
     const t0 = segmentAabb(a, b, box);
     if (t0 === null) continue;
     const t1 = segmentAabb(b, a, box);

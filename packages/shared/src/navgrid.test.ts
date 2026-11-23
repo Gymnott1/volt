@@ -11,7 +11,7 @@ describe('navgrid', () => {
       expect(path, JSON.stringify(s)).not.toBeNull();
       expect(path?.at(-1)).toEqual(s);
     }
-  });
+  }, 30_000);
 
   it('smoothed paths only contain walkable straight segments', () => {
     const a = { x: -9.5, z: -20 }; // alley

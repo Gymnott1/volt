@@ -527,3 +527,14 @@ No server, netcode, anti-cheat or gameplay changes; collision boxes in `map.ts` 
 - **UI**: dropdown popups take the district theme; Golden search rows redesigned.
 - **Street detail** (visual only, instanced): curbs, manholes, storm drains, parking-bay lines,
   wet patches, lit billboards in the outer belt (district colour, glowing at night).
+
+## 19. v1.8 — fair high ground, bots that keep moving, more cars
+
+- **Line of sight** ignores the surface the shooter / target stands on (a roof deck, car, step):
+  players on watchtowers can be shot from the street, not only shoot down.
+- **Bots** detect being stuck (< 0.4 m in 1.5 s while heading somewhere): they sidestep, drop the
+  goal and avoid it (and any goal A* can't reach) for 12 s. Long-gun bots hold a perch for at most
+  35 s, then go hunting (25 s before climbing again).
+- **Cars**: four more CC-BY models (taxi with logos edited out, graffiti van, pickup, a scanned
+  wreck simplified from 2.5M to ~18k triangles). Parked cars pick their type from a stable
+  per-car hash so every type appears. The BMW M4 GT3 download was not used (CC-BY-NC-SA).

@@ -80,6 +80,15 @@ function onPerch(bot: SimPlayer): boolean {
 }
 /** Chance that a wandering bot picks a perch as its next goal. */
 const PERCH_WANDER_CHANCE = 0.15;
+/** Hold a perch this long, then go hunting (and don't climb again for a while). */
+const PERCH_HOLD_SECONDS = 35;
+const PERCH_COOLDOWN_SECONDS = 25;
+/** Stuck detection: less than STUCK_DIST moved in STUCK_SECONDS while heading somewhere. */
+const STUCK_SECONDS = 1.5;
+const STUCK_DIST = 0.4;
+const NUDGE_SECONDS = 0.6;
+/** Goals found unreachable are skipped this long. */
+const AVOID_SECONDS = 12;
 const REPATH_MS = 900;
 /** Max aim error (radians) — bots are beatable on purpose. */
 const AIM_ERROR = 0.14;
@@ -117,6 +126,15 @@ export class BotBrain {
   private interactLatch = false;
   private strafe = 1;
   private strafeUntil = 0;
+  // Getting unstuck: progress check, sidestep, and goals that turned out unreachable.
+  private progressAt = 0;
+  private progressPos: Vec2 = { x: 0, z: 0 };
+  private nudgeUntil = 0;
+  private nudgeDir: Vec2 = { x: 0, z: 0 };
+  private avoid: { x: number; z: number; until: number }[] = [];
+  /** Perch: when this bot got up there, and when it may climb one again. */
+  private perchSince = -1;
+  private perchCooldownUntil = 0;
 
   constructor(readonly id: string) {}
 
@@ -129,6 +147,21 @@ export class BotBrain {
       return idle;
     }
     const now = world.time;
+    const moving = this.checkProgress(world, bot);
+    if (now < this.nudgeUntil) {
+      // Sidestep out of whatever we were pushing against.
+      return { ...idle, moveX: this.nudgeDir.x, moveZ: this.nudgeDir.z, sprint: true };
+    }
+    if (!moving) {
+      // Stuck against something: forget the goal (avoid it for a while) and sidestep.
+      if (this.goal) this.avoid.push({ x: this.goal.x, z: this.goal.z, until: now + AVOID_SECONDS });
+      this.goal = null;
+      this.path = [];
+      const a = world.rand() * Math.PI * 2;
+      this.nudgeDir = { x: Math.cos(a), z: Math.sin(a) };
+      this.nudgeUntil = now + NUDGE_SECONDS;
+    }
+    this.avoid = this.avoid.filter((v) => v.until > now);
     const enemy = this.pickEnemy(world, bot);
     if (enemy?.id !== this.targetId) {
       this.targetId = enemy?.id ?? null;
@@ -215,14 +248,23 @@ export class BotBrain {
       return this.moveToward(world, bot, weapon, idle);
     }
 
-    // 3b) Long gun: climb to the nearest perch and hold it.
-    if (bot.gun && LONG_GUNS.has(bot.gun.id)) {
+    // 3b) Long gun: climb to the nearest perch and hold it (for a while, then go hunting).
+    if (bot.gun && LONG_GUNS.has(bot.gun.id) && now >= this.perchCooldownUntil) {
       if (onPerch(bot)) {
         this.state = 'wander';
-        return { ...idle, aim: bot.aim + 0.6 * (1 / 20) }; // slowly scan the street
+        if (this.perchSince < 0) this.perchSince = now;
+        if (now - this.perchSince > PERCH_HOLD_SECONDS) {
+          this.perchSince = -1;
+          this.perchCooldownUntil = now + PERCH_COOLDOWN_SECONDS;
+        } else {
+          this.progressAt = now; // holding still on purpose
+          return { ...idle, aim: bot.aim + 0.6 * (1 / 20) }; // slowly scan the street
+        }
+      } else {
+        this.perchSince = -1;
       }
-      const perch = nearestPerch(bot.pos);
-      if (perch) {
+      const perch = now >= this.perchCooldownUntil ? nearestPerch(bot.pos) : null;
+      if (perch && !this.avoided(perch)) {
         this.state = 'wander';
         return this.moveToward(world, bot, perch, idle);
       }
@@ -240,7 +282,9 @@ export class BotBrain {
     if (!this.goal || distSq(bot.pos, this.goal) < 1) {
       const perch = PERCHES[Math.floor(world.rand() * PERCHES.length)];
       this.goal =
-        perch && world.rand() < PERCH_WANDER_CHANCE ? { ...perch } : randomFreePoint(0.6, world.rand, 2);
+        perch && !this.avoided(perch) && world.rand() < PERCH_WANDER_CHANCE
+          ? { ...perch }
+          : randomFreePoint(0.6, world.rand, 2);
       this.path = [];
     }
     return this.goal ? this.moveToward(world, bot, this.goal, idle) : idle;
@@ -250,6 +294,24 @@ export class BotBrain {
     this.path = [];
     this.goal = null;
     this.targetId = null;
+  }
+
+  /** Was this point marked unreachable recently? */
+  private avoided(p: Vec2): boolean {
+    return this.avoid.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < 1.5 * 1.5);
+  }
+
+  /**
+   * True while the bot makes progress (or isn't trying to move). Checked every STUCK_SECONDS:
+   * less than STUCK_DIST moved while it has a goal = stuck.
+   */
+  private checkProgress(world: BotWorld, bot: SimPlayer): boolean {
+    const now = world.time;
+    if (now - this.progressAt < STUCK_SECONDS) return true;
+    const moved = Math.hypot(bot.pos.x - this.progressPos.x, bot.pos.z - this.progressPos.z);
+    this.progressAt = now;
+    this.progressPos = { x: bot.pos.x, z: bot.pos.z };
+    return moved >= STUCK_DIST || this.goal === null || this.state === 'attack';
   }
 
   private pickEnemy(world: BotWorld, bot: SimPlayer): SimPlayer | null {
@@ -289,7 +351,7 @@ export class BotBrain {
     for (const c of world.coins.values()) {
       // Gold is worth a small detour.
       const score = distSq(bot.pos, c) / (c.gold ? 2 : 1);
-      if (score < bestScore) {
+      if (score < bestScore && !this.avoided(c)) {
         bestScore = score;
         best = c;
       }
@@ -308,7 +370,7 @@ export class BotBrain {
     for (const it of world.items.values()) {
       if (!it.active || !filter(it)) continue;
       const d = distSq(bot.pos, it);
-      if (d < bestD) {
+      if (d < bestD && !this.avoided(it)) {
         bestD = d;
         best = it;
       }
@@ -334,7 +396,15 @@ export class BotBrain {
       } else if (pathBudget > 0) {
         pathBudget -= 1;
         this.goal = { x: dest.x, z: dest.z };
-        this.path = findPath(bot.pos, dest, 12_000) ?? [];
+        const found = findPath(bot.pos, dest, 12_000);
+        if (!found) {
+          // Unreachable (or too far to plan this tick): avoid it for a while, pick something else.
+          this.avoid.push({ x: dest.x, z: dest.z, until: world.time + AVOID_SECONDS });
+          this.goal = null;
+          this.path = [];
+          return base;
+        }
+        this.path = found;
         this.repathAt = now + REPATH_MS + world.rand() * 300;
       }
       // else: budget exhausted this tick — keep following the old path, retry next tick.

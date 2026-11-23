@@ -461,3 +461,32 @@ describe('headshots (precision hits, v1.7)', () => {
     expect(body.dmg).toBeCloseTo(def.damage, 1);
   });
 });
+
+describe('shooting up at a tower (v1.8)', () => {
+  it('a player standing on a watchtower can be shot from the street — and can shoot back', async () => {
+    const { World } = await import('../sim/World.js');
+    const { freshWeapon } = await import('./pickups.js');
+    const { tryAttack } = await import('./combat.js');
+    const w = new World({ rand: () => 0.5, clock: () => 240_000 });
+    const ground = w.addPlayer({ id: 'g', accountId: null, name: 'Ground', isBot: false });
+    const top = w.addPlayer({ id: 't', accountId: null, name: 'Top', isBot: false });
+    // NE tower deck: x 46..54, z -54..-46, 5 m. Top player in the middle, ground player 14 m away.
+    top.pos = { x: 50, z: -50 };
+    top.mv.y = 5;
+    ground.pos = { x: 36, z: -50.2 };
+    ground.aim = 0;
+    top.aim = Math.PI;
+    for (const p of [ground, top]) {
+      p.protectedUntil = 0;
+      const gun = freshWeapon('rifle');
+      p.gun = gun;
+      p.slot = 'gun';
+      p.weapon = gun;
+    }
+    w.time = 10;
+    tryAttack(w, ground, w.time);
+    expect(top.hp).toBeLessThan(100);
+    tryAttack(w, top, w.time);
+    expect(ground.hp).toBeLessThan(100);
+  });
+});

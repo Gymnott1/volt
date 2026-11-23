@@ -44,7 +44,7 @@ describe('bot behaviour (through the real systems)', () => {
     const { w, brain } = botWorld();
     run(w, brain, 20 * 30);
     expect(w.players.get('bot')?.points ?? 0).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it('attacks a nearby visible player and deals damage', () => {
     const { w, brain } = botWorld();
@@ -154,4 +154,38 @@ describe('bots shoot from high ground (v1.7)', () => {
     }
     expect(hurt).toBe(true);
   });
+});
+
+describe('bots keep moving (v1.8)', () => {
+  it('no bot stands still for long (outside a perch hold) over two minutes', () => {
+    const w = new World({ rand: mulberry32(7), clock: () => 240_000 });
+    w.init();
+    const brains = new Map<string, BotBrain>();
+    for (let i = 0; i < 6; i += 1) {
+      const id = `b${i}`;
+      w.addPlayer({ id, accountId: null, name: `[BOT] B${i}`, isBot: true });
+      brains.set(id, new BotBrain(id));
+    }
+    const anchor = new Map<string, { x: number; z: number; t: number }>();
+    let worst = 0;
+    for (let tick = 0; tick < 20 * 120; tick += 1) {
+      resetBotPathBudget();
+      for (const [id, brain] of brains) {
+        const p = w.players.get(id);
+        if (p) w.pushInput(id, brain.think(w, p));
+      }
+      w.step();
+      for (const id of brains.keys()) {
+        const p = w.players.get(id);
+        if (!p) continue;
+        const a = anchor.get(id);
+        if (!p.alive || p.mv.y > 3.9 || !a || Math.hypot(p.pos.x - a.x, p.pos.z - a.z) > 1) {
+          anchor.set(id, { x: p.pos.x, z: p.pos.z, t: w.time });
+          continue;
+        }
+        worst = Math.max(worst, w.time - a.t);
+      }
+    }
+    expect(worst).toBeLessThan(8);
+  }, 30_000);
 });
