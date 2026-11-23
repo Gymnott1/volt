@@ -189,6 +189,9 @@ export interface SimGrenade {
   z0: number;
   x1: number;
   z1: number;
+  /** Thrower's feet height and the landing height (roofs). */
+  y0: number;
+  y1: number;
   t0: number;
   flight: number;
   explodeAt: number;

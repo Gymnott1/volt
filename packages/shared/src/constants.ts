@@ -31,10 +31,20 @@ export const STAMINA_REGEN_DELAY = 0.8;
 export const JUMP_DURATION = 0.62;
 export const JUMP_HEIGHT = 1.1;
 export const JUMP_COOLDOWN = 0.15;
-/** Props lower than this can be jumped over (benches, trash bags, hydrants). */
-export const JUMP_CLEAR_HEIGHT = 0.85;
-/** Above this height a jumping player can't be hit by melee. */
+/** Gravity (m/s²) and take-off speed (m/s) giving the 1.1 m, 0.62 s jump above. */
+export const GRAVITY = (2 * JUMP_HEIGHT) / (JUMP_DURATION / 2) ** 2;
+export const JUMP_VELOCITY = (GRAVITY * JUMP_DURATION) / 2;
+/** Height you walk up onto without jumping (kerbs, tops of things you stand next to). */
+export const STEP_UP = 0.3;
+/** Mid-jump you can climb onto anything whose top is within this of your feet (cars, dumpsters, crates). */
+export const MANTLE_REACH = 0.75;
+/** Melee only connects when the target's feet are less than this above yours (jumping dodges)… */
 export const JUMP_MELEE_IMMUNE_HEIGHT = 0.55;
+/** …and less than this below yours (you can't punch someone from a car roof). */
+export const MELEE_REACH_DOWN = 0.7;
+/** Shot heights above the feet: where guns fire from, and where they aim at. */
+export const EYE_HEIGHT = 1.3;
+export const CHEST_HEIGHT = 1.1;
 export const ROLL_DURATION = 0.45;
 export const ROLL_SPEED = 11;
 export const ROLL_STAMINA = 30;

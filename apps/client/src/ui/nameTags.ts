@@ -23,6 +23,8 @@ export class NameTags {
     visible: boolean,
     isBot: boolean,
     camera: THREE.Camera,
+    /** Feet height (players standing on cars). */
+    y = 0,
   ): void {
     let tag = this.tags.get(id);
     if (!tag) {
@@ -35,7 +37,7 @@ export class NameTags {
     }
     if (tag.name.textContent !== name) tag.name.textContent = name;
     tag.node.classList.toggle('bot', isBot);
-    v.set(x, 2.25, z).project(camera);
+    v.set(x, 2.25 + y, z).project(camera);
     const onScreen = visible && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
     tag.node.style.display = onScreen ? '' : 'none';
     if (!onScreen) return;

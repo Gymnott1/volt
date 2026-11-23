@@ -13,6 +13,9 @@ export class PlayerState extends Schema {
   declare accent: number;
   declare x: number;
   declare z: number;
+  /** Feet height + vertical speed (standing on cars, jumping, falling). */
+  declare y: number;
+  declare vy: number;
   declare aim: number;
   declare hp: number;
   declare armor: number;
@@ -75,6 +78,8 @@ export class PlayerState extends Schema {
     this.accent = 0;
     this.x = 0;
     this.z = 0;
+    this.y = 0;
+    this.vy = 0;
     this.aim = 0;
     this.hp = 100;
     this.armor = 0;
@@ -126,6 +131,8 @@ defineTypes(PlayerState, {
   accent: 'uint8',
   x: 'float32',
   z: 'float32',
+  y: 'float32',
+  vy: 'float32',
   aim: 'float32',
   hp: 'uint8',
   armor: 'uint8',
@@ -266,6 +273,8 @@ export class GrenadeState extends Schema {
   declare z0: number;
   declare x1: number;
   declare z1: number;
+  declare y0: number;
+  declare y1: number;
   declare t0: number;
   declare flight: number;
   declare explodeAt: number;
@@ -276,6 +285,8 @@ export class GrenadeState extends Schema {
     this.z0 = 0;
     this.x1 = 0;
     this.z1 = 0;
+    this.y0 = 0;
+    this.y1 = 0;
     this.t0 = 0;
     this.flight = 0;
     this.explodeAt = 0;
@@ -286,6 +297,8 @@ defineTypes(GrenadeState, {
   z0: 'float32',
   x1: 'float32',
   z1: 'float32',
+  y0: 'float32',
+  y1: 'float32',
   t0: 'float64',
   flight: 'float32',
   explodeAt: 'float64',

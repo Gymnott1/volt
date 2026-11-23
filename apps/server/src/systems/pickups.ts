@@ -126,7 +126,8 @@ export function updateItems(world: ItemWorld): void {
 }
 
 function inReach(p: SimPlayer, it: SimItem): boolean {
-  return it.active && distSq(p.pos, it) <= ITEM_PICKUP_RADIUS * ITEM_PICKUP_RADIUS;
+  // Pickups sit on the street: no grabbing them from a car roof.
+  return it.active && p.mv.y <= 1 && distSq(p.pos, it) <= ITEM_PICKUP_RADIUS * ITEM_PICKUP_RADIUS;
 }
 
 function consume(world: ItemWorld, it: SimItem, respawn: number): void {

@@ -1,5 +1,13 @@
 /** World collision + line of sight against the shared map geometry. */
-import { INTERIOR, SHOT_BOXES, SHOT_CIRCLES, SOLID_BOXES, SOLID_CIRCLES } from './map.js';
+import {
+  INTERIOR,
+  SHOT_BOXES,
+  SHOT_CIRCLES,
+  SOLID_BOXES,
+  SOLID_CIRCLES,
+  type BoxProp,
+  type RoundProp,
+} from './map.js';
 import type { Aabb, Circle, Vec2 } from './math.js';
 import { clamp, resolveCircleAabb, resolveCircleCircle, segmentAabb, segmentCircle } from './math.js';
 
@@ -161,4 +169,106 @@ export function raycastWorld(from: Vec2, to: Vec2, world: CollisionWorld = SHOT_
 /** True when nothing that blocks shots lies between a and b. */
 export function hasLineOfSight(a: Vec2, b: Vec2, world: CollisionWorld = SHOT_WORLD): boolean {
   return raycastWorld(a, b, world) === null;
+}
+
+// --- Height (v1.2: standing on cars, crates, dumpsters…) --------------------------
+
+const solidBoxes: readonly BoxProp[] = SOLID_BOXES;
+const solidCircles: readonly RoundProp[] = SOLID_CIRCLES;
+/** Distinct prop heights, ascending. */
+const LEVELS = [...new Set([...solidBoxes, ...solidCircles].map((p) => p.height))].sort((a, b) => a - b);
+const levelWorlds = new Map<number, CollisionWorld>();
+
+/**
+ * Collision world for something whose step-over height is `top` (feet + step): props no taller
+ * than `top` don't block (you're on or above them). Cached per height level.
+ */
+export function worldAbove(top: number): CollisionWorld {
+  let level = -1;
+  for (const h of LEVELS) if (h <= top) level = h;
+  if (level < 0) return ARENA_WORLD;
+  let w = levelWorlds.get(level);
+  if (!w) {
+    w = {
+      boxes: solidBoxes.filter((b) => b.height > level),
+      circles: solidCircles.filter((c) => c.height > level),
+      bounds: INTERIOR,
+    };
+    levelWorlds.set(level, w);
+  }
+  return w;
+}
+
+/** Highest walkable top under point p (its center over the prop) that is at most `maxTop`; 0 = street. */
+export function floorAt(p: Vec2, maxTop: number): number {
+  let floor = 0;
+  for (const b of solidBoxes) {
+    if (
+      b.height <= maxTop &&
+      b.height > floor &&
+      p.x >= b.minX &&
+      p.x <= b.maxX &&
+      p.z >= b.minZ &&
+      p.z <= b.maxZ
+    ) {
+      floor = b.height;
+    }
+  }
+  for (const c of solidCircles) {
+    if (c.height <= maxTop && c.height > floor && (p.x - c.x) ** 2 + (p.z - c.z) ** 2 <= c.r * c.r) {
+      floor = c.height;
+    }
+  }
+  return floor;
+}
+
+/** A prop you can climb onto from height `y` (top between y + step and y + reach) next to p. */
+export function mantleTarget(p: Vec2, r: number, y: number, step: number, reach: number): BoxProp | null {
+  let best: BoxProp | null = null;
+  for (const b of solidBoxes) {
+    if (b.height <= y + step || b.height > y + reach) continue;
+    if (p.x < b.minX - r || p.x > b.maxX + r || p.z < b.minZ - r || p.z > b.maxZ + r) continue;
+    if (!best || b.height < best.height) best = b;
+  }
+  return best;
+}
+
+/**
+ * Height-aware line of sight between two points at heights ha / hb (e.g. eye and chest): a prop
+ * only blocks if the line passes below its top where it crosses the prop. Lets players on cars
+ * shoot over them and be shot while standing on them.
+ */
+export function blockedBetween(a: Vec2, ha: number, b: Vec2, hb: number): boolean {
+  const lineAt = (t: number): number => ha + (hb - ha) * t;
+  for (const box of SHOT_BOXES) {
+    const t0 = segmentAabb(a, b, box);
+    if (t0 === null) continue;
+    const t1 = segmentAabb(b, a, box);
+    const exit = t1 === null ? 1 : 1 - t1;
+    if (Math.min(lineAt(t0), lineAt(exit)) < box.height) return true;
+  }
+  for (const c of SHOT_CIRCLES) {
+    const t0 = segmentCircle(a, b, c);
+    if (t0 === null) continue;
+    const t1 = segmentCircle(b, a, c);
+    const exit = t1 === null ? 1 : 1 - t1;
+    if (Math.min(lineAt(t0), lineAt(exit)) < c.height) return true;
+  }
+  return false;
+}
+
+/** Like raycastWorld, but only geometry taller than `height` stops the ray (shots fired from up high). */
+export function raycastAbove(from: Vec2, to: Vec2, height: number): number | null {
+  let best: number | null = null;
+  for (const b of SHOT_BOXES) {
+    if (b.height <= height) continue;
+    const t = segmentAabb(from, to, b);
+    if (t !== null && (best === null || t < best)) best = t;
+  }
+  for (const c of SHOT_CIRCLES) {
+    if (c.height <= height) continue;
+    const t = segmentCircle(from, to, c);
+    if (t !== null && (best === null || t < best)) best = t;
+  }
+  return best;
 }

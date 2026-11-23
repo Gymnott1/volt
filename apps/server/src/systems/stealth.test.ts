@@ -188,7 +188,7 @@ describe('dumpsters', () => {
     tick(w, { b: { jump: true } });
     expect(b.dumpsterId).toBeNull();
     expect(useDumpster(w, b, w.time + 1)).toBeNull();
-    b.mv = { ...b.mv, jumpT: -1 };
+    b.mv = { ...b.mv, jumpT: -1, y: 0, vy: 0 }; // landed
     expect(useDumpster(w, b, w.time + DUMPSTER_COOLDOWN + 0.1)).toBe('enter');
   });
 

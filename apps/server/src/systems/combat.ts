@@ -4,7 +4,13 @@
  */
 import {
   ARMOR_ABSORB,
+  CHEST_HEIGHT,
+  EYE_HEIGHT,
   JUMP_MELEE_IMMUNE_HEIGHT,
+  MELEE_REACH_DOWN,
+  blockedBetween,
+  floorAt,
+  raycastAbove,
   KILL_BONUS,
   RECOIL_PATTERN,
   LAG_COMP_HISTORY_MS,
@@ -17,11 +23,8 @@ import {
   degToRad,
   dirFromAngle,
   dist,
-  hasLineOfSight,
   isInvulnerable,
-  jumpHeight,
   isInArc,
-  raycastWorld,
   segmentCircle,
   type HitEvent,
   type HitscanWeapon,
@@ -256,9 +259,18 @@ function meleeAttack(world: CombatWorld, p: SimPlayer, def: MeleeWeapon, now: nu
   const arc = degToRad(def.arcDeg);
   const reach = def.range + PLAYER_RADIUS;
   const targets = [...world.players.values()]
-    .filter((t) => t.id !== p.id && canBeHit(t, now) && jumpHeight(t.mv.jumpT) < JUMP_MELEE_IMMUNE_HEIGHT)
+    .filter((t) => {
+      if (t.id === p.id || !canBeHit(t, now)) return false;
+      const dy = t.mv.y - p.mv.y; // same level only (jumping still dodges)
+      return dy < JUMP_MELEE_IMMUNE_HEIGHT && dy > -MELEE_REACH_DOWN;
+    })
     .map((t) => ({ t, d: dist(p.pos, t.pos) }))
-    .filter(({ t, d }) => d <= reach && isInArc(p.pos, p.aim, arc, t.pos) && hasLineOfSight(p.pos, t.pos))
+    .filter(
+      ({ t, d }) =>
+        d <= reach &&
+        isInArc(p.pos, p.aim, arc, t.pos) &&
+        !blockedBetween(p.pos, p.mv.y + CHEST_HEIGHT, t.pos, t.mv.y + CHEST_HEIGHT),
+    )
     .sort((a, b) => a.d - b.d)
     .slice(0, def.maxTargets);
 
@@ -302,13 +314,18 @@ function hitscanAttack(world: CombatWorld, p: SimPlayer, def: HitscanWeapon, now
   for (const angle of pelletAngles(p.aim + deviation, def)) {
     const dir = dirFromAngle(angle);
     const to = { x: p.pos.x + dir.x * def.range, z: p.pos.z + dir.z * def.range };
-    const staticT = raycastWorld(p.pos, to) ?? 1;
+    // Height-aware: from a car roof you shoot over cars; people on roofs can be hit.
+    const eye = p.mv.y + EYE_HEIGHT;
+    const staticT = raycastAbove(p.pos, to, eye) ?? 1;
     const shield = barrierHit(world.barriers, p.pos, to);
-    const wallT = shield && shield.t < staticT ? shield.t : staticT;
+    const shieldT = shield ? shield.t : 1;
+    const wallT = Math.min(staticT, shieldT);
     let best: { id: string; t: number } | null = null;
     for (const { t, at } of targets) {
       const ht = segmentCircle(p.pos, to, { x: at.x, z: at.z, r: PLAYER_RADIUS });
-      if (ht !== null && ht < wallT && (!best || ht < best.t)) best = { id: t.id, t: ht };
+      if (ht === null || ht >= shieldT || (best && ht >= best.t)) continue;
+      if (blockedBetween(p.pos, eye, at, t.mv.y + CHEST_HEIGHT)) continue;
+      best = { id: t.id, t: ht };
     }
     const endT = best ? best.t : wallT;
     ends.push(
@@ -318,7 +335,7 @@ function hitscanAttack(world: CombatWorld, p: SimPlayer, def: HitscanWeapon, now
     if (best) {
       const d = def.range * best.t;
       damageBy.set(best.id, (damageBy.get(best.id) ?? 0) + def.damage * falloffMultiplier(def, d));
-    } else if (shield && shield.t < staticT) {
+    } else if (shield && shieldT < staticT) {
       // The shield wall takes the bullet.
       damageBarrier(world.barriers, shield.id, def.damage * falloffMultiplier(def, def.range * shield.t));
     }
@@ -355,7 +372,7 @@ export function throwGrenade(world: GrenadeWorld, p: SimPlayer, aimDist: number,
   const dist = Math.min(def.range, Math.max(def.minRange, Number.isFinite(aimDist) ? aimDist : def.minRange));
   const dir = dirFromAngle(p.aim);
   const target = { x: p.pos.x + dir.x * dist, z: p.pos.z + dir.z * dist };
-  const t = raycastWorld(p.pos, target);
+  const t = raycastAbove(p.pos, target, p.mv.y + EYE_HEIGHT);
   const travel = t === null ? dist : Math.max(0.6, dist * t - 0.45);
   p.grenades -= 1;
   p.nextThrowAt = now + def.cooldown;
@@ -369,6 +386,9 @@ export function throwGrenade(world: GrenadeWorld, p: SimPlayer, aimDist: number,
     z0: p.pos.z,
     x1: p.pos.x + dir.x * travel,
     z1: p.pos.z + dir.z * travel,
+    y0: p.mv.y,
+    // Lands on top of whatever it hits the ground on (a car roof, a crate…).
+    y1: floorAt({ x: p.pos.x + dir.x * travel, z: p.pos.z + dir.z * travel }, 20),
     t0: now,
     flight: 0.3 + travel / 20,
     explodeAt: now + def.fuse,
@@ -394,7 +414,8 @@ export function updateGrenades(world: GrenadeWorld, now: number): void {
     for (const target of [...world.players.values()]) {
       if (!canBeHit(target, now, true)) continue;
       const d = dist(at, target.pos);
-      if (d > def.radius + PLAYER_RADIUS || !hasLineOfSight(at, target.pos)) continue;
+      if (d > def.radius + PLAYER_RADIUS || Math.abs(target.mv.y - g.y1) > 2.2) continue;
+      if (blockedBetween(at, g.y1 + 0.4, target.pos, target.mv.y + CHEST_HEIGHT)) continue;
       if (barrierHit(world.barriers, at, target.pos)) continue; // a shield wall is in the way
       const k = Math.min(1, d / def.radius);
       let dmg = def.damage + (def.edgeDamage - def.damage) * k;

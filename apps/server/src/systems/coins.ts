@@ -96,7 +96,7 @@ export class CoinSystem {
 
   /** Collects every coin within reach of a living player. Returns the collected coins. */
   collect(world: CoinWorld, p: SimPlayer): SimCoin[] {
-    if (!p.alive) return [];
+    if (!p.alive || p.mv.y > 1) return []; // coins lie on the street, not on car roofs
     const r = COIN_PICKUP_RADIUS;
     const r2 = r * r;
     const px = p.pos.x;

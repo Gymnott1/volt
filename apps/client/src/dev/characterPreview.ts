@@ -63,6 +63,7 @@ export async function characterPreview(): Promise<void> {
         protected: false,
         weapon: w,
         height: 0,
+        airborne: false,
         rolling: false,
         sprinting: false,
         reloading: false,

@@ -3,7 +3,9 @@ import {
   MAX_INPUT_QUEUE,
   PLAYER_RADIUS,
   TICK_DT,
+  STEP_UP,
   initialMover,
+  worldAbove,
   isCrouching,
   isSprinting,
   moveCircle,
@@ -95,6 +97,6 @@ export function applyKnockback(p: SimPlayer): void {
   const fraction = Math.min(1, TICK_DT / KNOCKBACK_TIME);
   const sx = k.x * fraction;
   const sz = k.z * fraction;
-  p.pos = moveCircle(p.pos, PLAYER_RADIUS, sx, sz);
+  p.pos = moveCircle(p.pos, PLAYER_RADIUS, sx, sz, worldAbove(p.mv.y + STEP_UP));
   p.knockback = { x: k.x - sx, z: k.z - sz };
 }

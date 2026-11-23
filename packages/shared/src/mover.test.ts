@@ -16,7 +16,6 @@ import {
   initialMover,
   isCrouching,
   isInvulnerable,
-  jumpHeight,
   stepMover,
   type MoverInput,
   type MoverState,
@@ -88,36 +87,57 @@ describe('mover: sprint', () => {
   });
 });
 
-describe('mover: jump', () => {
-  it('follows a parabola and lands after JUMP_DURATION', () => {
-    expect(jumpHeight(JUMP_DURATION / 2)).toBeCloseTo(JUMP_HEIGHT);
+describe('mover: jump and climb', () => {
+  it('jumps about JUMP_HEIGHT high and lands after about JUMP_DURATION', () => {
     let s = run(initialMover(-12, 0), { jump: true }, 1);
     expect(s.jumpT).toBeGreaterThanOrEqual(0);
-    s = run(s, {}, Math.ceil(JUMP_DURATION / TICK_DT) + 1);
-    expect(s.jumpT).toBe(-1);
+    let peak = s.y;
+    let ticks = 1;
+    while (s.jumpT >= 0 && ticks < 40) {
+      s = run(s, {}, 1);
+      peak = Math.max(peak, s.y);
+      ticks += 1;
+    }
+    expect(peak).toBeGreaterThan(JUMP_HEIGHT * 0.85);
+    expect(peak).toBeLessThan(JUMP_HEIGHT * 1.15);
+    expect(Math.abs(ticks * TICK_DT - JUMP_DURATION)).toBeLessThanOrEqual(TICK_DT * 2);
+    expect(s.y).toBe(0);
   });
   it('cannot double-jump', () => {
     const s = run(initialMover(-12, 0), { jump: true }, 1);
-    const t = s.jumpT;
     const s2 = run(s, { jump: true }, 1);
-    expect(s2.jumpT).toBeCloseTo(t + TICK_DT);
+    expect(s2.vy).toBeLessThan(s.vy); // still falling back, no second take-off
   });
-  it('clears a low bench but not a car', () => {
+  it('gets over a low bench with a jump', () => {
     const bench = BOX_PROPS.find((b) => b.kind === 'bench' && b.maxX - b.minX > 1);
-    const car = BOX_PROPS.find((b) => b.kind === 'car' && b.maxX - b.minX > 3);
-    if (!bench || !car) throw new Error('map props missing');
-    // Approach the bench from the north, jump, keep running south.
+    if (!bench) throw new Error('bench');
     const bx = (bench.minX + bench.maxX) / 2;
     let s = initialMover(bx, bench.minZ - 1.0);
     s = run(s, { moveZ: 1, jump: true }, 1);
-    s = run(s, { moveZ: 1 }, 14);
+    s = run(s, { moveZ: 1 }, 30);
     expect(s.z).toBeGreaterThan(bench.maxZ);
-    // Same against a car: blocked.
+    expect(s.y).toBe(0);
+  });
+  it('a car blocks you on foot, but a jump climbs onto its roof; walking off drops you', () => {
+    const car = BOX_PROPS.find((b) => b.kind === 'car' && b.maxX - b.minX > 3);
+    if (!car) throw new Error('car');
     const cx = (car.minX + car.maxX) / 2;
-    let c = initialMover(cx, car.minZ - 1.0);
-    c = run(c, { moveZ: 1, jump: true }, 1);
-    c = run(c, { moveZ: 1 }, 14);
-    expect(c.z).toBeLessThan(car.minZ);
+    // On foot: blocked.
+    const walk = run(initialMover(cx, car.minZ - 1.0), { moveZ: 1 }, 20);
+    expect(walk.z).toBeLessThan(car.minZ);
+    // Jump into it: on the roof.
+    let s = run(initialMover(cx, car.minZ - 0.8), { moveZ: 1, jump: true }, 1);
+    let onRoof = false;
+    for (let i = 0; i < 20 && !onRoof; i += 1) {
+      s = run(s, { moveZ: 0.4 }, 1);
+      onRoof = s.jumpT < 0 && s.y === car.height;
+    }
+    expect(onRoof).toBe(true);
+    expect(s.z).toBeGreaterThan(car.minZ);
+    // Keep walking: off the far side, back on the street.
+    s = run(s, { moveZ: 1 }, 30);
+    expect(s.z).toBeGreaterThan(car.maxZ);
+    expect(s.y).toBe(0);
   });
 });
 

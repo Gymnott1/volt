@@ -6,9 +6,10 @@ interface Snapshot {
   x: number;
   z: number;
   aim: number;
-  /** Jump height (m) and roll flag at this snapshot. */
+  /** Feet height (m), roll flag and airborne flag at this snapshot. */
   h: number;
   roll: boolean;
+  air: boolean;
 }
 
 export interface Sample {
@@ -17,6 +18,7 @@ export interface Sample {
   aim: number;
   h: number;
   roll: boolean;
+  air: boolean;
 }
 
 const MAX_SNAPSHOTS = 32;
@@ -26,8 +28,8 @@ const TELEPORT_DISTANCE = 4;
 export class SnapshotBuffer {
   private snaps: Snapshot[] = [];
 
-  push(t: number, x: number, z: number, aim: number, h = 0, roll = false): void {
-    this.snaps.push({ t, x, z, aim, h, roll });
+  push(t: number, x: number, z: number, aim: number, h = 0, roll = false, air = false): void {
+    this.snaps.push({ t, x, z, aim, h, roll, air });
     if (this.snaps.length > MAX_SNAPSHOTS) this.snaps.shift();
   }
 
@@ -38,7 +40,7 @@ export class SnapshotBuffer {
     const first = s[0];
     if (!first) return null;
     if (renderTime <= first.t)
-      return { x: first.x, z: first.z, aim: first.aim, h: first.h, roll: first.roll };
+      return { x: first.x, z: first.z, aim: first.aim, h: first.h, roll: first.roll, air: first.air };
     for (let i = s.length - 1; i >= 1; i -= 1) {
       const a = s[i - 1];
       const b = s[i];
@@ -53,10 +55,11 @@ export class SnapshotBuffer {
           aim: lerpAngle(a.aim, b.aim, k),
           h: lerp(a.h, b.h, k),
           roll: k < 0.5 ? a.roll : b.roll,
+          air: k < 0.5 ? a.air : b.air,
         };
       }
     }
     const last = s[s.length - 1];
-    return last ? { x: last.x, z: last.z, aim: last.aim, h: last.h, roll: last.roll } : null;
+    return last ? { x: last.x, z: last.z, aim: last.aim, h: last.h, roll: last.roll, air: last.air } : null;
   }
 }

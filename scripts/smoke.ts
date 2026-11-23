@@ -4,6 +4,7 @@
  * Joins two headless clients and checks the Phase-1+ acceptance criteria and anti-cheat basics.
  */
 import {
+  BOX_PROPS,
   DUMPSTERS,
   PICKUP_PADS,
   PLAYER_RADIUS,
@@ -391,6 +392,39 @@ async function main(): Promise<void> {
     await wait(300);
     const after = b.state.players.get(b.sessionId) as unknown as { slot: string; weapon: string } | undefined;
     check(after?.slot === 'fists' && after.weapon === 'fists', `slot 1 switches to fists (${after?.slot})`);
+    seq = seqN.v;
+  }
+
+  console.log('Climbing (stand on a car roof)');
+  {
+    const seqN = { v: seq };
+    const self = b.state.players.get(b.sessionId);
+    const cars = BOX_PROPS.filter((p) => p.kind === 'car' && p.maxX - p.minX > 3);
+    cars.sort(
+      (c1, c2) =>
+        Math.hypot((c1.minX + c1.maxX) / 2 - (self?.x ?? 0), c1.minZ - (self?.z ?? 0)) -
+        Math.hypot((c2.minX + c2.maxX) / 2 - (self?.x ?? 0), c2.minZ - (self?.z ?? 0)),
+    );
+    let onRoof = false;
+    for (const car of cars.slice(0, 4)) {
+      const spot = { x: (car.minX + car.maxX) / 2, z: car.minZ - 0.9 };
+      if (!isPositionFree(spot, PLAYER_RADIUS)) continue;
+      if (!(await walkTo(b, spot, 0.3, seqN, 30_000))) continue;
+      seqN.v += 1;
+      b.send('input', input(seqN.v, 0, 1, { jump: true }));
+      for (let i = 0; i < 10; i += 1) {
+        seqN.v += 1;
+        b.send('input', input(seqN.v, 0, 0.4));
+        await wait(50);
+      }
+      await wait(400);
+      const me = b.state.players.get(b.sessionId) as unknown as { y: number } | undefined;
+      if ((me?.y ?? 0) > 1.4) {
+        onRoof = true;
+        break;
+      }
+    }
+    check(onRoof, 'jumping into a parked car climbs onto its roof');
     seq = seqN.v;
   }
 

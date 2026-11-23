@@ -40,6 +40,7 @@ export function renderCharacterThumbs(ctx: SceneContext, models: ModelLibrary): 
       protected: false,
       weapon: 'fists',
       height: 0,
+      airborne: false,
       rolling: false,
       sprinting: false,
       reloading: false,

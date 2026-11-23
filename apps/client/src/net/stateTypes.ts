@@ -15,6 +15,9 @@ export interface PlayerView {
   accent: number;
   x: number;
   z: number;
+  /** Feet height + vertical speed (cars, jumps). */
+  y: number;
+  vy: number;
   aim: number;
   hp: number;
   armor: number;
@@ -67,6 +70,8 @@ export interface GrenadeView {
   z0: number;
   x1: number;
   z1: number;
+  y0: number;
+  y1: number;
   t0: number;
   flight: number;
   explodeAt: number;
@@ -77,6 +82,8 @@ export function moverFromView(p: PlayerView): MoverState {
   return {
     x: p.x,
     z: p.z,
+    y: p.y,
+    vy: p.vy,
     stamina: p.stamina,
     jumpT: p.jumpT,
     jumpCd: p.jumpCd,

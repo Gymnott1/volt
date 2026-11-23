@@ -157,7 +157,8 @@ describe('jump & roll in combat', () => {
   });
   it('melee misses a player high in a jump', () => {
     const { w, a, b } = arena();
-    b.mv.jumpT = 0.31; // apex
+    b.mv.jumpT = 0.31; // apex of a jump
+    b.mv.y = 1.1;
     tryAttack(w, a, w.time);
     expect(b.hp).toBe(MAX_HP);
   });
@@ -165,6 +166,38 @@ describe('jump & roll in combat', () => {
     const { w, a } = arena();
     a.mv.rollT = 0.1;
     expect(tryAttack(w, a, w.time)).toBe(false);
+  });
+});
+
+describe('heights (standing on cars)', () => {
+  // Parked car at x -17..-13, z -3.75..-1.45, 1.5 m tall.
+  it('a player on a car roof can be shot from the street', () => {
+    const { w, a, b } = arena();
+    arm(a, 'pistol');
+    a.pos = { x: -15, z: -6.5 };
+    a.aim = Math.PI / 2;
+    b.pos = { x: -15, z: -2.6 };
+    b.mv.y = 1.5;
+    tryAttack(w, a, w.time);
+    expect(b.hp).toBeLessThan(MAX_HP);
+  });
+  it('the same car still covers someone behind it on the street', () => {
+    const { w, a, b } = arena();
+    arm(a, 'pistol');
+    a.pos = { x: -15, z: -6.5 };
+    a.aim = Math.PI / 2;
+    b.pos = { x: -15, z: 0 };
+    tryAttack(w, a, w.time);
+    expect(b.hp).toBe(MAX_HP);
+  });
+  it("you can't punch down from a car roof", () => {
+    const { w, a, b } = arena();
+    a.pos = { x: -15, z: -1.7 };
+    a.mv.y = 1.5;
+    a.aim = Math.PI / 2;
+    b.pos = { x: -15, z: -0.9 };
+    tryAttack(w, a, w.time);
+    expect(b.hp).toBe(MAX_HP);
   });
 });
 

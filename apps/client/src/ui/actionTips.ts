@@ -86,7 +86,7 @@ const TIPS: Tip[] = [
     learnAfter: 2,
   },
   { id: 'grenade', action: 'grenade', text: 'Throw grenade', when: (c) => c.grenades > 0, learnAfter: 2 },
-  { id: 'jump', action: 'jump', text: 'Jump over low cover', when: (c) => c.elapsed > 12, learnAfter: 2 },
+  { id: 'jump', action: 'jump', text: 'Jump — climb onto cars', when: (c) => c.elapsed > 12, learnAfter: 2 },
   {
     id: 'sneak',
     action: 'crouch',

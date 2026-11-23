@@ -1,15 +1,19 @@
 /**
- * Player movement state machine (walk / sprint / jump / roll), shared so client prediction runs
- * exactly the same code as the server. Pure: (state, input, dt) → new state.
+ * Player movement state machine (walk / sprint / crouch / jump / roll / climb), shared so client
+ * prediction runs exactly the same code as the server. Pure: (state, input, dt) → new state.
+ *
+ * Height (v1.2): players have feet height `y` and vertical speed `vy`. Jumping is real physics
+ * (same 1.1 m / 0.62 s arc as before); you can stand on the tops of props, walk off edges and fall,
+ * and mid-jump you climb ("mantle") onto anything whose top is within MANTLE_REACH of your feet —
+ * cars, dumpsters, crates, the fountain. Props you're above don't block you.
  */
-import { ARENA_WORLD, moveCircle, type CollisionWorld } from './collision.js';
-import { INTERIOR, SOLID_BOXES, SOLID_CIRCLES } from './map.js';
+import { floorAt, mantleTarget, moveCircle, worldAbove } from './collision.js';
 import {
   CROUCH_SPEED,
-  JUMP_CLEAR_HEIGHT,
+  GRAVITY,
   JUMP_COOLDOWN,
-  JUMP_DURATION,
-  JUMP_HEIGHT,
+  JUMP_VELOCITY,
+  MANTLE_REACH,
   MOVE_ACCEL,
   MOVE_DECEL,
   MOVE_SPEED,
@@ -25,14 +29,19 @@ import {
   STAMINA_MAX,
   STAMINA_REGEN,
   STAMINA_REGEN_DELAY,
+  STEP_UP,
 } from './constants.js';
 import { dirFromAngle, sanitizeMoveVector } from './math.js';
 
 export interface MoverState {
   x: number;
   z: number;
+  /** Feet height (0 = street; e.g. 1.5 standing on a car). */
+  y: number;
+  /** Vertical speed (m/s, up is positive). */
+  vy: number;
   stamina: number;
-  /** Seconds since the jump started; -1 when on the ground. */
+  /** Seconds airborne (jumping or falling); -1 when standing on something. */
   jumpT: number;
   jumpCd: number;
   /** Seconds since the roll started; -1 when not rolling. */
@@ -42,7 +51,7 @@ export interface MoverState {
   rollCd: number;
   /** Seconds since stamina was last spent (regen starts after STAMINA_REGEN_DELAY). */
   restT: number;
-  /** Current velocity (m/s) — movement has momentum (accelerates / decelerates smoothly). */
+  /** Current horizontal velocity (m/s) — movement has momentum. */
   vx: number;
   vz: number;
 }
@@ -60,17 +69,12 @@ export interface MoverInput {
   crouch: boolean;
 }
 
-/** Collision world while high in the air: low props (benches, trash, hydrants) are ignored. */
-export const AIR_WORLD: CollisionWorld = {
-  boxes: SOLID_BOXES.filter((b) => b.height > JUMP_CLEAR_HEIGHT),
-  circles: SOLID_CIRCLES.filter((c) => c.height > JUMP_CLEAR_HEIGHT),
-  bounds: INTERIOR,
-};
-
 export function initialMover(x: number, z: number): MoverState {
   return {
     x,
     z,
+    y: 0,
+    vy: 0,
     stamina: STAMINA_MAX,
     jumpT: -1,
     jumpCd: 0,
@@ -84,11 +88,8 @@ export function initialMover(x: number, z: number): MoverState {
   };
 }
 
-/** Height of a jump `t` seconds in (parabola, 0 at both ends). */
-export function jumpHeight(jumpT: number): number {
-  if (jumpT < 0 || jumpT >= JUMP_DURATION) return 0;
-  const k = jumpT / JUMP_DURATION;
-  return 4 * JUMP_HEIGHT * k * (1 - k);
+export function isAirborne(s: MoverState): boolean {
+  return s.jumpT >= 0;
 }
 
 export function isRolling(s: MoverState): boolean {
@@ -101,21 +102,14 @@ export function isInvulnerable(s: MoverState): boolean {
 
 /**
  * Advances the mover by one step. `slowed` = attacking / reloading (no sprint, slower walk).
- * Rolls and jumps only start on a press, and only when allowed (grounded, cooldowns, stamina),
- * so spamming the buttons can't do more than the rules permit.
+ * Rolls and jumps only start on a press, and only when allowed (on the ground, cooldowns,
+ * stamina), so spamming the buttons can't do more than the rules permit.
  */
 export function stepMover(prev: MoverState, input: MoverInput, slowed: boolean, dt: number): MoverState {
   const s: MoverState = { ...prev };
   // Timers.
   s.jumpCd = Math.max(0, s.jumpCd - dt);
   s.rollCd = Math.max(0, s.rollCd - dt);
-  if (s.jumpT >= 0) {
-    s.jumpT += dt;
-    if (s.jumpT >= JUMP_DURATION - 1e-6) {
-      s.jumpT = -1;
-      s.jumpCd = JUMP_COOLDOWN;
-    }
-  }
   if (s.rollT >= 0) {
     s.rollT += dt;
     if (s.rollT >= ROLL_DURATION - 1e-6) s.rollT = -1;
@@ -123,9 +117,10 @@ export function stepMover(prev: MoverState, input: MoverInput, slowed: boolean, 
 
   const move = sanitizeMoveVector(input.moveX, input.moveZ);
   const moving = move.x !== 0 || move.z !== 0;
+  const grounded = s.jumpT < 0;
 
   // Starts.
-  if (input.roll && s.rollT < 0 && s.jumpT < 0 && s.rollCd <= 0 && s.stamina >= ROLL_STAMINA) {
+  if (input.roll && s.rollT < 0 && grounded && s.rollCd <= 0 && s.stamina >= ROLL_STAMINA) {
     const dir = moving ? move : dirFromAngle(input.aim);
     const len = Math.hypot(dir.x, dir.z) || 1;
     s.rollT = 0;
@@ -135,9 +130,12 @@ export function stepMover(prev: MoverState, input: MoverInput, slowed: boolean, 
     s.stamina -= ROLL_STAMINA;
     s.restT = 0;
   }
-  if (input.jump && s.jumpT < 0 && s.rollT < 0 && s.jumpCd <= 0) s.jumpT = 0;
+  if (input.jump && grounded && s.rollT < 0 && s.jumpCd <= 0) {
+    s.jumpT = 0;
+    s.vy = JUMP_VELOCITY;
+  }
 
-  // Velocity: rolls set it directly; walking/sprinting accelerates toward the target.
+  // Horizontal velocity: rolls set it directly; walking/sprinting accelerates toward the target.
   let tx = 0;
   let tz = 0;
   let sprinting = false;
@@ -185,22 +183,54 @@ export function stepMover(prev: MoverState, input: MoverInput, slowed: boolean, 
     if (s.restT >= STAMINA_REGEN_DELAY) s.stamina = Math.min(STAMINA_MAX, s.stamina + STAMINA_REGEN * dt);
   }
 
-  // Move with collision (low props don't block while high in the air).
+  // Horizontal move: only props taller than feet + step block you.
   if (vx !== 0 || vz !== 0) {
-    const world: CollisionWorld = jumpHeight(s.jumpT) > JUMP_CLEAR_HEIGHT * 0.5 ? AIR_WORLD : ARENA_WORLD;
-    const p = moveCircle({ x: s.x, z: s.z }, PLAYER_RADIUS, vx * dt, vz * dt, world);
-    // Blocked by a wall → lose that part of the velocity (no speed build-up against walls).
-    if (s.rollT < 0) {
-      s.vx = (p.x - s.x) / dt;
-      s.vz = (p.z - s.z) / dt;
+    const wantX = s.x + vx * dt;
+    const wantZ = s.z + vz * dt;
+    const p = moveCircle({ x: s.x, z: s.z }, PLAYER_RADIUS, vx * dt, vz * dt, worldAbove(s.y + STEP_UP));
+    const blocked = Math.hypot(wantX - p.x, wantZ - p.z) > 1e-4;
+    // Mid-air into something you can reach the top of → climb onto it.
+    const climb =
+      blocked && s.jumpT >= 0
+        ? mantleTarget({ x: wantX, z: wantZ }, PLAYER_RADIUS, s.y, STEP_UP, MANTLE_REACH)
+        : null;
+    if (climb) {
+      const inset = 0.25;
+      s.x = Math.min(climb.maxX - inset, Math.max(climb.minX + inset, wantX + Math.sign(vx) * 0.2));
+      s.z = Math.min(climb.maxZ - inset, Math.max(climb.minZ + inset, wantZ + Math.sign(vz) * 0.2));
+      s.y = climb.height;
+      s.vy = 0;
+      s.jumpT = -1;
+      s.jumpCd = JUMP_COOLDOWN;
+    } else {
+      // Blocked by a wall → lose that part of the velocity (no speed build-up against walls).
+      if (s.rollT < 0) {
+        s.vx = (p.x - s.x) / dt;
+        s.vz = (p.z - s.z) / dt;
+      }
+      s.x = p.x;
+      s.z = p.z;
     }
-    s.x = p.x;
-    s.z = p.z;
-  } else if (s.jumpT < 0) {
-    // Landed on top of a low prop → step off it.
-    const p = moveCircle({ x: s.x, z: s.z }, PLAYER_RADIUS, 0, 0, ARENA_WORLD);
-    s.x = p.x;
-    s.z = p.z;
+  }
+
+  // Vertical: gravity while airborne; walking off an edge starts a fall.
+  const floor = floorAt({ x: s.x, z: s.z }, s.y + STEP_UP);
+  if (s.jumpT >= 0) {
+    s.jumpT += dt;
+    // Exact for constant gravity (no height lost to the 20 Hz step).
+    s.y += s.vy * dt - 0.5 * GRAVITY * dt * dt;
+    s.vy -= GRAVITY * dt;
+    if (s.y <= floor && s.vy <= 0) {
+      s.y = floor;
+      s.vy = 0;
+      s.jumpT = -1;
+      s.jumpCd = JUMP_COOLDOWN;
+    }
+  } else if (floor < s.y - 1e-3) {
+    s.jumpT = 0; // stepped off: fall
+    s.vy = 0;
+  } else {
+    s.y = floor; // small steps up / staying on top
   }
   return s;
 }

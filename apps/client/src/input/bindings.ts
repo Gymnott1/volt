@@ -47,7 +47,13 @@ export interface Binding {
 export const BINDINGS: Record<Action, Binding> = {
   move: { label: 'Move', group: 'Move', kbm: ['W A S D'], gamepad: ['LS'], touch: ['Left stick'] },
   sprint: { label: 'Sprint', group: 'Move', kbm: ['Shift'], gamepad: ['LT'], touch: ['Push stick fully'] },
-  jump: { label: 'Jump', group: 'Move', kbm: ['Space'], gamepad: ['A'], touch: ['JUMP'] },
+  jump: {
+    label: 'Jump · climb onto cars & crates',
+    group: 'Move',
+    kbm: ['Space'],
+    gamepad: ['A'],
+    touch: ['JUMP'],
+  },
   roll: { label: 'Dodge roll', group: 'Move', kbm: ['V', 'Right click'], gamepad: ['B'], touch: ['ROLL'] },
   aim: { label: 'Aim', group: 'Fight', kbm: ['Mouse'], gamepad: ['RS'], touch: ['Right stick'] },
   attack: {

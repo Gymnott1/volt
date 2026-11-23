@@ -38,8 +38,10 @@ export interface CharacterFrameState {
   alive: boolean;
   protected: boolean;
   weapon: string;
-  /** Jump height in meters (0 on the ground). */
+  /** Feet height in meters (0 on the street; e.g. 1.5 on a car roof). */
   height: number;
+  /** In the air (jumping / falling) — legs freeze mid-stride. */
+  airborne: boolean;
   rolling: boolean;
   sprinting: boolean;
   reloading: boolean;
@@ -371,7 +373,7 @@ export class CharacterView {
     this.body.visible = visible;
     this.ringMesh.visible = st.alive;
     this.setGhost(st.alive && st.stealth === 2 ? 0.5 : inDumpster ? 0.35 : 1, dt);
-    const wantCrouch = st.alive && st.crouching && !st.rolling && st.height <= 0.05 ? 1 : 0;
+    const wantCrouch = st.alive && st.crouching && !st.rolling && !st.airborne ? 1 : 0;
     this.crouchW += (wantCrouch - this.crouchW) * Math.min(1, dt * 12);
     if (this.weaponObj) this.weaponObj.visible = visible && st.alive;
     if (this.oneShot && this.time >= this.oneShot.until) this.oneShot = null;
@@ -418,7 +420,7 @@ export class CharacterView {
     if (st.rolling) {
       legs = 'roll';
       legScale = 1.6;
-    } else if (st.height > 0.05) {
+    } else if (st.airborne) {
       legs = 'run';
       legFrozen = true; // mid-stride pose while airborne
     } else if (moving) {
@@ -446,7 +448,7 @@ export class CharacterView {
     if (!this.oneShot) {
       let arms: AnimName = legs;
       let armScale = legScale;
-      if (!st.rolling && st.height <= 0.05) {
+      if (!st.rolling && !st.airborne) {
         if (cls === 'gun') {
           arms = aiming ? (moving ? 'runShoot' : 'aimGun') : moving ? 'run' : 'idleGun';
           armScale = moving ? legScale : 1;

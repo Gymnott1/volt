@@ -28,6 +28,8 @@ export function syncState(world: World, state: ArenaState): void {
     s.z0 = g.z0;
     s.x1 = g.x1;
     s.z1 = g.z1;
+    s.y0 = g.y0;
+    s.y1 = g.y1;
     s.t0 = g.t0;
     s.flight = g.flight;
     s.explodeAt = g.explodeAt;
@@ -64,6 +66,8 @@ export function syncState(world: World, state: ArenaState): void {
     // Exact positions (no rounding): the client replays its pending inputs from these.
     s.x = p.pos.x;
     s.z = p.pos.z;
+    s.y = p.mv.y;
+    s.vy = p.mv.vy;
     s.aim = q(p.aim);
     s.hp = Math.max(0, Math.ceil(p.hp));
     s.armor = Math.max(0, Math.ceil(p.armor));

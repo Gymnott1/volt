@@ -8,6 +8,7 @@ import {
   DUMPSTER_MAX_TIME,
   PLAYER_RADIUS,
   REVEAL_AFTER_ACTION,
+  STEP_UP,
   dumpsterNear,
   hedgeAt,
   type InputMessage,
@@ -69,7 +70,7 @@ export type DumpsterAction = 'enter' | 'search' | null;
  * and flush out whoever is hiding inside. The server checks the distance, never the client.
  */
 export function useDumpster(world: HidingWorld, p: SimPlayer, now: number): DumpsterAction {
-  if (!p.alive || p.dumpsterId || p.mv.jumpT >= 0 || p.mv.rollT >= 0) return null;
+  if (!p.alive || p.dumpsterId || p.mv.jumpT >= 0 || p.mv.rollT >= 0 || p.mv.y > STEP_UP) return null;
   const d = dumpsterNear(p.pos, PLAYER_RADIUS);
   if (!d) return null;
   const occupant = dumpsterOccupant(world, d.id);

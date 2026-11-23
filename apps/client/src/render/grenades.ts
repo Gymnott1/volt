@@ -43,7 +43,9 @@ export class GrenadeRenderer {
       const k = Math.min(1, g.flight > 0 ? t / g.flight : 1);
       const dist = Math.hypot(g.x1 - g.x0, g.z1 - g.z0);
       const h = 4 * (ARC_HEIGHT * Math.min(1, dist / 10) + 0.4) * k * (1 - k);
-      e.obj.position.set(g.x0 + (g.x1 - g.x0) * k, 0.12 + h, g.z0 + (g.z1 - g.z0) * k);
+      // From the thrower's hand height to the landing height (car roofs etc.).
+      const base = (g.y0 + 1.2) * (1 - k) + g.y1 * k;
+      e.obj.position.set(g.x0 + (g.x1 - g.x0) * k, 0.12 + base + h, g.z0 + (g.z1 - g.z0) * k);
       e.obj.rotation.set(time * 9 * (1 - k), time * 4 * (1 - k), 0);
       const left = g.explodeAt - serverTime;
       e.light.visible = Math.floor(time * (left < 0.6 ? 16 : 6)) % 2 === 0;

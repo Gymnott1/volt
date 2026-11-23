@@ -19,7 +19,6 @@ import {
   MAX_HP,
   dumpsterNear,
   isCrouching,
-  jumpHeight,
   isWeaponId,
   slotOf,
   type HitEvent,
@@ -431,7 +430,7 @@ export class Game {
         r = { view, buffer: new SnapshotBuffer(), lastX: p.x, lastZ: p.z };
         this.remotes.set(id, r);
       }
-      r.buffer.push(now, p.x, p.z, p.aim, jumpHeight(p.jumpT), p.rollT >= 0);
+      r.buffer.push(now, p.x, p.z, p.aim, p.y, p.rollT >= 0, p.jumpT >= 0);
     });
     for (const id of [...this.remotes.keys()]) {
       if (!state.players.get(id)) {
@@ -707,7 +706,8 @@ export class Game {
         alive: me.alive,
         protected: me.protected,
         weapon: me.weapon,
-        height: me.alive ? jumpHeight(this.predictor.state.jumpT) : 0,
+        height: me.alive ? this.predictor.state.y : me.y,
+        airborne: me.alive && this.predictor.state.jumpT >= 0,
         rolling: me.alive && this.predictor.state.rollT >= 0,
         sprinting: this.localSprinting && this.predictor.state.stamina > 0,
         reloading: me.reloading,
@@ -725,7 +725,7 @@ export class Game {
       const ahead = me.alive ? Math.min(2.2, this.aimDist * 0.22) : 0;
       const looking = this.cameraRig.mode !== 'top';
       this.cameraRig.setCrouching(this.localCrouching);
-      const height = me.alive ? jumpHeight(this.predictor.state.jumpT) : 0;
+      const height = me.alive ? this.predictor.state.y : me.y;
       this.cameraRig.update(
         pos.x,
         pos.z,
@@ -745,7 +745,17 @@ export class Game {
       this.updateTips(me, pos);
       if (me.alive) this.death.hide();
       else this.death.update(me.respawnIn);
-      this.tags.update(this.localId, me.name, pos.x, pos.z, me.hp / 100, me.alive, false, camera);
+      this.tags.update(
+        this.localId,
+        me.name,
+        pos.x,
+        pos.z,
+        me.hp / 100,
+        me.alive,
+        false,
+        camera,
+        me.alive ? this.predictor.state.y : me.y,
+      );
     }
 
     // Remote players (interpolated ~100 ms in the past).
@@ -767,13 +777,14 @@ export class Game {
         protected: p.protected,
         weapon: p.weapon,
         height: s.h,
+        airborne: s.air,
         rolling: s.roll,
         sprinting: p.sprinting,
         reloading: p.reloading,
         crouching: p.crouching,
         stealth: 0,
       });
-      this.tags.update(id, p.name, s.x, s.z, p.hp / 100, p.alive, p.isBot, camera);
+      this.tags.update(id, p.name, s.x, s.z, p.hp / 100, p.alive, p.isBot, camera, s.h);
     }
 
     // World entities.

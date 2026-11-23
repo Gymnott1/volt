@@ -14,8 +14,9 @@ import {
   HEDGE_REVEAL_STILL,
   SNEAK_REVEAL_RANGE,
   VISIBILITY_HYSTERESIS,
+  EYE_HEIGHT,
+  blockedBetween,
   dist,
-  hasLineOfSight,
 } from '@street-arena/shared';
 import type { SimPlayer } from '../sim/types.js';
 
@@ -48,7 +49,7 @@ export function canSee(
   if (target.crouching) {
     return (
       dist(viewer.pos, target.pos) <= SNEAK_REVEAL_RANGE * rangeScale + margin &&
-      hasLineOfSight(viewer.pos, target.pos)
+      !blockedBetween(viewer.pos, viewer.mv.y + EYE_HEIGHT, target.pos, target.mv.y + 0.8)
     );
   }
   return true;
