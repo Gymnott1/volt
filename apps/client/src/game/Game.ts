@@ -60,6 +60,7 @@ import { BarrierRenderer } from '../render/barriers';
 import { CharacterView } from '../render/character';
 import type { DayNightLighting } from '../render/dayNight';
 import { CoinRenderer } from '../render/coins';
+import { CharacterShadows } from '../render/contactShadows';
 import { updateCutaway } from '../render/cutaway';
 import { Effects } from '../render/effects';
 import { GrenadeRenderer } from '../render/grenades';
@@ -119,7 +120,9 @@ export class Game {
   private readonly net = new NetMonitor();
   private lastNetUi = 0;
   // Targets: own code, pending requests (sent once with the next input), hunt pings, gold route.
-  private myCode = '';
+  /** Own hunt code as last reported by the server (closed = ''). */
+  private myCode = { code: '', closesAt: 0, maxHunters: 0, hunters: 0 };
+  private pendingMyCode = '';
   private pendingHunt = '';
   private pendingTrack = '';
   private huntPing: (HuntPingEvent & { at: number }) | null = null;
@@ -145,6 +148,7 @@ export class Game {
   private serverTimeAtPatch = 0;
   private patchAt = 0;
   private readonly world = new THREE.Group();
+  private readonly charShadows = new CharacterShadows();
   private readonly death = new DeathScreen();
   private readonly feedback: Feedback;
   /** Local estimate of the attack cooldown, only used to predict our own attack animation. */
@@ -173,6 +177,7 @@ export class Game {
       this.effects.group,
       this.grenades.group,
       this.barriers.group,
+      this.charShadows.mesh,
     );
     this.feedback = new Feedback({
       localId: () => this.localId,
@@ -263,7 +268,14 @@ export class Game {
     room.onMessage(ServerMsg.Throw, (e: ThrowEvent) => this.feedback.onThrow(e));
     room.onMessage(ServerMsg.Explosion, (e: ExplosionEvent) => this.feedback.onExplosion(e));
     room.onMessage(ServerMsg.You, (e: YouEvent) => {
-      this.myCode = e.code;
+      const opened = e.code !== '' && e.code !== this.myCode.code;
+      this.myCode = {
+        code: e.code,
+        closesAt: performance.now() + e.expiresIn * 1000,
+        maxHunters: e.maxHunters,
+        hunters: e.hunters,
+      };
+      if (opened) toast(`Your code ${e.code} is open for ${Math.round(e.expiresIn / 60)} min`);
     });
     room.onMessage(ServerMsg.Hunt, (e: HuntEvent) => this.onHunt(e));
     room.onMessage(ServerMsg.HuntPing, (e: HuntPingEvent) => {
@@ -291,7 +303,10 @@ export class Game {
     const name = e.name ?? 'someone';
     const text: Record<HuntEvent['kind'], string> = {
       set: `Hunting ${name} — they ping on your map`,
-      not_found: 'No player with that code in this match',
+      not_found: 'No open code like that in this match',
+      full: `${name} already has as many hunters as they allow`,
+      code_closed: `${name} closed their code — hunt over`,
+      code_expired: 'Your code closed — nobody can hunt you by code now',
       cleared: 'Hunt ended',
       hunted: `⚠ ${name} is hunting you!`,
       bounty: `Bounty! +${e.points ?? 0} for taking out ${name}`,
@@ -299,11 +314,16 @@ export class Game {
       tracked: `⚠ ${name} used a golden tracker on you`,
     };
     toast(text[e.kind]);
-    if (e.kind === 'cleared' || e.kind === 'bounty') this.huntPing = null;
+    if (e.kind === 'cleared' || e.kind === 'bounty' || e.kind === 'code_closed') this.huntPing = null;
     if (e.kind === 'hunted' || e.kind === 'tracked') this.audio.play('impact');
     else if (e.kind === 'bounty') this.audio.play('kill_confirm');
     else this.audio.play('pickup');
     this.onHuntMessage(text[e.kind]);
+  }
+
+  /** Targets panel: open your code ("<minutes>x<max hunters>") or close it ("off"). */
+  requestMyCode(value: string): void {
+    this.pendingMyCode = value;
   }
 
   /** Targets panel: hunt a player by code ('-' stops hunting). */
@@ -325,7 +345,14 @@ export class Game {
     });
     players.sort((a, b) => Number(a.isBot) - Number(b.isBot) || a.name.localeCompare(b.name));
     return {
-      myCode: this.myCode,
+      myCode: {
+        code: this.myCode.code,
+        secondsLeft: this.myCode.code
+          ? Math.max(0, Math.round((this.myCode.closesAt - performance.now()) / 1000))
+          : 0,
+        maxHunters: this.myCode.maxHunters,
+        hunters: this.myCode.hunters,
+      },
       huntName: nameOf(me.huntTargetId),
       trackers: me.trackers,
       trackName: nameOf(me.trackTargetId),
@@ -554,6 +581,7 @@ export class Game {
       barrier: s.barrier,
       dome: s.dome,
       hunt: this.pendingHunt,
+      myCode: this.pendingMyCode,
       track: this.pendingTrack,
       throw: s.throw,
       drop: s.drop,
@@ -561,6 +589,7 @@ export class Game {
       aimDist: Math.round(this.aimDist * 100) / 100,
     };
     this.pendingHunt = '';
+    this.pendingMyCode = '';
     this.pendingTrack = '';
     this.localSprinting = s.sprint && (s.moveX !== 0 || s.moveZ !== 0);
     // Count uses (presses, not holds) so teaching tips can retire.
@@ -694,6 +723,7 @@ export class Game {
     const me = this.localState();
     const camera = this.ctx.camera;
 
+    this.charShadows.begin();
     // Local player (predicted).
     if (me && this.local) {
       const alpha = Math.min(1, this.acc / STEP_MS);
@@ -736,6 +766,8 @@ export class Game {
       );
       // First person: your own body would block the view.
       this.local.root.visible = this.cameraRig.mode !== 'first' || !me.alive;
+      if (me.alive && me.stealth !== StealthLevel.Dumpster)
+        this.charShadows.add(pos.x, pos.z, height, me.stealth === StealthLevel.Hedge ? 0.4 : 1);
       // Cut-away of buildings in front of the camera only makes sense from above.
       updateCutaway(camera, looking ? null : pos);
       this.hud.updateLocal(me);
@@ -785,7 +817,9 @@ export class Game {
         stealth: 0,
       });
       this.tags.update(id, p.name, s.x, s.z, p.hp / 100, p.alive, p.isBot, camera, s.h);
+      if (p.alive) this.charShadows.add(s.x, s.z, s.h);
     }
+    this.charShadows.end();
 
     // World entities.
     const t = now / 1000;

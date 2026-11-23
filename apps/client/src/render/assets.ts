@@ -1,14 +1,28 @@
 /**
- * CC0 model loading (Quaternius characters/weapons, Kenney city/cars/props — see CREDITS.md).
- * Everything has a procedural fallback, so missing files never break the game. Files under
- * public/assets/models are discovered at build time via `virtual:asset-list`.
+ * Model loading. Base set: CC0 Quaternius characters / weapons and Kenney city / cars / props.
+ * Optional realistic set: whatever `npm run assets` listed in assets/optimized/manifest.json
+ * (vehicles, characters with Mixamo clips, props) replaces the matching base models; anything it
+ * doesn't cover keeps the base model. Everything also has a procedural fallback, so missing files
+ * never break the game. Files under public/assets are discovered at build time via
+ * `virtual:asset-list`. See CREDITS.md for licenses.
  */
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import type { PickupWeaponId } from '@street-arena/shared';
+import {
+  AssetManifestSchema,
+  PROP_ROLES,
+  VEHICLE_ROLES,
+  type AssetManifest,
+  type CharacterClip,
+  type ManifestAsset,
+  type PickupWeaponId,
+} from '@street-arena/shared';
 import assetList from 'virtual:asset-list';
+import { characterSkinMaterial, SURFACE_ROUGHNESS_ATTR, surfaceRoughness } from './characterMaterial';
 
 export type PropRole =
   | 'crate'
@@ -70,6 +84,8 @@ const WEAPON_SPECS: Record<PickupWeaponId, WeaponSpec> = {
 
 /** Animation clips used by characters (Quaternius "Ultimate Modular" rig, shared by all variants). */
 export const ANIM_CLIPS = {
+  swing: 'Sword_Slash',
+  shootShotgun: 'Idle_Gun_Shoot',
   idle: 'Idle',
   idleNeutral: 'Idle_Neutral',
   idleGun: 'Idle_Gun',
@@ -94,8 +110,42 @@ export const ANIM_CLIPS = {
 } as const;
 export type AnimName = keyof typeof ANIM_CLIPS;
 
-/** Upper-body bones (everything above the hips); the rest belongs to the lower body. */
-const UPPER_BODY = /abdomen|torso|chest|neck|head|shoulder|arm|wrist|index|middle|ring|pinky|thumb/i;
+/**
+ * The same moves from the realistic (Mixamo) clip set: first clip present wins, so optional clips
+ * (walk, strafes, roll) fall back to run.
+ */
+const MIXAMO_CLIPS: Record<AnimName, CharacterClip[]> = {
+  swing: ['bat-swing', 'knife-slash'],
+  shootShotgun: ['shotgun-shoot', 'pistol-shoot'],
+  idle: ['idle'],
+  idleNeutral: ['idle'],
+  idleGun: ['pistol-idle', 'idle'],
+  aimGun: ['pistol-idle', 'idle'],
+  shootGun: ['pistol-shoot', 'shotgun-shoot'],
+  idleMelee: ['idle'],
+  walk: ['walk', 'run'],
+  run: ['run'],
+  runBack: ['run-back', 'run'],
+  runLeft: ['strafe-left', 'run'],
+  runRight: ['strafe-right', 'run'],
+  runShoot: ['run'],
+  punchLeft: ['punch-2', 'punch-1'],
+  punchRight: ['punch-1'],
+  kick: ['punch-3', 'punch-1'],
+  slash: ['knife-slash', 'bat-swing'],
+  roll: ['roll', 'run'],
+  hit: ['hit'],
+  hit2: ['hit'],
+  death: ['death'],
+  interact: ['pickup', 'idle'],
+};
+
+/** Upper-body bones (everything above the hips, Quaternius + Mixamo names); the rest is lower body. */
+const UPPER_BODY =
+  /abdomen|torso|chest|spine|neck|head|shoulder|arm|wrist|hand|index|middle|ring|pinky|thumb/i;
+
+/** Right hand bone (weapon grip): Quaternius "Wrist.R", Mixamo "RightHand". */
+export const RIGHT_HAND = /wrist\.?r$|hand.?r$|^righthand$/i;
 
 export interface ClipSet {
   full: THREE.AnimationClip;
@@ -104,6 +154,10 @@ export interface ClipSet {
 }
 
 const CHARACTER_HEIGHT = 1.95;
+/** Realistic characters get real-world proportions (the stylised ones have big heads). */
+const REALISTIC_CHARACTER_HEIGHT = 1.85;
+/** Head size of the stylised characters (1 = as modelled). */
+const HEAD_SCALE = 0.88;
 
 export interface CharacterAsset {
   create(): THREE.Object3D;
@@ -115,8 +169,12 @@ export interface CharacterAsset {
 export interface ModelLibrary {
   /** Character variants (one is picked per player). Empty → procedural characters. */
   characters: CharacterAsset[];
-  /** Raw car templates (Kenney: length along Z). */
+  /** Car templates, length along Z (Kenney, or realistic ones from the manifest). */
   cars: THREE.Object3D[];
+  /** The cars are realistic manifest models (fitted keeping proportions, own PBR materials). */
+  realisticCars: boolean;
+  /** Realistic assets in use (for the Credits screen). */
+  credits: ManifestAsset[];
   /** Raw building templates (Kenney commercial kit; front faces +Z). */
   buildings: THREE.Object3D[];
   /** Low-detail building templates for tiles nobody looks at closely (back rows, skyline). */
@@ -131,6 +189,36 @@ const available = new Set(assetList);
 
 export function hasAsset(path: string): boolean {
   return available.has(path);
+}
+
+const MANIFEST = 'optimized/manifest.json';
+
+/** The realistic asset manifest, if one was generated and is valid. */
+async function loadManifest(): Promise<AssetManifest | null> {
+  if (!available.has(MANIFEST)) return null;
+  try {
+    const res = await fetch(`/assets/${MANIFEST}`);
+    const parsed = AssetManifestSchema.safeParse(await res.json());
+    if (parsed.success) return parsed.data;
+    console.warn('assets/optimized/manifest.json is invalid; using the base models', parsed.error.issues[0]);
+  } catch (err) {
+    console.warn('assets/optimized/manifest.json could not be read; using the base models', err);
+  }
+  return null;
+}
+
+/** File of the wanted LOD (or the closest one the asset has). */
+function lodFile(a: ManifestAsset, lod: number): string | null {
+  const l = a.lods[Math.min(lod, a.lods.length - 1)];
+  const path = l ? `optimized/${l.file}` : null;
+  return path && available.has(path) ? path : null;
+}
+
+export interface LoadOptions {
+  /** Needed for KTX2 textures (GPU format detection). */
+  renderer?: THREE.WebGLRenderer;
+  /** 0 = full detail, 1 ≈ 50 %, 2 ≈ 15 % (graphics preset). */
+  lod?: 0 | 1 | 2;
 }
 
 function prepare(obj: THREE.Object3D): void {
@@ -254,6 +342,7 @@ function mergeCharacter(root: THREE.Object3D): void {
     const positions = new Float32Array(n * 3);
     const normals = new Float32Array(n * 3);
     const colors = new Float32Array(n * 3);
+    const rough = new Float32Array(n);
     const idx = new Uint16Array(n * 4);
     const weights = new Float32Array(n * 4);
     for (let i = 0; i < n; i += 1) {
@@ -291,12 +380,17 @@ function mergeCharacter(root: THREE.Object3D): void {
       const r = vc ? vc.getX(i) : 1;
       const gg = vc ? vc.getY(i) : 1;
       const b = vc ? vc.getZ(i) : 1;
-      colors.set([mat.color.r * r, mat.color.g * gg, mat.color.b * b], i * 3);
+      const cr = mat.color.r * r;
+      const cg = mat.color.g * gg;
+      const cb = mat.color.b * b;
+      colors.set([cr, cg, cb], i * 3);
+      rough[i] = surfaceRoughness(cr, cg, cb);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    g.setAttribute(SURFACE_ROUGHNESS_ATTR, new THREE.Float32BufferAttribute(rough, 1));
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
     const index = src.index ? Array.from(src.index.array) : Array.from({ length: n }, (_, k) => k);
@@ -305,9 +399,13 @@ function mergeCharacter(root: THREE.Object3D): void {
   }
   const merged = mergeGeometries(parts, false);
   if (!merged) return skip('merge failed');
+  // Bind-space height → meters (the template is scaled to CHARACTER_HEIGHT later).
+  merged.computeBoundingBox();
+  const bb = merged.boundingBox;
+  const bindHeight = bb ? bb.max.y - bb.min.y : 0;
   const mesh = new THREE.SkinnedMesh(
     merged,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }),
+    characterSkinMaterial(bindHeight > 0 ? CHARACTER_HEIGHT / bindHeight : 1),
   );
   mesh.name = 'character';
   mesh.castShadow = true;
@@ -351,7 +449,7 @@ const scratchFwd = new THREE.Vector3();
 /** Finds the hand-local rotation that points a held weapon forward in the aim pose. */
 function calibrateGrip(template: THREE.Object3D, aim: THREE.AnimationClip | undefined): THREE.Quaternion {
   const probe = cloneSkinned(template);
-  const handBone = findBoneByName(probe, /wrist\.?r$|hand.?r$/i);
+  const handBone = findBoneByName(probe, RIGHT_HAND);
   if (!handBone || !aim) return new THREE.Quaternion();
   const mixer = new THREE.AnimationMixer(probe);
   mixer.clipAction(aim).play();
@@ -364,11 +462,34 @@ function calibrateGrip(template: THREE.Object3D, aim: THREE.AnimationClip | unde
   return scratchQ.invert().multiply(desired);
 }
 
-export async function loadAssets(onProgress: (fraction: number) => void): Promise<ModelLibrary> {
+export async function loadAssets(
+  onProgress: (fraction: number) => void,
+  opts: LoadOptions = {},
+): Promise<ModelLibrary> {
   const loader = new GLTFLoader();
-  const characterFiles = assetList.filter((p) => p.startsWith('models/characters/') && p.endsWith('.glb'));
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  let manifest = await loadManifest();
+  if (manifest?.textures === 'ktx2') {
+    if (opts.renderer) {
+      const ktx2 = new KTX2Loader()
+        .setTranscoderPath('/assets/optimized/basis/')
+        .detectSupport(opts.renderer);
+      loader.setKTX2Loader(ktx2);
+    } else {
+      manifest = null; // KTX2 needs a renderer to pick the GPU format
+    }
+  }
+  const lod = opts.lod ?? 0;
+  const realistic = (manifest?.assets ?? []).filter((a) => lodFile(a, lod) !== null);
+  // Base characters / cars are only downloaded when no realistic replacement is listed.
+  const hasReal = (kind: ManifestAsset['kind']): boolean => realistic.some((a) => a.kind === kind);
+  const characterFiles = hasReal('character')
+    ? []
+    : assetList.filter((p) => p.startsWith('models/characters/') && p.endsWith('.glb'));
   const animationFile = 'models/animations/humanoid.glb';
-  const carFiles = assetList.filter((p) => p.startsWith('models/cars/') && p.endsWith('.glb'));
+  const carFiles = hasReal('vehicle')
+    ? []
+    : assetList.filter((p) => p.startsWith('models/cars/') && p.endsWith('.glb'));
   const buildingFiles = assetList.filter(
     (p) => p.startsWith('models/buildings/building-') && p.endsWith('.glb'),
   );
@@ -376,13 +497,14 @@ export async function loadAssets(onProgress: (fraction: number) => void): Promis
     (p) => p.startsWith('models/buildings-low/') && p.endsWith('.glb'),
   );
   const wanted = [
-    animationFile,
+    ...(hasReal('character') ? [] : [animationFile]),
     ...characterFiles,
     ...carFiles,
     ...buildingFiles,
     ...buildingLowFiles,
     ...Object.values(PROP_FILES),
     ...Object.values(WEAPON_SPECS).map((w) => w.file),
+    ...realistic.map((a) => lodFile(a, lod) ?? ''),
   ].filter((p) => available.has(p));
 
   const loaded = new Map<string, GLTF>();
@@ -426,8 +548,26 @@ export async function loadAssets(onProgress: (fraction: number) => void): Promis
     const clip = pool.find((a) => a.name === clipName || a.name.endsWith(`|${clipName}`));
     if (clip) clipLib[name] = splitClip(clip);
   }
+  // Realistic characters (with their own Mixamo clips) replace the base set when there are any.
+  const realChars = realistic.filter((a) => a.kind === 'character');
+  for (const a of realChars) {
+    const gltf = loaded.get(lodFile(a, lod) ?? '');
+    if (!gltf) continue;
+    const template = gltf.scene;
+    prepare(template);
+    const box = new THREE.Box3().setFromObject(template);
+    const h = box.max.y - box.min.y;
+    if (h > 0) template.scale.multiplyScalar(REALISTIC_CHARACTER_HEIGHT / h);
+    const clips: Partial<Record<AnimName, ClipSet>> = {};
+    for (const [name, wanted] of Object.entries(MIXAMO_CLIPS) as [AnimName, CharacterClip[]][]) {
+      const clip = wanted.map((w) => gltf.animations.find((c) => c.name === w)).find((c) => c !== undefined);
+      if (clip) clips[name] = splitClip(clip);
+    }
+    const offset = calibrateGrip(template, clips.aimGun?.full);
+    characters.push({ clips, gripOffset: offset, create: () => cloneSkinned(template) });
+  }
   let gripOffset: THREE.Quaternion | null = null;
-  for (const file of characterFiles) {
+  for (const file of characters.length > 0 ? [] : characterFiles) {
     const gltf = loaded.get(file);
     if (!gltf) continue;
     const template = gltf.scene;
@@ -436,6 +576,8 @@ export async function loadAssets(onProgress: (fraction: number) => void): Promis
     const h = box.max.y - box.min.y;
     if (h > 0) template.scale.multiplyScalar(CHARACTER_HEIGHT / h);
     mergeCharacter(template);
+    // Slightly more natural proportions: the stylised heads are big (no clip animates scale).
+    findBoneByName(template, /^head$/i)?.scale.setScalar(HEAD_SCALE);
     // Every variant shares the rig, so one calibration fits all.
     gripOffset ??= calibrateGrip(template, clipLib.aimGun?.full);
     const offset = gripOffset;
@@ -453,10 +595,40 @@ export async function loadAssets(onProgress: (fraction: number) => void): Promis
     const s = scene(file);
     if (s) props.set(role, s);
   }
+  const realProps = realistic.filter((a) => a.kind === 'prop');
+  for (const a of realProps) {
+    const s = scene(lodFile(a, lod) ?? '');
+    const role = PROP_ROLES.find((r) => r === a.role);
+    if (s && role) props.set(role, s);
+  }
+
+  // Realistic vehicles in a stable order (sedan, hatchback, taxi, van, pickup) so map variants
+  // spread over the different types; otherwise the Kenney cars.
+  const roleRank = (r: string): number => {
+    const i = (VEHICLE_ROLES as readonly string[]).indexOf(r);
+    return i < 0 ? VEHICLE_ROLES.length : i;
+  };
+  const realCars = realistic
+    .filter((a) => a.kind === 'vehicle')
+    .sort((a, b) => roleRank(a.role) - roleRank(b.role) || a.id.localeCompare(b.id))
+    .map((a) => {
+      const s = scene(lodFile(a, lod) ?? '');
+      if (s) s.userData.realistic = true;
+      return s;
+    })
+    .filter((s): s is THREE.Object3D => s !== null);
+  const used = realistic.filter(
+    (a) =>
+      (a.kind === 'vehicle' && realCars.length > 0) ||
+      (a.kind === 'character' && realChars.length > 0 && characters.length > 0) ||
+      a.kind === 'prop',
+  );
 
   return {
     characters,
-    cars: carFiles.map(scene).filter((s): s is THREE.Object3D => s !== null),
+    cars: realCars.length > 0 ? realCars : carFiles.map(scene).filter((s): s is THREE.Object3D => s !== null),
+    realisticCars: realCars.length > 0,
+    credits: used,
     buildings: buildingFiles.map(building).filter((s): s is THREE.Object3D => s !== null),
     buildingsLow: buildingLowFiles.map(building).filter((s): s is THREE.Object3D => s !== null),
     prop: (role) => props.get(role) ?? null,

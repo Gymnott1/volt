@@ -1,5 +1,4 @@
 /** Entry point: loading screen → main menu → game session (+ settings / Esc menu). */
-import './styles.css';
 import { AudioEngine } from './audio/audio';
 import { Game } from './game/Game';
 import { InputController } from './input/input';
@@ -8,15 +7,26 @@ import { ApiError, loginGuest } from './net/api';
 import { AgeGate } from './ui/ageGate';
 import { ControlsPanel, renderControls } from './ui/controlsPanel';
 import { NetStatusUi, measureServer } from './ui/netPanel';
-import { clearRoomFromUrl, inviteLink, roomFromUrl, shareLink, toast } from './ui/share';
+import {
+  clearRoomFromUrl,
+  huntCodeFromUrl,
+  inviteLink,
+  roomFromUrl,
+  shareLink,
+  targetLink,
+  toast,
+} from './ui/share';
 import { TargetsPanel } from './ui/targetsPanel';
 import { SERVER_HTTP_URL } from './config';
 import { joinArena } from './net/connection';
 import { loadAssets } from './render/assets';
+import type { CarRenderer } from './render/cars';
+import { QUALITY } from './render/quality';
 import { DayNightLighting } from './render/dayNight';
-import { buildMap } from './render/mapBuilder';
+import { buildMap, setGroundDetail } from './render/mapBuilder';
 import { renderMapSnapshot } from './render/mapSnapshot';
 import { renderCharacterThumbs } from './render/characterThumbs';
+import { CreditsPanel } from './ui/creditsPanel';
 import { CharacterPanel } from './ui/characterPanel';
 import { SceneContext } from './render/scene';
 import { byId, show } from './ui/dom';
@@ -43,9 +53,21 @@ async function boot(): Promise<void> {
   const ctx = new SceneContext(canvas);
   const audio = new AudioEngine();
   let game: Game | null = null;
+  let carRenderer: CarRenderer | null = null;
 
   const applySettings = (s: Settings): void => {
-    ctx.applySettings({ shadows: s.shadows, pixelRatio: s.pixelRatio, postFx: s.postFx });
+    const q = QUALITY[s.graphics];
+    ctx.applySettings({
+      shadows: s.shadows,
+      shadowMapSize: q.shadowMapSize,
+      anisotropy: q.anisotropy,
+      pixelRatio: s.pixelRatio,
+      postFx: s.postFx,
+    });
+    if (carRenderer) carRenderer.reflections = q.reflections;
+    setGroundDetail(q.groundDetail);
+    // Low: no backdrop blur behind panels (it re-composites the 3D view every frame).
+    document.body.classList.toggle('gfx-low', s.graphics === 'low');
     audio.setVolumes({ master: s.masterVolume, sfx: s.sfxVolume });
     game?.setCameraShake(s.cameraShake);
     game?.setCameraMode(s.cameraMode);
@@ -53,13 +75,29 @@ async function boot(): Promise<void> {
   applySettings(settingsPanel.current);
   settingsPanel.onChange = applySettings;
 
-  const models = await loadAssets((f) =>
-    loading.setProgress(0.05 + f * 0.8, `Loading assets… ${Math.round(f * 100)}%`),
+  const models = await loadAssets(
+    (f) => loading.setProgress(0.05 + f * 0.8, `Loading assets… ${Math.round(f * 100)}%`),
+    { renderer: ctx.renderer, lod: QUALITY[settingsPanel.current.graphics].lod },
   );
   loading.setProgress(0.9, 'Building the block…');
   const map = buildMap(models);
   ctx.scene.add(map.group);
   const lighting = new DayNightLighting(ctx, map.group, map.lampHeads);
+  carRenderer = map.cars;
+  // Too slow for the chosen preset (e.g. the GPU name was hidden): switch to Low once, and say so.
+  ctx.fpsWatch.onSlow = () => {
+    if (settingsPanel.current.graphics === 'low') return;
+    try {
+      if (localStorage.getItem('volt-district.auto-low') === '1') return; // only ever once
+      localStorage.setItem('volt-district.auto-low', '1');
+    } catch {
+      // storage unavailable — still switch for this session
+    }
+    settingsPanel.setPreset('low');
+    toast('Running slowly — graphics set to Low. You can change it in Settings.', 6000);
+  };
+  lighting.cars = map.cars;
+  applySettings(settingsPanel.current); // again, now that the map's textures / cars exist
   lighting.update(0.5, 0, 0); // the aerial minimap image is always taken at noon
   // Aerial photo of the district for the minimap (only the map is in the scene right now).
   const aerial = renderMapSnapshot(ctx);
@@ -70,9 +108,18 @@ async function boot(): Promise<void> {
   ctx.render();
   loading.setProgress(1, 'Ready');
 
+  /** Dev only: a fixed menu camera + time of day for repeatable screenshots (scripts/ui-shots). */
+  let devView: { pos: number[]; target: number[]; time: number } | null = null;
   if (import.meta.env.DEV) {
     // Exposed for the automated browser smoke test only; stripped from production builds.
-    Object.assign(window, { __streetArenaStats: () => ({ ...ctx.stats }) });
+    Object.assign(window, {
+      __streetArenaStats: () => ({ ...ctx.stats }),
+      __streetArenaCtx: ctx, // profiling scripts only
+      __streetArenaView: (v: { pos: number[]; target: number[]; time: number } | null) => {
+        devView = v;
+      },
+    });
+    void import('./ui/devOverlay').then((m) => m.mountDevOverlay(ctx));
   }
 
   const input = new InputController(canvas);
@@ -159,10 +206,18 @@ async function boot(): Promise<void> {
   let menuRaf = 0;
   const menuLoop = (): void => {
     menuAngle += 0.0015;
-    ctx.camera.position.set(Math.cos(menuAngle) * 48, 34, Math.sin(menuAngle) * 48);
-    ctx.camera.lookAt(0, 0, 0);
-    // The menu shows the district at the current (shared) time of day.
-    lighting.update(timeOfDay(Date.now()), 0, 0);
+    if (devView) {
+      const [px = 0, py = 0, pz = 0] = devView.pos;
+      const [tx = 0, ty = 0, tz = 0] = devView.target;
+      ctx.camera.position.set(px, py, pz);
+      ctx.camera.lookAt(tx, ty, tz);
+      lighting.update(devView.time, 0, 0);
+    } else {
+      ctx.camera.position.set(Math.cos(menuAngle) * 48, 34, Math.sin(menuAngle) * 48);
+      ctx.camera.lookAt(0, 0, 0);
+      // The menu shows the district at the current (shared) time of day.
+      lighting.update(timeOfDay(Date.now()), 0, 0);
+    }
     ctx.render();
     menuRaf = requestAnimationFrame(menuLoop);
   };
@@ -203,6 +258,7 @@ async function boot(): Promise<void> {
           return;
         }
         // A share link (?room=…) puts you in your friend's match if it's still running.
+        const huntCode = huntCodeFromUrl(); // a target link also starts the hunt
         const room = await joinArena(session.token, roomFromUrl());
         clearRoomFromUrl();
         cancelAnimationFrame(menuRaf);
@@ -222,6 +278,7 @@ async function boot(): Promise<void> {
         game.onTargetsInfo = (info) => targets.update(info);
         game.onHuntMessage = (text) => targets.setHuntMessage(text);
         game.start();
+        if (huntCode) game.requestHunt(huntCode);
         applyDevice(input.device);
       } catch (err) {
         const msg =
@@ -279,8 +336,10 @@ async function boot(): Promise<void> {
   };
   targets.onHunt = (code) => game?.requestHunt(code);
   targets.onTrack = (id) => game?.requestTrack(id);
+  targets.onMyCode = (value) => game?.requestMyCode(value);
   targets.onShareCode = (code) => {
-    void shareLink(inviteLink(game?.roomId), `Hunt me in Volt District! My code: ${code}`);
+    if (!game) return;
+    void shareLink(targetLink(game.roomId, code), `Hunt me in Volt District! My code: ${code}`);
   };
   input.onTargets = () => {
     if (game) targets.toggle();
@@ -324,6 +383,9 @@ async function boot(): Promise<void> {
   byId<HTMLButtonElement>('menu-share-btn').addEventListener('click', () => {
     void shareLink(inviteLink(), 'Play Volt District with me — a fast online street brawler.');
   });
+  const credits = new CreditsPanel(models.credits);
+  byId<HTMLButtonElement>('menu-credits-btn').addEventListener('click', () => credits.open());
+  credits.onClose = () => audio.play('click');
   byId<HTMLButtonElement>('pause-share').addEventListener('click', () => {
     void shareLink(inviteLink(game?.roomId), 'Join my Volt District match!');
   });
@@ -333,6 +395,10 @@ async function boot(): Promise<void> {
   settingsPanel.onClose = () => audio.play('click');
 
   input.onEscape = () => {
+    if (credits.isOpen) {
+      credits.close();
+      return;
+    }
     if (character.isOpen) {
       character.close();
       return;

@@ -125,9 +125,30 @@ body {
   margin-left: 0.15em;
   text-shadow: 0 0 14px rgba(255, 63, 208, 0.7);
 }
+.menu-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 14px 0 0;
+}
+.link-btn {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link-btn:hover,
+.link-btn:focus-visible {
+  color: var(--accent);
+}
 .rating-badge {
   display: inline-block;
-  margin: 14px 0 0;
+  margin: 0;
   padding: 3px 10px;
   font-size: 12px;
   font-weight: 700;
@@ -2025,6 +2046,53 @@ body.touch-on .bar.stamina {
   letter-spacing: 0.25em;
   color: #ffc83d;
 }
+.my-code.off {
+  color: var(--muted);
+  letter-spacing: 0.1em;
+}
+.my-code-meta {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: right;
+}
+.my-code-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.03);
+}
+.my-code-box .dialog-note {
+  margin: 0;
+}
+.my-code-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.my-code-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.my-code-actions .btn {
+  width: 100%;
+  margin: 0;
+}
+.my-code-options .ui-segmented {
+  flex: 1 1 auto;
+}
+.my-code-options .ui-seg {
+  white-space: nowrap;
+}
+.my-code-actions.hidden,
+#my-code-closed.hidden {
+  display: none;
+}
 .hunt-form {
   display: flex;
   gap: 8px;
@@ -2159,4 +2227,70 @@ body.look-mode #game-canvas {
 .accent-swatch.selected {
   border-color: #fff;
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25);
+}
+
+/* Dev builds only (ui/devOverlay.ts): render stats vs budget. F3 toggles. */
+.dev-overlay {
+  position: fixed;
+  left: 50%;
+  bottom: 4px;
+  z-index: 9999;
+  display: flex;
+  gap: 10px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #9fe8a8;
+  font:
+    11px/1.4 ui-monospace,
+    Menlo,
+    monospace;
+  transform: translateX(-50%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.dev-overlay .over {
+  color: #ff7a6b;
+}
+
+/* Credits (main menu) */
+.credits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(380px, 55vh);
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.credit-row {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.credit-what {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.credit-detail {
+  font-size: 14px;
+}
+.credit-detail a {
+  color: var(--accent);
+}
+
+/* Low graphics: frosted-glass blur is expensive over a WebGL canvas on weak GPUs. */
+.gfx-low .menu-card,
+.gfx-low .scoreboard,
+.gfx-low .overlay {
+  backdrop-filter: none;
+}
+.gfx-low .menu-card,
+.gfx-low .scoreboard {
+  background: rgba(20, 22, 28, 0.94);
+}
+.gfx-low .overlay {
+  background: rgba(10, 12, 16, 0.78);
 }

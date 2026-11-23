@@ -46,7 +46,7 @@ import {
   updateItems,
 } from '../systems/pickups.js';
 import { deployBarrier, updateBarriers } from '../systems/barriers.js';
-import { newPlayerCode, setHunt, updateHunting, useTracker } from '../systems/hunting.js';
+import { setHunt, setMyCode, updateHunting, useTracker } from '../systems/hunting.js';
 import { insideInput, updateHiding, useDumpster, wantsOut, exitDumpster } from '../systems/hiding.js';
 import { computeVisibility, type VisibilityMap } from '../systems/visibility.js';
 import type { GameEvent } from './events.js';
@@ -132,7 +132,10 @@ export class World {
       revealUntil: 0,
       nextBarrierAt: 0,
       prevBarrier: false,
-      code: newPlayerCode(this.players.values(), this.rand),
+      code: '', // closed until the player opens it
+      codeUntil: 0,
+      codeMaxHunters: 0,
+      codeHunters: 0,
       huntTargetId: null,
       nextHuntPingAt: 0,
       lastPing: null,
@@ -223,6 +226,7 @@ export class World {
       for (const raw of inputs) {
         p.ack = raw.seq;
         // Target requests (menu actions; work even while dead or hiding).
+        if (raw.myCode) setMyCode(this, p, raw.myCode, now);
         if (raw.hunt) setHunt(this, p, raw.hunt, now);
         if (raw.track) useTracker(this, p, raw.track, now);
         let interactPressed = raw.interact && !p.prevInteract;

@@ -154,30 +154,6 @@ export function skylineBoxes(): BoxProp[] {
   ];
 }
 
-export function buildModelCars(models: ModelLibrary): THREE.Group {
-  const placements: Placement[] = [];
-  for (const car of BOX_PROPS.filter((b) => b.kind === 'car')) {
-    const template = models.cars[car.variant % models.cars.length];
-    if (!template) continue;
-    const w = car.maxX - car.minX;
-    const d = car.maxZ - car.minZ;
-    const flip = hash(car.id) % 2 === 0 ? 0 : Math.PI;
-    // Kenney cars are modelled along Z.
-    const rotY = (w >= d ? Math.PI / 2 : 0) + flip;
-    placements.push({
-      template,
-      matrix: fitMatrix(template, {
-        cx: (car.minX + car.maxX) / 2,
-        cz: (car.minZ + car.maxZ) / 2,
-        w,
-        d,
-        rotY,
-      }),
-    });
-  }
-  return renderPlacements(placements);
-}
-
 /** Scale that makes a template `height` meters tall, keeping proportions. */
 function footprintForHeight(t: THREE.Object3D, height: number): { w: number; d: number } {
   const b = templateBounds(t);

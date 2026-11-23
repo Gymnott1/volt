@@ -78,6 +78,7 @@ export function eventActor(e: GameEvent): string | null {
     case 'explosion':
     case 'hunt':
     case 'huntPing':
+    case 'you':
       return null;
   }
 }
@@ -179,10 +180,17 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     this.sendYou(client);
   }
 
-  /** Tells a client its own player code (private; not in the shared state). */
+  /** Tells a client the state of its own hunt code (private; not in the shared state). */
   private sendYou(client: Client<ClientData, ArenaAuth>): void {
     const p = this.world.players.get(client.sessionId);
-    if (p) client.send(ServerMsg.You, { code: p.code } satisfies YouEvent);
+    if (!p) return;
+    const you: YouEvent = {
+      code: p.code,
+      expiresIn: p.code ? Math.max(0, Math.ceil(p.codeUntil - this.world.time)) : 0,
+      maxHunters: p.code ? p.codeMaxHunters : 0,
+      hunters: p.codeHunters,
+    };
+    client.send(ServerMsg.You, you);
   }
 
   override async onLeave(client: Client<ClientData, ArenaAuth>, consented?: boolean): Promise<void> {
@@ -327,7 +335,7 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
    */
   private sendEvent(e: GameEvent): void {
     // Private events go to one player only.
-    if (e.type === 'hunt' || e.type === 'huntPing') {
+    if (e.type === 'hunt' || e.type === 'huntPing' || e.type === 'you') {
       this.clients.find((c) => c.sessionId === e.data.to)?.send(e.type, e.data);
       return;
     }

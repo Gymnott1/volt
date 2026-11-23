@@ -7,9 +7,15 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { WORLD_HALF } from '@street-arena/shared';
+import { FpsWatch } from './quality';
+import { estimateTextureMB } from './textureMemory';
 
 export interface GraphicsSettings {
   shadows: boolean;
+  /** Sun shadow-map resolution (graphics preset). */
+  shadowMapSize: number;
+  /** Anisotropic filtering for textured ground / buildings (graphics preset). */
+  anisotropy: number;
   pixelRatio: number;
   /** Bloom + vignette / colour grade (desktop default; off on phones for smoothness). */
   postFx: boolean;
@@ -104,11 +110,27 @@ export class SceneContext {
     this.setPostFx(g.postFx);
     this.renderer.shadowMap.enabled = g.shadows;
     this.sun.castShadow = g.shadows;
+    if (this.sun.shadow.mapSize.x !== g.shadowMapSize) {
+      this.sun.shadow.mapSize.set(g.shadowMapSize, g.shadowMapSize);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null; // re-created at the new size on the next render
+    }
+    const aniso = Math.min(g.anisotropy, this.renderer.capabilities.getMaxAnisotropy());
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, g.pixelRatio));
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of mats) m.needsUpdate = true;
+        for (const m of mats) {
+          m.needsUpdate = true;
+          if (m instanceof THREE.MeshStandardMaterial) {
+            for (const t of [m.map, m.normalMap, m.roughnessMap]) {
+              if (t && t.anisotropy !== aniso) {
+                t.anisotropy = aniso;
+                t.needsUpdate = true;
+              }
+            }
+          }
+        }
       }
     });
     this.resize();
@@ -147,8 +169,12 @@ export class SceneContext {
 
   private frames = 0;
   private fpsWindowStart = performance.now();
-  /** Dev-only render stats (read by scripts/browser-smoke.ts). */
-  readonly stats = { fps: 0, calls: 0, triangles: 0, cam: [0, 0, 0] as number[] };
+  /** Production FPS watch (automatic switch to Low graphics when too slow). */
+  readonly fpsWatch = new FpsWatch();
+  /** Dev-only render stats (dev overlay, scripts/browser-smoke.ts). */
+  readonly stats = { fps: 0, calls: 0, triangles: 0, textureMB: 0, frameMs: 0, cam: [0, 0, 0] as number[] };
+  private frameTimes: number[] = [];
+  private lastFrameAt = 0;
 
   render(): void {
     // Count every pass of a frame in the stats (post effects render several times).
@@ -156,13 +182,25 @@ export class SceneContext {
     this.renderer.info.reset();
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
+    this.fpsWatch.frame(performance.now());
     if (import.meta.env.DEV) {
       this.frames += 1;
       const now = performance.now();
+      if (this.lastFrameAt > 0) this.frameTimes.push(now - this.lastFrameAt);
+      this.lastFrameAt = now;
       if (now - this.fpsWindowStart >= 1000) {
         this.stats.fps = Math.round((this.frames * 1000) / (now - this.fpsWindowStart));
+        // Worst frame of the last second (stutter shows here before it shows in the average).
+        this.stats.frameMs = Math.round(Math.max(0, ...this.frameTimes) * 10) / 10;
+        this.frameTimes = [];
         this.frames = 0;
         this.fpsWindowStart = now;
+        // Composer: 2 full-size buffers + the bloom mip chain (≈ one more).
+        this.stats.textureMB =
+          Math.round(
+            estimateTextureMB(this.scene, this.renderer, this.sun.shadow.mapSize.x, this.composer ? 3 : 0) *
+              10,
+          ) / 10;
       }
       this.stats.calls = this.renderer.info.render.calls;
       this.stats.triangles = this.renderer.info.render.triangles;

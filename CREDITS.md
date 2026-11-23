@@ -1,7 +1,37 @@
 # Credits
 
-Volt District uses only original work and **CC0 (public domain)** assets. Never add assets, names
-or characters copied from other games.
+Volt District uses original work plus third-party assets under the license policy below. Never add
+assets, names or characters copied from other games.
+
+## License policy
+
+| Allowed | Conditions |
+|---|---|
+| **CC0 1.0** (public domain) | List the source here. |
+| **CC-BY 3.0 / 4.0** | Credit title, author, license and link here **and** in the in-game Credits screen (the asset pipeline copies the credit from the asset's `.json` sidecar into the manifest, and the Credits screen shows it). |
+| **Mixamo** (Adobe) characters / animations | Free to use inside the game. The **raw files can't be redistributed**: `apps/client/public/assets/raw/` is gitignored and removed from production builds; only the optimised in-game files ship. |
+
+| Not allowed |
+|---|
+| CC-BY-NC (non-commercial), CC-BY-ND (no derivatives — we convert and optimise every model), "editorial use only", ripped / extracted game assets, anything whose license is unclear or missing. |
+
+**No real car brands.** Remove or replace logos, badges and brand names on vehicle models (the
+pipeline drops nodes named like logos / badges / emblems, renames every node and material, and
+refuses files whose names mention a real brand); vehicles get fictional names (set in each
+sidecar's `name`). Textures with a visible logo must be edited before they go in.
+
+`npm run assets` enforces the allowed licenses: an asset without a sidecar, or with a forbidden or
+unknown license, is skipped with an error.
+
+## Optional realistic assets (pipeline)
+
+Downloaded by hand (see `docs/ASSET_SHORTLIST.md`) and listed in
+`apps/client/public/assets/optimized/manifest.json` with their credits. Add one row per asset here
+when you add it:
+
+| File | Title | Author | License | Source |
+|---|---|---|---|---|
+| — | (none yet) | | | |
 
 ## 3D models (CC0 1.0)
 

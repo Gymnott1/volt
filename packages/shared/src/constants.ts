@@ -103,6 +103,13 @@ export const DOME_HOLD_MS = 350;
 /** Player codes: 5 characters, no look-alikes (0/O, 1/I). */
 export const PLAYER_CODE_LENGTH = 5;
 export const PLAYER_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/**
+ * Your code is OFF until you open it (opt-in): you pick how long it stays open (minutes) and how
+ * many players may hunt you through it at once. Closing it (or expiry) ends every hunt on you, and
+ * each opening issues a new code, so old shared codes stop working.
+ */
+export const HUNT_CODE_MINUTES = [5, 15, 30, 60] as const;
+export const HUNT_CODE_MAX_HUNTERS = [1, 3, 10] as const;
 /** Seconds between map pings of your hunt target. */
 export const HUNT_PING_INTERVAL = 3;
 /** Extra points for taking out your hunt target. */

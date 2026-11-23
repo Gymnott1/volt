@@ -86,6 +86,8 @@ Join → spawn (fists) → grab coins & weapons → fight → kill: +points / di
   - Characters / animations: Quaternius (CC0) — idle, run, punch, swing, shoot, hit, death.
   - City, cars, props, weapons: Kenney (CC0) city / car / weapon kits.
   - Keep a `CREDITS.md` listing every pack and its license.
+  - *Amended in v1.3 (§14):* licenses widened to CC0 + CC-BY (credited) + Mixamo, with an optional
+    realistic asset set (pipeline + manifest) that replaces the low-poly models when present.
 - **Lighting:** one directional light with soft shadows (only it casts shadows) + hemisphere light. Light fog for depth.
 - **Juice:** hit-flash on the damaged character, floating damage numbers, small camera shake on hits taken, muzzle flash + tracer for guns, a particle burst on death, coins spin & bob, and a pickup "pop" scale animation.
 - **Audio:** punch, swing, gunshot, reload, coin pickup, death, UI click; ambient city loop. Master + SFX volume sliders.
@@ -378,6 +380,7 @@ is decided by the server from intents in the `input` message (still the only gam
 | `crouch` (held) | Crouch-walk 3.2 m/s; sprint stands you up |
 | `barrier` + `dome` (press) | Shield wall (tap) or 360° dome (hold 350 ms) |
 | `hunt` | A player code to hunt (`-` stops) |
+| `myCode` | Open your own code: `"<minutes>x<max hunters>"` (5/15/30/60 × 1/3/10), or `off` |
 | `track` | Player id to use a golden tracker on |
 
 ### 13.3 Stealth and visibility
@@ -407,9 +410,14 @@ is decided by the server from intents in the `input` message (still the only gam
   inside ignore them); players and melee pass through.
 
 ### 13.5 Targets
-- Every player has a private 5-character code. Hunting a code pings the target's position to the
-  hunter every 3 s (last known position while they hide in a dumpster), warns the target and pays
-  a +15 bounty on the kill.
+- Codes are **opt-in** (changed 2026-11-23 at the user's request): nobody can be hunted by code
+  until they open their own code, for 5 / 15 / 30 / 60 minutes and for at most 1 / 3 / 10 hunters at
+  once. Turning it off or expiry ends every hunt on them; each opening issues a new 5-character code
+  (old shared codes stop working). A target link (`?room=…&hunt=CODE`) joins the match and starts
+  the hunt.
+- Hunting an open code pings the target's position to the hunter every 3 s (last known position
+  while they hide in a dumpster), warns the target (they see the hunter count) and pays a +15
+  bounty on the kill.
 - Golden tracker: one pad, 60 s respawn, carry 1. Using it on any player shows them live for 30 s;
   the client draws an A* route on the minimap and the ground.
 
@@ -429,3 +437,24 @@ is decided by the server from intents in the `input` message (still the only gam
   automatically. Heartbeat tolerance ~15 s.
 - Invite links (`?room=…`) join a friend's running match. A connection panel shows ping, jitter,
   update rate, stalls and frame rate.
+
+## 14. v1.3 — realistic assets (visual only)
+
+No server, netcode, anti-cheat or gameplay changes; collision boxes in `map.ts` stay exactly as they are.
+
+- **Licenses:** CC0, CC-BY (credited in `CREDITS.md` + in-game Credits screen) and Mixamo (in-game use
+  only, raw files never redistributed). Forbidden: CC-BY-NC, CC-BY-ND, editorial-only, ripped game
+  assets, unclear licenses. No real car brands (logos, badges, names) — vehicles use fictional names.
+- **Pipeline (`npm run assets`):** `apps/client/public/assets/raw/{vehicles,characters,animations,props}`
+  → FBX→glTF, Mixamo animations merged onto each character (retargeted by bone name, hips scaled),
+  scale 1 unit = 1 m, forward +Z, pivot at the ground centre / feet, meshopt geometry, KTX2 (or WebP)
+  textures ≤ 1024 px (2048 for hero cars), dedup / prune, LODs at ~50 % and ~15 % →
+  `public/assets/optimized/` + `manifest.json` + a budget report. See `docs/ASSET_SHORTLIST.md`.
+- **Auto-swap:** the client reads the manifest; listed realistic assets replace the Kenney /
+  Quaternius models, fitted to the existing collision boxes. Cars stay static cover.
+- **Interim look:** PBR car materials (clearcoat paint, reflective glass, rubber, chrome, night
+  head / tail lights with bloom), reflections captured from the district, contact shadows under cars
+  and characters, PBR character shading with roughness variation and fine surface detail.
+- **Budget:** < 1.5M visible triangles, < 200 draw calls, < 400 MB GPU texture memory; 60 FPS on a
+  mid-range laptop, ≥ 30 FPS on a weak one. Graphics preset Low / Medium / High switches LOD, shadow
+  resolution, bloom, resolution and texture size. Dev builds show an FPS / draw-call / triangle overlay.

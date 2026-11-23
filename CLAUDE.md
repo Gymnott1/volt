@@ -17,10 +17,18 @@ security rules and DB schema exactly. If something there looks unclear or wrong,
 4. **Shared constants live in `packages/shared`.** Tick rate, speeds, HP, limits → `constants.ts`;
    weapon balance → `weapons.ts`; collision boxes/circles, spawns, pads → `map.ts`; vectors,
    collision and raycasts → `math.ts`. Never duplicate a gameplay number in client or server code.
-5. **CC0 assets only** (Quaternius characters/animations/weapons, Kenney city/cars/props). Every asset
-   is listed in `CREDITS.md` with its source. Never copy assets, names or characters from existing
-   games. Preview models at http://localhost:5173/asset-preview.html (dev only). Keep draw calls
-   < 150: instance repeated models (`render/placement.ts`), merge character parts.
+5. **Asset licenses (policy in `CREDITS.md`).** Allowed: **CC0**, **CC-BY** (credited in `CREDITS.md`
+   and the in-game Credits screen) and **Mixamo** characters/animations (OK inside the game; raw
+   files are never redistributed, so `public/assets/raw/` is gitignored and stripped from builds).
+   Not allowed: CC-BY-NC, CC-BY-ND, "editorial only", ripped game assets, anything with an unclear
+   license. **No real car brands**: no logos, badges or brand names; vehicles get fictional names.
+   Never copy assets, names or characters from existing games. Realistic assets go through
+   `npm run assets` (docs/ASSET_SHORTLIST.md); the loader uses them when the manifest lists them
+   and falls back to the Kenney/Quaternius models otherwise. Collision boxes in `map.ts` never change
+   for visuals. Render budget: < 200 draw calls, < 1.5M triangles, < 400 MB textures
+   (`render/budget.ts`, checked by the browser smoke); instance repeated models
+   (`render/placement.ts`), merge character parts. Preview models at
+   http://localhost:5173/asset-preview.html (dev only).
 6. **Anti-cheat table (spec §6) is fully implemented and unit-tested.** Rate limit 30 inputs/s
    with a burst of 45; 3 violations in 10 s → disconnect + `CheatFlag`. JWT checked in `onAuth`;
    player id comes from the token only. Max 3 connections per IP. helmet, express-rate-limit, strict CORS.

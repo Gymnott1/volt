@@ -1,13 +1,24 @@
 /**
- * Targets panel (J, pause menu): hunt someone by their code, or use a golden tracker on any player
- * picked from a searchable list. The panel only sends intents — the server decides everything.
+ * Targets panel (J, pause menu): open / close your own hunt code (off by default, with an expiry
+ * and a hunter limit), hunt someone by their code, or use a golden tracker on any player picked
+ * from a searchable list. The panel only sends intents — the server decides everything.
  */
-import { PLAYER_CODE_LENGTH } from '@street-arena/shared';
+import { HUNT_CODE_MAX_HUNTERS, HUNT_CODE_MINUTES, PLAYER_CODE_LENGTH } from '@street-arena/shared';
 import { Segmented } from './components/segmented';
 import { byId, clear, el, show } from './dom';
 
+/** Your own code as the server last reported it. */
+export interface MyCodeInfo {
+  /** '' while closed. */
+  code: string;
+  /** Seconds until it closes by itself. */
+  secondsLeft: number;
+  maxHunters: number;
+  hunters: number;
+}
+
 export interface TargetsInfo {
-  myCode: string;
+  myCode: MyCodeInfo;
   huntName: string | null;
   trackers: number;
   trackName: string | null;
@@ -17,6 +28,15 @@ export interface TargetsInfo {
 }
 
 type Tab = 'hunt' | 'golden';
+type Minutes = `${(typeof HUNT_CODE_MINUTES)[number]}`;
+type MaxHunters = `${(typeof HUNT_CODE_MAX_HUNTERS)[number]}`;
+
+const CODE_PREFS_KEY = 'volt-district.code-prefs';
+
+function formatLeft(s: number): string {
+  const m = Math.floor(s / 60);
+  return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+}
 
 export class TargetsPanel {
   private readonly root = byId<HTMLDivElement>('targets-panel');
@@ -24,6 +44,11 @@ export class TargetsPanel {
   private readonly goldenTab = byId<HTMLDivElement>('targets-golden');
   private readonly codeInput = byId<HTMLInputElement>('hunt-code');
   private readonly myCode = byId<HTMLSpanElement>('my-code');
+  private readonly myCodeMeta = byId<HTMLSpanElement>('my-code-meta');
+  private readonly codeClosed = byId<HTMLDivElement>('my-code-closed');
+  private readonly codeOpenRow = byId<HTMLDivElement>('my-code-open-row');
+  private readonly minutes: Segmented<Minutes>;
+  private readonly maxHunters: Segmented<MaxHunters>;
   private readonly huntStatus = byId<HTMLParagraphElement>('hunt-status');
   private readonly huntClear = byId<HTMLButtonElement>('hunt-clear');
   private readonly goldenStatus = byId<HTMLParagraphElement>('golden-status');
@@ -35,6 +60,8 @@ export class TargetsPanel {
   onHunt: (code: string) => void = () => {};
   onTrack: (playerId: string) => void = () => {};
   onShareCode: (code: string) => void = () => {};
+  /** "<minutes>x<max>" opens a fresh code, "off" closes it. */
+  onMyCode: (value: string) => void = () => {};
   onToggle: (open: boolean) => void = () => {};
 
   constructor() {
@@ -49,6 +76,28 @@ export class TargetsPanel {
     });
     byId('targets-tabs').replaceWith(this.tabs.el);
     this.tabs.el.id = 'targets-tabs';
+    const prefs = loadCodePrefs();
+    this.minutes = new Segmented<Minutes>({
+      options: HUNT_CODE_MINUTES.map((m) => ({ value: `${m}` as Minutes, label: `${m} min` })),
+      value: prefs.minutes,
+      label: 'Code open for',
+      onChange: () => this.saveCodePrefs(),
+    });
+    byId('my-code-minutes').appendChild(this.minutes.el);
+    this.maxHunters = new Segmented<MaxHunters>({
+      options: HUNT_CODE_MAX_HUNTERS.map((n) => ({
+        value: `${n}` as MaxHunters,
+        label: n === 1 ? '1 hunter' : `${n} hunters`,
+      })),
+      value: prefs.max,
+      label: 'Hunters at once',
+      onChange: () => this.saveCodePrefs(),
+    });
+    byId('my-code-max').appendChild(this.maxHunters.el);
+    const open = (): void => this.onMyCode(`${this.minutes.value}x${this.maxHunters.value}`);
+    byId<HTMLButtonElement>('my-code-open').addEventListener('click', open);
+    byId<HTMLButtonElement>('my-code-renew').addEventListener('click', open);
+    byId<HTMLButtonElement>('my-code-off').addEventListener('click', () => this.onMyCode('off'));
     this.codeInput.maxLength = PLAYER_CODE_LENGTH;
     this.codeInput.addEventListener('input', () => {
       // Codes use capitals and digits only; normalise as the player types.
@@ -66,7 +115,7 @@ export class TargetsPanel {
     });
     this.huntClear.addEventListener('click', () => this.onHunt('-'));
     byId<HTMLButtonElement>('my-code-share').addEventListener('click', () => {
-      if (this.info) this.onShareCode(this.info.myCode);
+      if (this.info?.myCode.code) this.onShareCode(this.info.myCode.code);
     });
     this.search.addEventListener('input', () => {
       this.lastListKey = '';
@@ -122,10 +171,32 @@ export class TargetsPanel {
   update(info: TargetsInfo): void {
     this.info = info;
     if (!this.isOpen) return;
-    this.myCode.textContent = info.myCode || '…';
+    this.renderMyCode(info.myCode);
     if (info.huntName) this.huntStatus.textContent = `Hunting ${info.huntName} — they ping on your map.`;
     show(this.huntClear, info.huntName !== null);
     this.renderGolden(info);
+  }
+
+  private renderMyCode(c: MyCodeInfo): void {
+    const open = c.code !== '';
+    this.myCode.textContent = open ? c.code : 'OFF';
+    this.myCode.classList.toggle('off', !open);
+    this.myCodeMeta.textContent = open
+      ? `${c.hunters}/${c.maxHunters} hunting you · closes in ${formatLeft(c.secondsLeft)}`
+      : 'Nobody can hunt you by code';
+    show(this.codeClosed, !open);
+    show(this.codeOpenRow, open);
+  }
+
+  private saveCodePrefs(): void {
+    try {
+      localStorage.setItem(
+        CODE_PREFS_KEY,
+        JSON.stringify({ minutes: this.minutes.value, max: this.maxHunters.value }),
+      );
+    } catch {
+      // storage unavailable — the choice still applies now
+    }
   }
 
   private renderGolden(info: TargetsInfo): void {
@@ -160,5 +231,19 @@ export class TargetsPanel {
     }
     if (rows.length === 0)
       this.list.appendChild(el('li', { class: 'golden-empty', text: 'No players found' }));
+  }
+}
+
+function loadCodePrefs(): { minutes: Minutes; max: MaxHunters } {
+  const fallback = { minutes: '15' as Minutes, max: '1' as MaxHunters };
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(CODE_PREFS_KEY) ?? 'null');
+    if (!v || typeof v !== 'object') return fallback;
+    const o = v as Record<string, unknown>;
+    const minutes = HUNT_CODE_MINUTES.map(String).find((m) => m === o.minutes) as Minutes | undefined;
+    const max = HUNT_CODE_MAX_HUNTERS.map(String).find((m) => m === o.max) as MaxHunters | undefined;
+    return { minutes: minutes ?? fallback.minutes, max: max ?? fallback.max };
+  } catch {
+    return fallback;
   }
 }

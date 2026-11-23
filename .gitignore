@@ -10,3 +10,5 @@ coverage/
 apps/server/src/generated/
 *.tsbuildinfo
 smoke-output/
+# Hand-downloaded source assets (Mixamo raw files must never be redistributed). See docs/ASSET_SHORTLIST.md
+apps/client/public/assets/raw/

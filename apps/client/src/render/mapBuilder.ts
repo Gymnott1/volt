@@ -18,7 +18,8 @@ import {
 } from '@street-arena/shared';
 import type { ModelLibrary } from './assets';
 import { applyCutaway } from './cutaway';
-import { buildModelBuildings, buildModelCars, buildModelProps, skylineBoxes } from './modelMap';
+import { CarRenderer } from './cars';
+import { buildModelBuildings, buildModelProps, skylineBoxes } from './modelMap';
 import { asphaltTexture, crateTexture, facadeTexture, roofTexture, tileTexture } from './textures';
 
 const BUILDING_STYLES: readonly { wall: string; trim: string; glass: string }[] = [
@@ -118,6 +119,8 @@ export interface BuiltMap {
   group: THREE.Group;
   /** Street-lamp head positions (lit at night). */
   lampHeads: THREE.Vector3[];
+  /** Parked cars from models (PBR, lights, reflections), or null for the procedural fallback. */
+  cars: CarRenderer | null;
 }
 
 export function buildMap(models: ModelLibrary): BuiltMap {
@@ -129,7 +132,8 @@ export function buildMap(models: ModelLibrary): BuiltMap {
   const props = buildModelProps(models);
   root.add(props.group);
   if (!props.handled.has('barrier')) root.add(buildBarriers());
-  root.add(models.cars.length > 0 ? buildModelCars(models) : buildCars());
+  const cars = models.cars.length > 0 ? new CarRenderer(models) : null;
+  root.add(cars ? cars.group : buildCars());
   root.add(buildSmallProps(props.handled));
   root.add(buildRoundProps(props.handled));
   const lampHeads = [...props.lampHeads];
@@ -141,7 +145,7 @@ export function buildMap(models: ModelLibrary): BuiltMap {
   }
   root.add(buildHedges());
   root.add(buildDecksAndStairs());
-  return { group: root, lampHeads };
+  return { group: root, lampHeads, cars };
 }
 
 /** The S2 roof deck (concrete block, roof slab, neon edge) and its stairs (yellow step nosings). */
@@ -263,6 +267,31 @@ function loadGroundMap(url: string, apply: (t: THREE.Texture) => void): void {
   );
 }
 
+/** Ground normal / roughness maps, kept so the Low graphics preset can switch them off (fill cost). */
+interface GroundDetail {
+  mat: THREE.MeshStandardMaterial;
+  normal: THREE.Texture | null;
+  rough: THREE.Texture | null;
+}
+const groundDetails: GroundDetail[] = [];
+let groundDetailOn = true;
+
+function applyGroundDetail(d: GroundDetail): void {
+  const normal = groundDetailOn ? d.normal : null;
+  const rough = groundDetailOn ? d.rough : null;
+  if (d.mat.normalMap === normal && d.mat.roughnessMap === rough) return;
+  d.mat.normalMap = normal;
+  d.mat.roughnessMap = rough;
+  d.mat.roughness = rough ? 1 : 0.92;
+  d.mat.needsUpdate = true;
+}
+
+/** Street surface detail (normal + roughness maps) on / off — the most expensive pixels on screen. */
+export function setGroundDetail(on: boolean): void {
+  groundDetailOn = on;
+  for (const d of groundDetails) applyGroundDetail(d);
+}
+
 /**
  * Loads colour / normal / roughness maps for a ground surface (public/assets/textures/ground) and
  * swaps them into the material when ready. Missing files keep the procedural texture.
@@ -282,15 +311,16 @@ function applyGroundPbr(mat: THREE.MeshStandardMaterial, kind: GroundKind, repea
     mat.color.set(GROUND_TINT[kind]);
     mat.needsUpdate = true;
   });
+  const detail: GroundDetail = { mat, normal: null, rough: null };
+  groundDetails.push(detail);
+  mat.normalScale.set(0.9, 0.9);
   loadGroundMap(`${base}_normal.jpg`, (t) => {
-    mat.normalMap = prep(t, false);
-    mat.normalScale.set(0.9, 0.9);
-    mat.needsUpdate = true;
+    detail.normal = prep(t, false);
+    applyGroundDetail(detail);
   });
   loadGroundMap(`${base}_rough.jpg`, (t) => {
-    mat.roughnessMap = prep(t, false);
-    mat.roughness = 1;
-    mat.needsUpdate = true;
+    detail.rough = prep(t, false);
+    applyGroundDetail(detail);
   });
 }
 

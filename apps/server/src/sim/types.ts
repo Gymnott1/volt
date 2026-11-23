@@ -65,8 +65,14 @@ export interface SimPlayer {
   dumpsterReadyAt: number;
   /** Visible to everyone until this sim time (attacking, throwing, getting hit). */
   revealUntil: number;
-  /** Short code others can enter to hunt this player (see systems/hunting.ts). */
+  /** Short code others can enter to hunt this player, '' while closed (see systems/hunting.ts). */
   code: string;
+  /** Sim time when the open code closes by itself. */
+  codeUntil: number;
+  /** Hunters allowed at once through the code. */
+  codeMaxHunters: number;
+  /** Hunter count last reported to the player (a change sends a fresh 'you' event). */
+  codeHunters: number;
   /** Who this player is hunting (by code), or null. */
   huntTargetId: string | null;
   nextHuntPingAt: number;

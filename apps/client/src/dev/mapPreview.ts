@@ -30,7 +30,7 @@ export async function mapPreview(): Promise<void> {
   const canvas = document.createElement('canvas');
   document.body.appendChild(canvas);
   const ctx = new SceneContext(canvas);
-  ctx.applySettings({ shadows: true, pixelRatio: 1, postFx: false });
+  ctx.applySettings({ shadows: true, shadowMapSize: 2048, anisotropy: 4, pixelRatio: 1, postFx: false });
   const models = await loadAssets(() => undefined);
   const built = buildMap(models);
   ctx.scene.add(built.group);

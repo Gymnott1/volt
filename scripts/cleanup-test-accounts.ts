@@ -10,7 +10,19 @@
  */
 import { PrismaClient } from '@prisma/client';
 
-const EXACT = ['Smoke_A', 'Smoke_B', 'Bot_Watcher', 'UiShots', 'Probe', 'IT_Killer', 'IT_Victim'];
+const EXACT = [
+  'Smoke_A',
+  'Smoke_B',
+  'Bot_Watcher',
+  'UiShots',
+  'Probe',
+  'IT_Killer',
+  'IT_Victim',
+  'Crouch_Check',
+  'Prof_Check',
+  'Swap_Check',
+  'Visual_Check',
+];
 const PREFIXES = ['Browser_', 'Phone_'];
 
 if (process.env.NODE_ENV === 'production') {

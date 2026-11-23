@@ -68,6 +68,8 @@ Generate a JWT secret with `node -e "console.log(require('crypto').randomBytes(4
 | `npm run smoke:browser [dir]` | Two headless Chrome tabs play the game, take screenshots and fail on console errors |
 | `npm run smoke:mobile [dir]` | Phone + tablet (touch) in headless Chrome; checks the landscape prompt and touch controls |
 | `npm run db:clean-test [-- --yes]` | Lists (or deletes) the accounts created by the automated tests from a local database |
+| `npm run assets [-- --only vehicles\|characters\|props] [--dry-run]` | Realistic asset pipeline: `public/assets/raw/` → optimised LOD files + `manifest.json`, with a license check and a budget report ([docs/ASSET_SHORTLIST.md](docs/ASSET_SHORTLIST.md)) |
+| `npx tsx scripts/visual-shots.ts <dir> [low\|medium\|high]` | Fixed-camera screenshots + render stats (day / night cars, street, character picker). `GPU=1` uses this machine's GPU for real FPS. |
 
 Example deterministic smoke run:
 
@@ -132,6 +134,20 @@ How models are used:
 - **Sounds:** to use recorded sounds, add CC0 files as `apps/client/public/assets/audio/<name>.ogg` (or
   `.mp3`/`.wav`). Names: `punch`, `swing`, `swing_light`, `pistol`, `shotgun`, `reload`, `empty`,
   `coin`, `pickup`, `death`, `impact`, `kill_confirm`, `click`, `ambient`.
+
+**Realistic assets (optional):** CC0 / CC-BY / Mixamo files downloaded by hand go in
+`apps/client/public/assets/raw/` (gitignored, never shipped) and `npm run assets` turns them into
+`public/assets/optimized/` + `manifest.json`. The loader then swaps them in for the matching
+Kenney / Quaternius models (vehicles, characters with a shared Mixamo clip set, street props),
+fitted to the same collision boxes. Anything not listed keeps the base model. What to download,
+filters and export settings: [docs/ASSET_SHORTLIST.md](docs/ASSET_SHORTLIST.md). License rules:
+[CREDITS.md](CREDITS.md#license-policy). The in-game **Credits** screen lists them.
+
+**Graphics presets:** Settings → Graphics (Low / Medium / High) switches model LOD, shadow-map
+resolution, bloom, render scale, car reflections and ground detail. First run picks Low for touch
+devices and integrated GPUs; if a session runs below ~26 FPS it switches to Low once and says so.
+Budget: < 200 draw calls, < 1.5M triangles, < 400 MB textures (`render/budget.ts`, enforced by the
+browser smoke). Dev builds show an FPS / draw-call / triangle / texture overlay (F3 toggles it).
 
 **Dev tool:** with `npm run dev` running, open http://localhost:5173/asset-preview.html to see every
 model with axes, or `?mode=characters` to see the in-game characters holding each weapon. Neither

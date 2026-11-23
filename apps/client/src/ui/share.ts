@@ -25,15 +25,29 @@ export function inviteLink(roomId?: string): string {
   return url.toString();
 }
 
+/** Link into a running match that also starts hunting `code` (only while that code is open). */
+export function targetLink(roomId: string, code: string): string {
+  const url = new URL(inviteLink(roomId));
+  if (/^[A-Z2-9]{5}$/.test(code)) url.searchParams.set('hunt', code);
+  return url.toString();
+}
+
+/** Hunt code from a target link (?hunt=…), if valid. */
+export function huntCodeFromUrl(): string | null {
+  const c = new URLSearchParams(location.search).get('hunt');
+  return c && /^[A-Z2-9]{5}$/.test(c) ? c : null;
+}
+
 /** Room id from the page URL (?room=…), if valid. */
 export function roomFromUrl(): string | null {
   const r = new URLSearchParams(location.search).get('room');
   return r && ROOM_ID.test(r) ? r : null;
 }
 
-/** Removes ?room=… so later rejoins don't target an old match. */
+/** Removes ?room=… / ?hunt=… so later rejoins don't target an old match. */
 export function clearRoomFromUrl(): void {
-  if (!new URLSearchParams(location.search).has('room')) return;
+  const q = new URLSearchParams(location.search);
+  if (!q.has('room') && !q.has('hunt')) return;
   history.replaceState(null, '', location.pathname);
 }
 

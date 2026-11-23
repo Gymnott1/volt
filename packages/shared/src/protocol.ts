@@ -70,6 +70,14 @@ export const InputMessageSchema = z
       .string()
       .regex(/^([A-Z2-9]{5}|-)?$/)
       .default(''),
+    /**
+     * Your own hunt code: "<minutes>x<max hunters>" opens it (a fresh code; values must be from
+     * HUNT_CODE_MINUTES / HUNT_CODE_MAX_HUNTERS), "off" closes it, '' = no change.
+     */
+    myCode: z
+      .string()
+      .regex(/^(off|\d{1,2}x\d{1,2})?$/)
+      .default(''),
     /** Use a golden tracker on this player id ('' = no). */
     track: z
       .string()
@@ -105,6 +113,7 @@ export function neutralInput(seq: number, aim = 0): InputMessage {
     barrier: false,
     dome: false,
     hunt: '',
+    myCode: '',
     track: '',
     throw: false,
     drop: false,
@@ -243,15 +252,26 @@ export interface ExplosionEvent {
   radius: number;
 }
 
+/** Private: the state of your own hunt code. */
 export interface YouEvent {
+  /** Your open code, or '' while it's closed (nobody can hunt you by code). */
   code: string;
+  /** Seconds until it closes by itself (0 while closed). */
+  expiresIn: number;
+  /** How many players may hunt you through it at once. */
+  maxHunters: number;
+  /** How many are hunting you right now. */
+  hunters: number;
 }
 
 export type HuntEventKind =
   | 'set' // you now hunt `name`
-  | 'not_found' // no player with that code in this match
+  | 'not_found' // no open code like that in this match
+  | 'full' // that code already has as many hunters as its owner allows
+  | 'code_closed' // the code of the player you hunted was closed / expired: hunt over
   | 'cleared' // your hunt ended (target left / you cleared it)
   | 'hunted' // `name` is now hunting you
+  | 'code_expired' // your own code closed by itself (its time ran out)
   | 'bounty' // you took out your target: +points
   | 'tracking' // golden tracker running on `name`
   | 'tracked'; // someone used a golden tracker on you

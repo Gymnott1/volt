@@ -15,8 +15,9 @@ import {
   WEAPONS,
   type WeaponId,
 } from '@street-arena/shared';
-import { findBoneByName, type AnimName, type CharacterAsset, type ModelLibrary } from './assets';
+import { findBoneByName, RIGHT_HAND, type AnimName, type CharacterAsset, type ModelLibrary } from './assets';
 import { buildProceduralCharacter, PROCEDURAL_HIP_Y, type ProceduralRig } from './proceduralCharacter';
+import { restoreCrouch, rotateBoneWorld, type CrouchBones } from './crouchPose';
 import { createWeaponMesh } from './weaponMeshes';
 
 const SHIRTS = [0xe4572e, 0x29a19c, 0xf3a712, 0x8e5bd8, 0xa23b72, 0x4caf50, 0xff7f50, 0x2bb3c0];
@@ -100,9 +101,6 @@ type OneShot = { anim: AnimName; until: number; fullBody: boolean };
 const vA = new THREE.Vector3();
 const vB = new THREE.Vector3();
 const qHand = new THREE.Quaternion();
-const qParent = new THREE.Quaternion();
-const qAxis = new THREE.Quaternion();
-const qTmp = new THREE.Quaternion();
 const vAxis = new THREE.Vector3();
 
 /** Crouch pose (radians / meters at full crouch), layered on top of the animation. */
@@ -112,13 +110,6 @@ const CROUCH_FOOT = 0.55;
 const CROUCH_LEAN = -0.38;
 const CROUCH_DROP = 0.33;
 
-interface CrouchBones {
-  thighs: THREE.Object3D[];
-  shins: THREE.Object3D[];
-  feet: THREE.Object3D[];
-  spine: THREE.Object3D | null;
-}
-
 function findBones(root: THREE.Object3D, ...patterns: RegExp[]): THREE.Object3D[] {
   const out: THREE.Object3D[] = [];
   for (const re of patterns) {
@@ -126,19 +117,6 @@ function findBones(root: THREE.Object3D, ...patterns: RegExp[]): THREE.Object3D[
     if (b) out.push(b);
   }
   return out;
-}
-
-/** Rotates `bone` by `angle` about a world-space axis (keeps the animated pose underneath). */
-function rotateBoneWorld(bone: THREE.Object3D, axis: THREE.Vector3, angle: number): void {
-  const parent = bone.parent;
-  if (!parent) return;
-  parent.updateWorldMatrix(true, false);
-  parent.getWorldQuaternion(qParent);
-  qAxis.setFromAxisAngle(axis, angle);
-  // local' = P⁻¹ · R · P · local
-  qTmp.copy(qParent).invert().multiply(qAxis).multiply(qParent);
-  bone.quaternion.premultiply(qTmp);
-  bone.updateMatrixWorld(true);
 }
 
 export class CharacterView {
@@ -207,13 +185,15 @@ export class CharacterView {
         upper: new Layer(),
         lower: new Layer(),
         actions: new Map(),
-        wrist: findBoneByName(obj, /wrist\.?r$|hand.?r$/i),
-        palm: findBoneByName(obj, /middle1\.?r$/i),
+        wrist: findBoneByName(obj, RIGHT_HAND),
+        palm: findBoneByName(obj, /middle1\.?r$|^righthandmiddle1$/i),
+        // Quaternius names | Mixamo names (realistic characters).
         crouch: {
-          thighs: findBones(obj, /upperleg\.?l$/i, /upperleg\.?r$/i),
-          shins: findBones(obj, /lowerleg\.?l$/i, /lowerleg\.?r$/i),
-          feet: findBones(obj, /^foot\.?l$/i, /^foot\.?r$/i),
+          thighs: findBones(obj, /upperleg\.?l$|^leftupleg$/i, /upperleg\.?r$|^rightupleg$/i),
+          shins: findBones(obj, /lowerleg\.?l$|^leftleg$/i, /lowerleg\.?r$|^rightleg$/i),
+          feet: findBones(obj, /^foot\.?l$|^leftfoot$/i, /^foot\.?r$|^rightfoot$/i),
           spine: findBoneByName(obj, /^abdomen$|^spine$/i),
+          saved: [],
         },
       };
     } else {
@@ -289,8 +269,9 @@ export class CharacterView {
   playAttack(weapon: string, combo: number): void {
     this.lastAttackAt = this.time;
     const cls = weaponClass(weapon);
-    if (cls === 'gun') this.startOneShot('shootGun', 0.22, false);
-    else if (cls === 'melee') this.startOneShot('slash', 0.5, false);
+    if (cls === 'gun')
+      this.startOneShot(weapon === 'pistol' || weapon === 'smg' ? 'shootGun' : 'shootShotgun', 0.22, false);
+    else if (cls === 'melee') this.startOneShot(weapon === 'knife' ? 'slash' : 'swing', 0.5, false);
     else if (combo >= 3) this.startOneShot('kick', 0.5, true);
     else this.startOneShot(combo === 2 ? 'punchLeft' : 'punchRight', 0.36, false);
     this.actionKind = cls === 'gun' ? 'shoot' : cls === 'melee' ? 'swing' : 'punch';
@@ -403,6 +384,7 @@ export class CharacterView {
         g.lower.set(this.action('death', 'lower', true), 0.1);
         g.upper.set(this.action('death', 'upper', true), 0.1);
       }
+      restoreCrouch(g.crouch);
       g.mixer.update(dt);
       return;
     }
@@ -460,6 +442,7 @@ export class CharacterView {
       g.upper.set(this.action(arms, 'upper'), 0.15, legFrozen ? 0 : armScale);
     }
 
+    restoreCrouch(g.crouch);
     g.mixer.update(dt);
     this.applyCrouch(g);
     this.attachWeapon(g);
@@ -470,6 +453,10 @@ export class CharacterView {
     const w = this.crouchW;
     this.body.position.y = -CROUCH_DROP * w;
     if (w < 0.01) return;
+    const c = g.crouch;
+    for (const bone of [c.spine, ...c.thighs, ...c.shins, ...c.feet]) {
+      if (bone) c.saved.push({ bone, q: bone.quaternion.clone() });
+    }
     this.root.updateMatrixWorld(true);
     // Pitch axis in world space (body faces +Z locally; positive = bend forward).
     vAxis.set(-1, 0, 0).applyQuaternion(this.body.getWorldQuaternion(qHand)).normalize();

@@ -6,6 +6,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
+import { overBudget, type RenderStats } from '../apps/client/src/render/budget';
 import { fillAgeGate } from './ui-helpers';
 
 const URL = process.env.CLIENT_URL ?? 'http://localhost:5173';
@@ -106,6 +107,28 @@ async function main(): Promise<void> {
     return fn ? fn() : null;
   });
   console.log('render stats (tab B):', statsB);
+  // Render budget (render/budget.ts): draw calls, triangles and texture memory of a game frame.
+  for (const [tab, s] of [
+    ['A', stats],
+    ['B', statsB],
+  ] as const) {
+    const st = s as { calls?: number; triangles?: number; textureMB?: number } | null;
+    if (!st || typeof st.calls !== 'number') {
+      errors.push(`[tab${tab}] no render stats`);
+      continue;
+    }
+    const rs: RenderStats = {
+      drawCalls: st.calls,
+      triangles: st.triangles ?? 0,
+      textureMB: st.textureMB ?? 0,
+    };
+    const over = overBudget(rs);
+    if (over.length > 0) errors.push(`[tab${tab}] over render budget: ${over.join(', ')}`);
+    else
+      console.log(
+        `render budget OK (tab ${tab}): ${rs.drawCalls} calls, ${rs.triangles} tris, ${rs.textureMB} MB`,
+      );
+  }
   const points = await a.textContent('#points-value');
   console.log('points (tab A):', points);
   const ping = await a.textContent('#ping');

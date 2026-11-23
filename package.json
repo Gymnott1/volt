@@ -14,7 +14,7 @@
   "scripts": {
     "dev": "concurrently -n server,client -c blue,green \"npm run dev -w @street-arena/server\" \"npm run dev -w @street-arena/client\"",
     "build": "npm run build -w @street-arena/shared && npm run build -w @street-arena/server && npm run build -w @street-arena/client",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
@@ -27,20 +27,27 @@
     "smoke:bots": "tsx scripts/smoke-bots.ts",
     "smoke:browser": "tsx scripts/browser-smoke.ts",
     "smoke:mobile": "tsx scripts/mobile-smoke.ts",
-    "db:clean-test": "tsx --env-file=.env scripts/cleanup-test-accounts.ts"
+    "db:clean-test": "tsx --env-file=.env scripts/cleanup-test-accounts.ts",
+    "assets": "tsx scripts/assets/index.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@types/node": "^24.0.0",
     "concurrently": "^9.2.0",
     "eslint": "^10.0.0",
     "eslint-config-prettier": "^10.1.0",
+    "fbx2gltf": "^0.9.7-p1",
     "globals": "^16.0.0",
+    "meshoptimizer": "^1.3.0",
     "playwright-core": "^1.65.1",
     "prettier": "^3.6.0",
+    "sharp": "^0.35.5",
+    "tsx": "^4.20.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.73.0",
-    "vitest": "^5.0.0",
-    "tsx": "^4.20.0"
+    "vitest": "^5.0.0"
   }
 }

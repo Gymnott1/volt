@@ -23,6 +23,15 @@
     <meta property="og:image" content="/og-image.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Linked here (not imported from JS) so the page never paints unstyled while scripts load. -->
+    <link rel="stylesheet" href="/src/styles.css" />
+    <style>
+      html,
+      body {
+        background: #14161c;
+        color: #f2f3f5;
+      }
+    </style>
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
@@ -106,7 +115,10 @@
             </div>
           </section>
         </div>
-        <p class="rating-badge">Rated 15+</p>
+        <p class="menu-footer">
+          <span class="rating-badge">Rated 15+</span>
+          <button id="menu-credits-btn" type="button" class="link-btn">Credits</button>
+        </p>
         <p id="menu-net" class="menu-net"></p>
         <p id="mobile-notice" class="mobile-notice hidden">
           Touch controls are on — played in landscape.
@@ -158,7 +170,14 @@
           <div id="set-sfx"></div>
         </div>
         <div class="field">
-          <span>Graphics quality</span>
+          <span>Graphics</span>
+          <div id="set-graphics"></div>
+        </div>
+        <p id="set-graphics-note" class="dialog-note hidden">
+          Model detail changes the next time the game loads.
+        </p>
+        <div class="field">
+          <span>Resolution</span>
           <div id="set-quality"></div>
         </div>
         <div class="field toggle">
@@ -218,14 +237,32 @@
         </div>
         <div id="targets-tabs"></div>
         <div id="targets-hunt" class="targets-tab">
-          <div class="my-code-row">
-            <span class="dialog-note">Your code</span>
-            <span id="my-code" class="my-code">…</span>
-            <button id="my-code-share" type="button" class="btn ghost small">Share</button>
-          </div>
+          <section class="my-code-box" aria-label="Your hunt code">
+            <div class="my-code-row">
+              <span class="dialog-note">Your code</span>
+              <span id="my-code" class="my-code off">OFF</span>
+              <span id="my-code-meta" class="my-code-meta"></span>
+            </div>
+            <div id="my-code-closed">
+              <p class="dialog-note">
+                Nobody can hunt you by code until you open it. Choose how long it stays open and how many
+                players may hunt you at once.
+              </p>
+              <div class="my-code-options">
+                <div id="my-code-minutes"></div>
+                <div id="my-code-max"></div>
+              </div>
+              <button id="my-code-open" type="button" class="btn primary wide">Open my code</button>
+            </div>
+            <div id="my-code-open-row" class="my-code-actions hidden">
+              <button id="my-code-share" type="button" class="btn ghost small">Share target link</button>
+              <button id="my-code-renew" type="button" class="btn ghost small">New code</button>
+              <button id="my-code-off" type="button" class="btn ghost small">Turn off</button>
+            </div>
+          </section>
           <p class="dialog-note">
-            Enter a player's code to hunt them: they ping on your map every few seconds — even while hiding —
-            and taking them out pays a bounty. They'll know they're being hunted.
+            Enter someone's open code to hunt them: they ping on your map every few seconds — even while
+            hiding — and taking them out pays a bounty. They'll know they're being hunted.
           </p>
           <form id="hunt-form" class="hunt-form" autocomplete="off">
             <input id="hunt-code" class="ui-input code" type="text" placeholder="CODE" spellcheck="false" />
@@ -245,6 +282,20 @@
           />
           <ul id="golden-list" class="golden-list"></ul>
         </div>
+      </div>
+    </div>
+
+    <!-- Credits: asset packs and their licenses (CC-BY assets must be credited here) -->
+    <div id="credits-panel" class="screen overlay hidden">
+      <div class="dialog credits-dialog" role="dialog" aria-label="Credits">
+        <div class="dialog-head">
+          <h2>Credits</h2>
+          <button id="credits-close" type="button" class="btn ghost">Close</button>
+        </div>
+        <ul id="credits-list" class="credits-list"></ul>
+        <p class="dialog-note">
+          Volt District is original work. Thank you to everyone who shares their art openly.
+        </p>
       </div>
     </div>
 

@@ -515,10 +515,14 @@ async function main(): Promise<void> {
     check(walls === 0 || (me?.barrierCd ?? 0) > 0, `then it is on cooldown (${me?.barrierCd ?? 0}s)`);
   }
 
-  console.log('Targets (hunt by code)');
+  console.log('Targets (hunt by code, opt-in)');
   {
+    check(codes.get(a.sessionId) === '', 'codes start closed (nobody is huntable by default)');
+    seq += 1;
+    a.send('input', input(seq, 0, 0, { myCode: '5x1' }));
+    await wait(400);
     const codeA = codes.get(a.sessionId) ?? '';
-    check(/^[A-Z2-9]{5}$/.test(codeA), `each player gets a private code (A: ${codeA})`);
+    check(/^[A-Z2-9]{5}$/.test(codeA), `A opens a private code on demand (${codeA})`);
     seq += 1;
     b.send('input', input(seq, 0, 0, { hunt: codeA }));
     await wait(600);
@@ -540,6 +544,17 @@ async function main(): Promise<void> {
     check(
       (huntEvents.get(b.sessionId) ?? []).some((e) => e.kind === 'not_found'),
       'an unknown code is reported',
+    );
+    seq += 1;
+    b.send('input', input(seq, 0, 0, { hunt: codeA })); // hunt A again, then A closes the code
+    await wait(300);
+    seq += 1;
+    a.send('input', input(seq, 0, 0, { myCode: 'off' }));
+    await wait(400);
+    check(codes.get(a.sessionId) === '', 'A can turn the code off');
+    check(
+      (huntEvents.get(b.sessionId) ?? []).some((e) => e.kind === 'code_closed'),
+      "turning it off ends B's hunt",
     );
   }
 

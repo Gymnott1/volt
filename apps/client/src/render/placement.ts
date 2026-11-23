@@ -72,6 +72,25 @@ export interface InstanceOptions {
   material?: (m: THREE.Material) => THREE.Material;
 }
 
+/**
+ * Copy of `g` with float attributes. Optimised (meshopt / quantised) models store positions and
+ * normals as normalised integers; baking a transform into those would clamp everything to ±1.
+ */
+export function floatGeometry(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const out = g.index ? g.toNonIndexed() : g.clone();
+  for (const name of Object.keys(out.attributes)) {
+    const a = out.getAttribute(name);
+    if (!(a instanceof THREE.BufferAttribute) && !(a instanceof THREE.InterleavedBufferAttribute)) continue;
+    if (a.array instanceof Float32Array && !a.normalized && !(a instanceof THREE.InterleavedBufferAttribute))
+      continue;
+    const f = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i += 1)
+      for (let k = 0; k < a.itemSize; k += 1) f[i * a.itemSize + k] = a.getComponent(i, k);
+    out.setAttribute(name, new THREE.BufferAttribute(f, a.itemSize));
+  }
+  return out;
+}
+
 /** Per-template cache of "one geometry per material" (template parts merged, transforms baked). */
 const mergedCache = new WeakMap<
   THREE.Object3D,
@@ -88,12 +107,12 @@ function mergedParts(t: THREE.Object3D): { geometry: THREE.BufferGeometry; mater
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.SkinnedMesh) return;
     if (Array.isArray(o.material)) {
       out.push({
-        geometry: o.geometry.clone().applyMatrix4(o.matrixWorld),
+        geometry: floatGeometry(o.geometry).applyMatrix4(o.matrixWorld),
         material: o.material[0] ?? new THREE.MeshStandardMaterial(),
       });
       return;
     }
-    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
+    const g = floatGeometry(o.geometry).applyMatrix4(o.matrixWorld);
     const list = byMaterial.get(o.material) ?? [];
     list.push(g);
     byMaterial.set(o.material, list);

@@ -7,7 +7,7 @@ export default defineConfig({
   test: {
     include: perf
       ? ['apps/*/src/**/*.perf.test.ts']
-      : ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.ts'],
+      : ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.ts', 'scripts/**/*.test.ts'],
     exclude: perf ? [] : ['**/*.perf.test.ts', '**/node_modules/**'],
     environment: 'node',
     setupFiles: ['./vitest.setup.ts'],
