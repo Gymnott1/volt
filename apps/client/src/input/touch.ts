@@ -39,6 +39,7 @@ export type TouchAction =
   | 'crouch'
   | 'barrier'
   | 'camera'
+  | 'scope'
   | 'pause'
   | 'scores';
 

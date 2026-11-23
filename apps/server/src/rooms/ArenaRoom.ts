@@ -12,6 +12,8 @@ import {
   TICK_MS,
   type KickedEvent,
   type YouEvent,
+  MATCH_THEMES,
+  type MatchTheme,
 } from '@street-arena/shared';
 import type { TokenService } from '../auth/jwt.js';
 import type { StatsSink } from '../db/statsWriter.js';
@@ -44,6 +46,8 @@ export interface ArenaAuth {
   accent: number;
   /** Packed appearance (shared look.ts); 0 = model colours. */
   paint: number;
+  /** Helmet (shared look.ts); 0 = model default. */
+  gear: number;
 }
 
 interface ClientData {
@@ -83,6 +87,14 @@ export function eventActor(e: GameEvent): string | null {
     case 'you':
       return null;
   }
+}
+
+/** District themes rotate per new match: Gold first, then the others in turn. */
+let themeTurn = 0;
+function nextMatchTheme(): MatchTheme {
+  const t = MATCH_THEMES[themeTurn % MATCH_THEMES.length] ?? 'gold';
+  themeTurn += 1;
+  return t;
 }
 
 /** How long a dropped player's spot is kept for a reconnect (seconds). */
@@ -129,11 +141,13 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
       skin: claims.sk ?? -1,
       accent: claims.ac ?? -1,
       paint: claims.pt ?? 0,
+      gear: claims.gr ?? 0,
     };
   }
 
   override onCreate(): void {
     this.setState(new ArenaState());
+    this.state.theme = nextMatchTheme();
     this.world.init();
     syncState(this.world, this.state);
     this.setPatchRate(TICK_MS);
@@ -177,6 +191,7 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
       skin: auth.skin,
       accent: auth.accent,
       paint: auth.paint,
+      gear: auth.gear,
     });
     this.rebalanceBots(this.clients.length);
     syncState(this.world, this.state);

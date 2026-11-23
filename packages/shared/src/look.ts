@@ -70,3 +70,12 @@ export function randomPaint(rand: () => number): number {
     bottom: pick(OUTFIT_COLORS.length),
   });
 }
+
+/** Helmet types (`gear`): 0 = the model's default, 1 = none, then these. */
+export const HELMETS = ['tactical', 'moto', 'bike', 'hardhat', 'riot'] as const;
+export type HelmetType = (typeof HELMETS)[number];
+export const GEAR_MAX = HELMETS.length + 1;
+
+export function isValidGear(n: number): boolean {
+  return Number.isInteger(n) && n >= 0 && n <= GEAR_MAX;
+}

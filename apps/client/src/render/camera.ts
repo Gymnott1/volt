@@ -102,10 +102,32 @@ export class FollowCamera {
   /** Follows (x, z) at floor height y, nudged toward the look-ahead point. */
   setMode(mode: CameraMode): void {
     this.mode = mode;
-    this.camera.fov = mode === 'first' ? 72 : mode === 'shoulder' ? 62 : this.camera.aspect < 1.4 ? 50 : 45;
+    this.camera.fov =
+      this.zoomFov ?? (mode === 'first' ? 72 : mode === 'shoulder' ? 62 : this.camera.aspect < 1.4 ? 50 : 45);
     this.camera.near = mode === 'top' ? 0.5 : 0.08;
     this.camera.updateProjectionMatrix();
     this.yaw = this.targetYaw;
+  }
+
+  /** Scope zoom: field of view while looking through a scope (null = the mode's own). */
+  zoomFov: number | null = null;
+
+  /** Turns the first-person / shoulder view to look along an aim angle. */
+  faceAim(aim: number): void {
+    this.targetYaw = Math.atan2(-Math.cos(aim), -Math.sin(aim));
+    this.yaw = this.targetYaw;
+    this.pitch = 0;
+  }
+
+  /** View direction state, to restore after a temporary view (the scope). */
+  saveView(): { yaw: number; targetYaw: number; pitch: number } {
+    return { yaw: this.yaw, targetYaw: this.targetYaw, pitch: this.pitch };
+  }
+
+  restoreView(v: { yaw: number; targetYaw: number; pitch: number }): void {
+    this.yaw = v.yaw;
+    this.targetYaw = v.targetYaw;
+    this.pitch = v.pitch;
   }
 
   /** Mouse / stick look in shoulder / first (radians). */

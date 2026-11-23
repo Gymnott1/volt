@@ -50,6 +50,8 @@ export interface SimPlayer {
   accent: number;
   /** Packed appearance: skin tone / hair / top / bottom (shared look.ts). */
   paint: number;
+  /** Helmet choice (shared look.ts): 0 = model default, 1 = none, 2.. = HELMETS. */
+  gear: number;
   pos: Vec2;
   /** Jump / roll / stamina state (see shared mover.ts). */
   mv: MoverFields;

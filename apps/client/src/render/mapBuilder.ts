@@ -123,6 +123,13 @@ export interface BuiltMap {
   cars: CarRenderer | null;
 }
 
+/** Neon edge of every roof deck / watchtower, in the match's district colour. */
+const DECK_NEON = new THREE.LineBasicMaterial({ color: 0xf5c451 });
+
+export function setDistrictColor(hex: string): void {
+  DECK_NEON.color.set(hex);
+}
+
 export function buildMap(models: ModelLibrary): BuiltMap {
   const root = new THREE.Group();
   root.name = 'map';
@@ -168,10 +175,10 @@ function buildDecksAndStairs(): THREE.Group {
     roof.scale.set(w, 0.12, depth);
     roof.position.set(cx, d.height - 0.06, cz);
     roof.receiveShadow = true;
-    // Neon edge: you can spot the roof deck from the street, day or night.
+    // Neon edge: you can spot the roof deck from the street, day or night (district colour).
     const edge = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.02, depth)),
-      new THREE.LineBasicMaterial({ color: 0x2fe4ff }),
+      DECK_NEON,
     );
     edge.position.set(cx, d.height + 0.01, cz);
     g.add(body, roof, edge);
@@ -182,8 +189,11 @@ function buildDecksAndStairs(): THREE.Group {
     for (const s of steps) {
       const { cx, cz, w, d } = center(s);
       stepMats.push(trs(cx, s.height / 2, cz, 0, w, s.height, d));
-      // Yellow safety strip along the step's front (east) edge.
-      nosing.push(trs(s.maxX - 0.04, s.height + 0.005, cz, 0, 0.08, 0.01, d));
+      // Yellow safety strip along the step's front edge (variant: 0 +x, 1 −x, 2 +z, 3 −z).
+      if (s.variant === 0) nosing.push(trs(s.maxX - 0.04, s.height + 0.005, cz, 0, 0.08, 0.01, d));
+      else if (s.variant === 1) nosing.push(trs(s.minX + 0.04, s.height + 0.005, cz, 0, 0.08, 0.01, d));
+      else if (s.variant === 2) nosing.push(trs(cx, s.height + 0.005, s.maxZ - 0.04, 0, w, 0.01, 0.08));
+      else nosing.push(trs(cx, s.height + 0.005, s.minZ + 0.04, 0, w, 0.01, 0.08));
     }
     g.add(
       makeInstanced(unit, new THREE.MeshStandardMaterial({ color: 0xa9adb3, roughness: 0.85 }), stepMats),

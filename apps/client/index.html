@@ -60,6 +60,7 @@
         <button type="button" class="tbtn small" data-touch="pause">II</button>
         <button type="button" class="tbtn small" data-touch="scores">SCORES</button>
         <button type="button" class="tbtn small" data-touch="camera">CAM</button>
+        <button type="button" class="tbtn small hidden" data-touch="scope" id="touch-scope">SCOPE</button>
         <button type="button" class="tbtn big" data-touch="jump">JUMP</button>
         <button type="button" class="tbtn" data-touch="roll">ROLL</button>
         <button type="button" class="tbtn" data-touch="crouch">CROUCH</button>
@@ -70,6 +71,8 @@
         <button type="button" class="tbtn" data-touch="swap">SWAP</button>
       </div>
     </div>
+    <!-- Sniper / rifle scope (hold right mouse / LT / SCOPE with a long gun) -->
+    <div id="scope-overlay" class="hidden" aria-hidden="true"><div class="scope-reticle"></div></div>
     <div id="damage-numbers"></div>
     <div id="damage-vignette"></div>
 
@@ -175,10 +178,6 @@
     <div id="settings" class="screen overlay hidden">
       <div class="dialog">
         <h2>Settings</h2>
-        <div class="field stack">
-          <span>Theme</span>
-          <div id="set-theme"></div>
-        </div>
         <div class="field">
           <span>Master volume</span>
           <div id="set-master"></div>
@@ -245,6 +244,8 @@
           <div class="character-options">
             <span class="option-label">Character</span>
             <div id="character-grid" class="character-grid" role="radiogroup" aria-label="Character"></div>
+            <span class="option-label">Helmet</span>
+            <div id="helmet-row" class="helmet-row" role="radiogroup" aria-label="Helmet"></div>
             <span class="option-label">Skin tone</span>
             <div id="tone-row" class="accent-row" role="radiogroup" aria-label="Skin tone"></div>
             <span class="option-label">Hair</span>

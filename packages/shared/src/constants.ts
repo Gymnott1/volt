@@ -120,12 +120,20 @@ export const TRACKER_RESPAWN = 60;
 /** Golden trackers you can carry. */
 export const TRACKER_MAX = 1;
 
+// --- District themes (v1.5) --------------------------------------------------
+/**
+ * Every match is one themed district; the server picks it when the room is created (rotating),
+ * so everyone in a match sees the same theme. The client turns the id into colours and art.
+ */
+export const MATCH_THEMES = ['gold', 'bitcoin', 'ethereum', 'tether', 'solana'] as const;
+export type MatchTheme = (typeof MATCH_THEMES)[number];
+
 // --- Points & coins ---------------------------------------------------------
 export const SILVER_COIN_VALUE = 1;
 export const GOLD_COIN_VALUE = 5;
 export const KILL_BONUS = 10;
 export const DEATH_DROP_FRACTION = 0.5;
-export const COIN_TARGET = 60;
+export const COIN_TARGET = 110; // v1.5: 112 m district (was 60 for the 64 m block)
 export const COIN_RESPAWN_INTERVAL = 2;
 export const DROPPED_COIN_TTL = 30;
 /** Fraction of map-spawned coins that are gold. */

@@ -44,6 +44,31 @@ The pipeline skips any asset without one, or with a license it doesn't allow.
 
 ---
 
+## 0. Realism checklist — every element and what to import
+
+✓ = drop the files in and run `npm run assets` (swapped in automatically). **code** = tell me when
+the files are in `raw/` and I add that role to the pipeline + loader (small change each).
+Licenses: CC0 / CC-BY / Mixamo only, no real brands (for guns: no maker names or logos either).
+
+| Element | Now | Import (search term → site) | Folder / role | Status |
+|---|---|---|---|---|
+| Characters (9) | Quaternius low-poly | 3–4 realistic people → Mixamo (§3a) | `raw/characters/` | ✓ |
+| Animations | Quaternius set | 13 clips on Y Bot → Mixamo (§3b) | `raw/animations/` | ✓ |
+| Helmets (5 types) | modelled in code | `tactical helmet`, `motorcycle helmet`, `bicycle helmet`, `hard hat`, `riot helmet` → Sketchfab (≤ 5k tris, PBR) | `raw/props/helmet-<type>/`, role `helmet-tactical`… | code |
+| Cars (5 types) | Kenney + 1 realistic wreck | sedan, hatchback, taxi, van, pickup → Sketchfab (§1) | `raw/vehicles/` | ✓ |
+| Police car | Kenney | `police car pbr` with a **fictional** livery → Sketchfab | `raw/vehicles/`, role `police` | code |
+| Buildings / facades | Kenney city kit | `modular building pbr`, `apartment building low poly pbr`, `storefront pbr` → Sketchfab; facades → Poly Haven | `raw/buildings/` | code |
+| Watchtowers, roof decks, stairs | modelled in code | `watchtower`, `scaffolding`, `fire escape stairs`, `shipping container` → Sketchfab | `raw/props/`, role `tower` | code |
+| Guns (pistol, SMG, shotgun, rifle, sniper) | Quaternius toon | `pistol pbr`, `submachine gun`, `pump shotgun`, `assault rifle`, `sniper rifle` → Sketchfab (no brand names) | `raw/weapons/<id>/` | code |
+| Melee (bat, knife, axe) + grenade | Quaternius | `baseball bat`, `combat knife`, `fire axe`, `frag grenade` → Sketchfab / Poly Haven | `raw/weapons/<id>/` | code |
+| Street props (hydrant, barrel, crates, cone, barrier, trash bags, lamp, traffic light, sign, dumpster, planter) | Kenney | Poly Haven (§2) | `raw/props/`, roles in §2 | ✓ |
+| Trees | Kenney low-poly | `tree`, `street tree` → Poly Haven / Sketchfab | `raw/props/`, role `tree` / `treeSmall` | ✓ |
+| Hedges, benches, fountain | modelled in code | `hedge`, `park bench`, `city fountain` → Poly Haven / Sketchfab | `raw/props/`, roles `hedge` `bench` `fountain` | code |
+| Pickups: coins, medkit, armor vest, golden tracker | modelled in code / Quaternius | `gold coin pbr`, `first aid kit`, `bulletproof vest` → Sketchfab | `raw/props/` | code |
+| Ground (asphalt, pavers, tiles) | ambientCG 512 px PBR | same sets at 1–2k → ambientCG | `public/assets/textures/ground/` | ✓ (replace files) |
+| Sky + reflections | colour gradient + captured district | an urban HDRI → Poly Haven (`hdri`, 2k) | `raw/hdri/` | code |
+| Sounds | synthesised | `gunshot`, `punch`, `footsteps`, `city ambience` → freesound.org (CC0 filter) | `public/assets/audio/<name>.ogg` (names in README) | ✓ |
+
 ## 1. Vehicles — Sketchfab (5–6 models)
 
 **Search page:** https://sketchfab.com/search?type=models

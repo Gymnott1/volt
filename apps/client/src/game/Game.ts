@@ -61,6 +61,8 @@ import { CharacterView } from '../render/character';
 import type { DayNightLighting } from '../render/dayNight';
 import { CoinRenderer } from '../render/coins';
 import { CharacterShadows } from '../render/contactShadows';
+import { setDistrictColor } from '../render/mapBuilder';
+import { applyTheme, DEFAULT_THEME, THEME_DEFS, themeOf, type ThemeId } from '../ui/themes';
 import { updateCutaway } from '../render/cutaway';
 import { Effects } from '../render/effects';
 import { GrenadeRenderer } from '../render/grenades';
@@ -81,6 +83,9 @@ const SERVER_HOLD_MS = TICK_MS / 2;
 const MAX_PING_SAMPLE_MS = 1500;
 /** Remote characters further away than this skip the shadow pass (draw-call budget). */
 const SHADOW_CASTER_RANGE = 16;
+/** Scope fields of view (degrees). */
+const SNIPER_FOV = 14;
+const RIFLE_FOV = 26;
 
 interface RemoteEntity {
   view: CharacterView;
@@ -149,6 +154,10 @@ export class Game {
   private patchAt = 0;
   private readonly world = new THREE.Group();
   private readonly charShadows = new CharacterShadows();
+  /** Current district theme ('' until the first state arrives). */
+  private theme = '';
+  /** Looking through a scope: the camera mode / view to go back to. */
+  private scope: { mode: CameraMode; view: ReturnType<FollowCamera['saveView']> } | null = null;
   private readonly death = new DeathScreen();
   private readonly feedback: Feedback;
   /** Local estimate of the attack cooldown, only used to predict our own attack animation. */
@@ -425,8 +434,53 @@ export class Game {
     this.rafId = requestAnimationFrame(this.frame);
   }
 
+  /** The match's district theme: UI colours + art and the world's neon, the same for everyone. */
+  private enterDistrict(id: ThemeId): void {
+    const first = this.theme === '';
+    this.theme = id;
+    applyTheme(id);
+    setDistrictColor(THEME_DEFS[id].vars.accent);
+    if (first) toast(`Welcome to the ${THEME_DEFS[id].label} District`, 3200);
+  }
+
+  /** Sniper / rifle scope: first person along the aim, zoomed, slower look, scope overlay. */
+  private updateScope(me: PlayerView | null): void {
+    const long = me !== null && me.alive && (me.weapon === 'sniper' || me.weapon === 'rifle');
+    this.input.scopeCapable = long;
+    show(byId('touch-scope'), long);
+    const want = long && this.input.scoped;
+    if (want && !this.scope && me) {
+      this.scope = { mode: this.cameraRig.mode, view: this.cameraRig.saveView() };
+      this.cameraRig.zoomFov = me.weapon === 'sniper' ? SNIPER_FOV : RIFLE_FOV;
+      this.setCameraMode('first');
+      this.cameraRig.faceAim(this.aim);
+      this.input.lookScale = this.cameraRig.zoomFov / 72;
+      show(byId('scope-overlay'), true);
+      document.body.classList.add('scoped');
+    } else if (!want && this.scope) {
+      const back = this.scope;
+      this.scope = null;
+      this.cameraRig.zoomFov = null;
+      this.input.lookScale = 1;
+      this.setCameraMode(back.mode);
+      this.cameraRig.restoreView(back.view);
+      show(byId('scope-overlay'), false);
+      document.body.classList.remove('scoped');
+    }
+  }
+
   stop(): void {
     if (!this.running) return;
+    if (this.scope) {
+      this.scope = null;
+      this.cameraRig.zoomFov = null;
+      this.input.lookScale = 1;
+      show(byId('scope-overlay'), false);
+      document.body.classList.remove('scoped');
+    }
+    this.theme = '';
+    applyTheme(DEFAULT_THEME); // menus are Gold
+    setDistrictColor(THEME_DEFS[DEFAULT_THEME].vars.accent);
     this.running = false;
     cancelAnimationFrame(this.rafId);
     this.input.enabled = false;
@@ -460,6 +514,7 @@ export class Game {
     this.net.addPatch(now);
     this.serverTimeAtPatch = state.time;
     this.patchAt = now;
+    if (state.theme && state.theme !== this.theme) this.enterDistrict(themeOf(state.theme));
     state.players.forEach((p, id) => {
       if (id === this.localId) {
         this.onLocalPatch(p, now);
@@ -471,6 +526,7 @@ export class Game {
           skin: p.skin,
           accent: p.accent,
           paint: p.paint,
+          gear: p.gear,
         });
         this.ctx.scene.add(view.root);
         r = { view, buffer: new SnapshotBuffer(), lastX: p.x, lastZ: p.z };
@@ -493,6 +549,7 @@ export class Game {
         skin: p.skin,
         accent: p.accent,
         paint: p.paint,
+        gear: p.gear,
       });
       this.ctx.scene.add(this.local.root);
       this.predictor.reset(moverFromView(p));
@@ -596,7 +653,7 @@ export class Game {
       reload: s.reload,
       jump: s.jump,
       roll: s.roll,
-      sprint: s.sprint,
+      sprint: s.sprint && !this.scope, // no sprinting while looking through a scope
       crouch: s.crouch,
       barrier: s.barrier,
       dome: s.dome,
@@ -743,6 +800,7 @@ export class Game {
     const me = this.localState();
     const camera = this.ctx.camera;
 
+    this.updateScope(me ?? null);
     this.charShadows.begin();
     // Local player (predicted).
     if (me && this.local) {

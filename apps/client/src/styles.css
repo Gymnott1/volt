@@ -2470,3 +2470,56 @@ body.look-mode #game-canvas {
   align-items: stretch;
   gap: 8px;
 }
+
+/* Helmet chips (character picker) */
+.helmet-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.helmet-chip {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.helmet-chip.selected {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--accent);
+}
+
+/* Scope view (Game.updateScope) */
+#scope-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at center,
+    transparent 0 34vmin,
+    rgba(0, 0, 0, 0.55) 34.5vmin,
+    #000 36vmin
+  );
+}
+.scope-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 68vmin;
+  height: 68vmin;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.55);
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.85)) center / 1.5px 100% no-repeat,
+    linear-gradient(rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.85)) center / 100% 1.5px no-repeat,
+    radial-gradient(circle, rgba(var(--accent-rgb), 0.95) 0 2px, transparent 3px) center / 100% 100% no-repeat;
+}
+.scoped #crosshair {
+  display: none;
+}

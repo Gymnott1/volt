@@ -13,6 +13,8 @@ import {
   isPositionFree,
   nightRangeScale,
   ACCENT_COLORS,
+  GEAR_MAX,
+  isValidGear,
   isValidPaint,
   randomPaint,
   SKIN_COUNT,
@@ -70,6 +72,7 @@ export interface NewPlayer {
   accent?: number;
   /** Packed appearance (shared look.ts); missing = random for bots, model colours for players. */
   paint?: number;
+  gear?: number;
 }
 
 export class World {
@@ -130,6 +133,12 @@ export class World {
           ? info.paint
           : info.isBot
             ? randomPaint(this.rand)
+            : 0,
+      gear:
+        info.gear !== undefined && isValidGear(info.gear)
+          ? info.gear
+          : info.isBot
+            ? Math.floor(this.rand() * (GEAR_MAX + 1))
             : 0,
       pos: { x: spawn.x, z: spawn.z },
       mv: freshMoverFields(),

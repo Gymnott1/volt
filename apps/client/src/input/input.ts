@@ -61,6 +61,12 @@ export class InputController {
   private dragStart = 0;
   /** Shoulder / first-person camera: mouse-look with pointer lock, sticks turn the view. */
   lookMode = false;
+  /** Holding a sniper / rifle: right mouse (or LT / SCOPE) looks through the scope. */
+  scopeCapable = false;
+  /** Look sensitivity factor (smaller while zoomed through a scope). */
+  lookScale = 1;
+  private mouseScope = false;
+  private touchScope = false;
   private lookYaw = 0;
   private lookPitch = 0;
   /** T / R3 / CAM: next camera mode. */
@@ -147,6 +153,7 @@ export class InputController {
     else if (a === 'crouch') this.crouchToggle = !this.crouchToggle;
     else if (a === 'barrier') this.shieldDown();
     else if (a === 'camera') this.onCameraMode();
+    else if (a === 'scope') this.touchScope = !this.touchScope;
     else if (a === 'pause') this.onEscape();
     else if (a === 'scores') this.onScoreboard(true);
   }
@@ -230,10 +237,26 @@ export class InputController {
     this.keys.delete(e.code);
   };
 
+  /** Looking through a scope right now (right mouse held, LT held, or the SCOPE toggle). */
+  get scoped(): boolean {
+    if (!this.enabled || !this.scopeCapable) {
+      this.touchScope = false;
+      return false;
+    }
+    return this.mouseScope || this.touchScope || (this.device === 'gamepad' && this.padSprint);
+  }
+
   private handleMouseDown = (e: MouseEvent): void => {
     if (this.recentTouch()) return; // emulated from a tap
     this.setDevice('kbm');
     if (!this.enabled) return;
+    // Long gun: hold right mouse to look through the scope (instead of orbit / roll).
+    if (e.button === 2 && this.scopeCapable) {
+      e.preventDefault();
+      this.mouseScope = true;
+      if (document.pointerLockElement !== this.canvas) void this.canvas.requestPointerLock?.();
+      return;
+    }
     // Look modes capture the mouse on the first click (that click doesn't shoot).
     if (this.lookMode && document.pointerLockElement !== this.canvas) {
       void this.canvas.requestPointerLock?.();
@@ -256,6 +279,10 @@ export class InputController {
 
   private handleMouseUp = (e: MouseEvent): void => {
     if (e.button === 0) this.mouseDown = false;
+    if (e.button === 2 && this.mouseScope) {
+      this.mouseScope = false;
+      return;
+    }
     if (e.button === this.dragButton) {
       const click = this.dragDist < 6 && performance.now() - this.dragStart < 350;
       if (e.button === 2 && click && this.enabled) this.latched.add('roll');
@@ -265,8 +292,8 @@ export class InputController {
 
   private handleMouseMove = (e: MouseEvent): void => {
     if (this.lookMode && document.pointerLockElement === this.canvas) {
-      this.lookYaw -= e.movementX * 0.0024;
-      this.lookPitch -= e.movementY * 0.0024;
+      this.lookYaw -= e.movementX * 0.0024 * this.lookScale;
+      this.lookPitch -= e.movementY * 0.0024 * this.lookScale;
       this.markCameraUsed();
       return;
     }
@@ -360,8 +387,8 @@ export class InputController {
               })()
             : null;
       if (stick) {
-        lookYaw -= stick.x * 2.8 * dt;
-        lookPitch -= stick.z * 1.6 * dt;
+        lookYaw -= stick.x * 2.8 * dt * this.lookScale;
+        lookPitch -= stick.z * 1.6 * dt * this.lookScale;
       }
     }
     return { yaw, zoom, tilt, reset, zoomStep, lookYaw, lookPitch };

@@ -8,6 +8,8 @@ import {
   HAIR_COLORS,
   OUTFIT_COLORS,
   SKIN_TONES,
+  HELMETS,
+  isValidGear,
   isValidPaint,
   packPaint,
   unpackPaint,
@@ -20,6 +22,8 @@ export interface Look {
   accent: number;
   /** Packed appearance (shared look.ts); 0 = the model's own colours. */
   paint: number;
+  /** Helmet: 0 = the model's default, 1 = none, 2.. = HELMETS. */
+  gear: number;
 }
 
 const KEY = 'volt-district.look';
@@ -35,6 +39,7 @@ export function loadLook(count: number): Look {
           skin: Math.max(0, Math.floor(o.skin)) % Math.max(1, count),
           accent: Math.max(0, Math.floor(o.accent)) % ACCENT_COLORS.length,
           paint: typeof o.paint === 'number' && isValidPaint(o.paint) ? o.paint : 0,
+          gear: typeof o.gear === 'number' && isValidGear(o.gear) ? o.gear : 0,
         };
       }
     }
@@ -45,6 +50,7 @@ export function loadLook(count: number): Look {
     skin: Math.floor(Math.random() * Math.max(1, count)),
     accent: Math.floor(Math.random() * ACCENT_COLORS.length),
     paint: 0,
+    gear: 0,
   };
 }
 
@@ -184,6 +190,19 @@ export class CharacterPanel {
         box.appendChild(this.swatch(`${row.name} ${i + 1}`, c, paint[row.slot] === i + 1, () => pick(i + 1))),
       );
     }
+    const helmets = byId<HTMLDivElement>('helmet-row');
+    clear(helmets);
+    const helmetNames = ["Model's own", 'None', 'Tactical', 'Motorbike', 'Cycling', 'Hard hat', 'Riot'];
+    helmetNames.slice(0, HELMETS.length + 2).forEach((label, i) => {
+      const selected = this.current.gear === i;
+      const b = el('button', {
+        class: `helmet-chip${selected ? ' selected' : ''}`,
+        text: label,
+        attrs: { type: 'button', role: 'radio', 'aria-checked': String(selected) },
+      });
+      b.addEventListener('click', () => this.set({ ...this.current, gear: i }));
+      helmets.appendChild(b);
+    });
     clear(this.swatches);
     ACCENT_COLORS.forEach((c, i) => {
       this.swatches.appendChild(

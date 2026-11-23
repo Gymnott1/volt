@@ -1,17 +1,19 @@
 /**
- * The arena: one ~80 × 80 m city block (spec §3).
+ * The arena: a 128 × 128 m district (v1.5: the original 80 m block plus an outer belt with
+ * watchtowers). Spec §3 / §16.
  * Defined ONCE here. The server uses it for collision + line of sight, the client uses it to place models.
  *
  * Coordinates: X = east, Z = south, Y = up. Origin is the block center. Units are meters.
- * Buildings ring the outside; the playable interior is INTERIOR (64 × 64 m).
+ * Buildings ring the outside; the playable interior is INTERIOR (112 × 112 m). The old outer
+ * ring of buildings (±32..40) now stands inside, with passages into the outer belt.
  */
 import { DUMPSTER_RANGE, HEDGE_HEIGHT } from './constants.js';
 import type { Aabb, Circle, Vec2 } from './math.js';
 import { circleIntersectsAabb, circleIntersectsCircle, clamp, pointInAabb } from './math.js';
 import type { PickupWeaponId } from './weapons.js';
 
-export const WORLD_HALF = 40;
-export const INTERIOR: Readonly<Aabb> = { minX: -32, minZ: -32, maxX: 32, maxZ: 32 };
+export const WORLD_HALF = 64;
+export const INTERIOR: Readonly<Aabb> = { minX: -56, minZ: -56, maxX: 56, maxZ: 56 };
 
 export type BoxPropKind =
   | 'building'
@@ -110,19 +112,72 @@ function bounds(
 
 /** Roof height of the S2 annex (16 steps of 0.25 m). */
 export const ROOF_DECK_HEIGHT = 4;
-const STAIR_STEPS = 16;
-const STAIR_RISE = ROOF_DECK_HEIGHT / STAIR_STEPS;
-const STAIR_RUN = 0.42;
+/** Watchtowers in the corners of the outer belt (20 steps of 0.25 m). */
+export const TOWER_HEIGHT = 5;
+/** Every stair step rises this much (≤ STEP_UP, so stairs are walked, not climbed). */
+export const STAIR_RISE = 0.25;
 
-/** Staircase boxes against the deck's north wall (z 10.6..12), bottom step at the east end. */
-function stairs(): BoxProp[] {
+/**
+ * A straight staircase along a wall: steps run along `axis` from `from` (bottom) toward `to`
+ * (top, `run` m each) across the strip [a, b] of the other axis, rising STAIR_RISE per step up to
+ * `height`. `variant` records which side each step's front (the lower side) faces, for the renderer:
+ * 0 = +x, 1 = −x, 2 = +z, 3 = −z.
+ */
+function wallStairs(
+  axis: 'x' | 'z',
+  a: number,
+  b: number,
+  from: number,
+  to: number,
+  height: number,
+  run: number,
+): BoxProp[] {
+  const n = Math.round(height / STAIR_RISE);
+  const s = Math.sign(to - from);
+  const variant = axis === 'x' ? (s < 0 ? 0 : 1) : s < 0 ? 2 : 3;
   const out: BoxProp[] = [];
-  for (let i = 1; i <= STAIR_STEPS; i += 1) {
-    const maxX = 20 - STAIR_RUN * (i - 1);
-    out.push(bounds('step', maxX - STAIR_RUN, 10.6, maxX, 12, STAIR_RISE * i));
+  for (let i = 1; i <= n; i += 1) {
+    const p0 = from + s * run * (i - 1);
+    const p1 = from + s * run * i;
+    const lo = Math.min(p0, p1);
+    const hi = Math.max(p0, p1);
+    out.push(
+      axis === 'x'
+        ? bounds('step', lo, a, hi, b, STAIR_RISE * i, variant)
+        : bounds('step', a, lo, b, hi, STAIR_RISE * i, variant),
+    );
   }
   return out;
 }
+
+/** The S2 deck stairs: against its north wall (z 10.6..12), bottom step at the east end. */
+const stairs = (): BoxProp[] => wallStairs('x', 10.6, 12, 20, 20 - 0.42 * 16, ROOF_DECK_HEIGHT, 0.42);
+
+/** Corner watchtowers of the outer belt: 8 × 8 m decks, stairs along the inner wall. */
+const TOWERS: { minX: number; minZ: number; maxX: number; maxZ: number; stairs: BoxProp[] }[] = [
+  {
+    minX: -54,
+    minZ: -54,
+    maxX: -46,
+    maxZ: -46,
+    stairs: wallStairs('x', -46, -44.6, -46, -54, TOWER_HEIGHT, 0.4),
+  },
+  {
+    minX: 46,
+    minZ: -54,
+    maxX: 54,
+    maxZ: -46,
+    stairs: wallStairs('x', -46, -44.6, 46, 54, TOWER_HEIGHT, 0.4),
+  },
+  {
+    minX: -54,
+    minZ: 46,
+    maxX: -46,
+    maxZ: 54,
+    stairs: wallStairs('x', 44.6, 46, -46, -54, TOWER_HEIGHT, 0.4),
+  },
+  { minX: 46, minZ: 46, maxX: 54, maxZ: 54, stairs: wallStairs('x', 44.6, 46, 46, 54, TOWER_HEIGHT, 0.4) },
+];
 
 // Matches the proportions of the Kenney car models (they are chunkier than real cars).
 const CAR_LEN = 4.0;
@@ -140,21 +195,67 @@ const trash = (cx: number, cz: number, alongX: boolean): BoxProp =>
   box('trash', cx, cz, alongX ? 0.9 : 0.6, alongX ? 0.6 : 0.9, 0.55, 0, false);
 
 export const BOX_PROPS: readonly BoxProp[] = [
-  // --- Outer ring of buildings (boundary) ---
-  bounds('building', -40, -40, -20, -32, 14, 0),
-  bounds('building', -20, -40, 0, -32, 10, 1),
-  bounds('building', 0, -40, 20, -32, 18, 2),
-  bounds('building', 20, -40, 40, -32, 12, 3),
-  bounds('building', -40, 32, -18, 40, 12, 1),
-  bounds('building', -18, 32, 4, 40, 16, 3),
-  bounds('building', 4, 32, 22, 40, 11, 0),
-  bounds('building', 22, 32, 40, 40, 15, 2),
-  bounds('building', -40, -32, -32, -6, 13, 2),
-  bounds('barrier', -40, -6, -32, 6, 2.2, 0),
+  // --- Outer ring of buildings (boundary, v1.5) ---
+  bounds('building', -64, -64, -30, -56, 14, 0),
+  bounds('building', -30, -64, 0, -56, 18, 2),
+  bounds('building', 0, -64, 30, -56, 12, 1),
+  bounds('building', 30, -64, 64, -56, 16, 3),
+  bounds('building', -64, 56, -25, 64, 13, 1),
+  bounds('building', -25, 56, 5, 64, 17, 3),
+  bounds('building', 5, 56, 35, 64, 11, 0),
+  bounds('building', 35, 56, 64, 64, 15, 2),
+  bounds('building', -64, -56, -56, -6, 13, 2),
+  bounds('barrier', -64, -6, -56, 6, 2.2, 0),
+  bounds('building', -64, 6, -56, 56, 12, 0),
+  bounds('building', 56, -56, 64, -6, 12, 1),
+  bounds('barrier', 56, -6, 64, 6, 2.2, 0),
+  bounds('building', 56, 6, 64, 56, 14, 3),
+
+  // --- The original block's ring (now inside), with passages into the outer belt ---
+  bounds('building', -40, -40, -12, -32, 14, 0), // passage x −12..−7 (north alley)
+  bounds('building', -7, -40, 12, -32, 18, 2), // passage x 12..17 (plaza)
+  bounds('building', 17, -40, 40, -32, 12, 3),
+  bounds('building', -40, 32, -12, 40, 12, 1), // passage x −12..−6 (parking lot)
+  bounds('building', -6, 32, 40, 40, 16, 3),
+  bounds('building', -40, -32, -32, -6, 13, 2), // the main street runs through z −6..6
   bounds('building', -40, 6, -32, 32, 11, 0),
   bounds('building', 32, -32, 40, -6, 12, 1),
-  bounds('barrier', 32, -6, 40, 6, 2.2, 0),
-  bounds('building', 32, 6, 40, 32, 14, 3),
+  bounds('building', 32, 6, 40, 20, 14, 3), // passage z 20..25 (south alley)
+  bounds('building', 32, 25, 40, 32, 10, 0),
+
+  // --- Watchtowers (outer belt corners) and their stairs ---
+  ...TOWERS.map((t) => bounds('deck', t.minX, t.minZ, t.maxX, t.maxZ, TOWER_HEIGHT, 1)),
+  ...TOWERS.flatMap((t) => t.stairs),
+
+  // --- Outer belt: parked cars, crates, dumpsters ---
+  carX(-30, -48, 1),
+  carX(-18, -48.5, 3),
+  carX(8, -48, 0),
+  carX(22, -47.5, 2),
+  carX(34, -48, 4),
+  carX(-32, 48, 4),
+  carX(-10, 48.5, 0),
+  carX(12, 48, 3),
+  carX(30, 47.5, 1),
+  carZ(-48, -24, 2),
+  carZ(-48, 18, 1),
+  carZ(-47.5, 30, 3),
+  carZ(48, -28, 0),
+  carZ(48, -14, 4),
+  carZ(47.5, 22, 2),
+  carZ(48, 34, 1),
+  crate(-36, -44, 0),
+  crate(-34.8, -44, 1),
+  crate(36, 44, 1),
+  crate(37.2, 44, 0),
+  crate(-44, 8, 0),
+  crate(44, -8, 1),
+  crate(0, -51, 0),
+  crate(1.2, -51, 1),
+  crate(-2, 51, 1),
+  dumpsterX(-24, -54.6),
+  dumpsterZ(54.6, 12),
+  dumpsterX(20, 54.6),
 
   // --- Interior buildings ---
   bounds('building', -32, -32, -12, -15, 12, 1), // N1
@@ -236,9 +337,14 @@ export const ROUND_PROPS: readonly RoundProp[] = [
 ];
 
 export const GROUND_ZONES: readonly GroundZone[] = [
-  { kind: 'road', minX: -32, maxX: 32, minZ: -4, maxZ: 4 },
-  { kind: 'sidewalk', minX: -32, maxX: 32, minZ: -6, maxZ: -4 },
-  { kind: 'sidewalk', minX: -32, maxX: 32, minZ: 4, maxZ: 6 },
+  // Outer belt (v1.5): asphalt lanes all round (drawn first, the original block on top).
+  { kind: 'lot', minX: -56, maxX: 56, minZ: -56, maxZ: -40 },
+  { kind: 'lot', minX: -56, maxX: 56, minZ: 40, maxZ: 56 },
+  { kind: 'alley', minX: -56, maxX: -40, minZ: -40, maxZ: 40 },
+  { kind: 'alley', minX: 40, maxX: 56, minZ: -40, maxZ: 40 },
+  { kind: 'road', minX: -56, maxX: 56, minZ: -4, maxZ: 4 },
+  { kind: 'sidewalk', minX: -56, maxX: 56, minZ: -6, maxZ: -4 },
+  { kind: 'sidewalk', minX: -56, maxX: 56, minZ: 4, maxZ: 6 },
   { kind: 'plaza', minX: 10, maxX: 32, minZ: -32, maxZ: -6 },
   { kind: 'alley', minX: -12, maxX: -7, minZ: -32, maxZ: -6 },
   { kind: 'alley', minX: 8, maxX: 32, minZ: 20, maxZ: 25 },
@@ -258,8 +364,19 @@ export const DECOR: readonly DecorProp[] = [
   { kind: 'trafficLight', x: 12.4, z: -5.3, rot: Math.PI / 2 },
   { kind: 'trafficLight', x: 7.6, z: 5.3, rot: -Math.PI / 2 },
   // Warning signs before the construction barriers at both street ends.
-  { kind: 'sign', x: -30.4, z: -4.7, rot: 0 },
-  { kind: 'sign', x: 30.4, z: 4.7, rot: Math.PI },
+  { kind: 'sign', x: -54.4, z: -4.7, rot: 0 },
+  { kind: 'sign', x: 54.4, z: 4.7, rot: Math.PI },
+  // Outer belt lamps.
+  { kind: 'lamp', x: -44, z: -5.6, rot: Math.PI / 2 },
+  { kind: 'lamp', x: 44, z: 5.6, rot: -Math.PI / 2 },
+  { kind: 'lamp', x: -20, z: -41, rot: Math.PI / 2 },
+  { kind: 'lamp', x: 20, z: -41, rot: Math.PI / 2 },
+  { kind: 'lamp', x: -20, z: 41, rot: -Math.PI / 2 },
+  { kind: 'lamp', x: 20, z: 41, rot: -Math.PI / 2 },
+  { kind: 'lamp', x: -41, z: -20, rot: 0 },
+  { kind: 'lamp', x: -41, z: 20, rot: 0 },
+  { kind: 'lamp', x: 41, z: -20, rot: Math.PI },
+  { kind: 'lamp', x: 41, z: 20, rot: Math.PI },
 ];
 
 /** Pedestrian crossings (zebra stripes) across the main street, by center X. */
@@ -282,7 +399,24 @@ export const SPAWN_POINTS: readonly Vec2[] = [
   { x: 3, z: 29 },
   { x: 20, z: 22.5 },
   { x: 15, z: -24 },
+  // Outer belt (v1.5)
+  { x: -44, z: -30 },
+  { x: 44, z: -32 },
+  { x: -44, z: 32 },
+  { x: 44, z: 30 },
+  { x: -10, z: -45 },
+  { x: 14, z: -44 },
+  { x: -14, z: 45 },
+  { x: 16, z: 44 },
+  { x: -50, z: 0 },
+  { x: 50, z: 0 },
 ];
+
+/** Raised vantage points (deck tops) — bots with long guns head here. */
+export const PERCHES: readonly Vec2[] = BOX_PROPS.filter((b) => b.kind === 'deck').map((b) => ({
+  x: (b.minX + b.maxX) / 2,
+  z: (b.minZ + b.maxZ) / 2,
+}));
 
 export const PICKUP_PADS: readonly PickupPad[] = [
   { id: 'pad-bat-1', kind: 'bat', x: -9.5, z: -14 },
@@ -307,6 +441,13 @@ export const PICKUP_PADS: readonly PickupPad[] = [
   { id: 'pad-axe-1', kind: 'axe', x: 8, z: -10 },
   { id: 'pad-grenade-1', kind: 'grenade', x: 6, z: 0 },
   { id: 'pad-grenade-2', kind: 'grenade', x: -12, z: 18 },
+  // v1.5: outer belt (long guns at the watchtower stairs)
+  { id: 'pad-sniper-2', kind: 'sniper', x: 44, z: -43 },
+  { id: 'pad-rifle-2', kind: 'rifle', x: -44, z: 43 },
+  { id: 'pad-armor-4', kind: 'armor', x: -44, z: -16 },
+  { id: 'pad-medkit-4', kind: 'medkit', x: 44, z: 16 },
+  { id: 'pad-smg-3', kind: 'smg', x: 0, z: -44 },
+  { id: 'pad-shotgun-3', kind: 'shotgun', x: 4, z: 44 },
   // v1.2: the golden tracker (rare — one pad, long respawn)
   { id: 'pad-tracker-1', kind: 'tracker', x: -1, z: -12 },
 ];
@@ -343,6 +484,10 @@ export const HEDGES: readonly Hedge[] = [
   hedge(-4.5, -13.2, 1.6, 3.4), // north court
   hedge(30.6, 8.2, 1.4, 3.4), // east corner
   hedge(-27.5, -13, 3.4, 1.5), // west yard
+  hedge(-44, -2, 1.4, 3.4), // west belt, by the street
+  hedge(44, 2, 1.4, 3.4), // east belt, by the street
+  hedge(-2, -44, 3.4, 1.4), // north belt
+  hedge(28, 44, 3.4, 1.4), // south belt
 ];
 
 /** The hedge whose footprint contains `p`, if any. */

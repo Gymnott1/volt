@@ -1,17 +1,25 @@
 /**
- * Walkability grid + A* over the shared map (used by server bots and test tooling).
- * Built once, lazily. Cells are 0.5 m; a cell is walkable when a player fits at its center.
+ * Walkability height map + A* over the shared map (used by server bots and test tooling).
+ * Built once, lazily. Cells are 0.5 m. Each cell has the height a player would stand at there —
+ * the street (0), a stair step or a roof deck — and is walkable when a player fits at that height.
+ * Neighbouring cells connect only when the height difference can be walked (a step), so paths
+ * climb roof decks and watchtowers by their stairs and never "through" a wall.
  */
-import { PLAYER_RADIUS } from './constants.js';
-import { INTERIOR, isPositionFree } from './map.js';
-import type { Vec2 } from './math.js';
+import { PLAYER_RADIUS, STEP_UP } from './constants.js';
+import { BOX_PROPS, INTERIOR, SOLID_BOXES, SOLID_CIRCLES, STAIR_RISE } from './map.js';
+import { circleIntersectsAabb, type Vec2 } from './math.js';
 
 export const NAV_CELL = 0.5;
 const COLS = Math.round((INTERIOR.maxX - INTERIOR.minX) / NAV_CELL);
 const ROWS = Math.round((INTERIOR.maxZ - INTERIOR.minZ) / NAV_CELL);
 const CLEARANCE = PLAYER_RADIUS + 0.08;
+const STEP_CLEARANCE = PLAYER_RADIUS * 0.5;
 
 let grid: Uint8Array | null = null;
+const heights = new Float32Array(COLS * ROWS);
+const stairCell = new Uint8Array(COLS * ROWS);
+/** Surfaces you can walk on above the street. */
+const STANDABLE = BOX_PROPS.filter((b) => b.kind === 'deck' || b.kind === 'step');
 const gScore = new Float64Array(COLS * ROWS);
 const cameFrom = new Int32Array(COLS * ROWS);
 const seen = new Uint32Array(COLS * ROWS);
@@ -22,10 +30,55 @@ function buildGrid(): Uint8Array {
   const g = new Uint8Array(COLS * ROWS);
   for (let r = 0; r < ROWS; r += 1) {
     for (let c = 0; c < COLS; c += 1) {
-      g[r * COLS + c] = isPositionFree(cellCenter(c, r), CLEARANCE) ? 1 : 0;
+      const p = cellCenter(c, r);
+      const k = r * COLS + c;
+      // Stand height: the highest deck / step under the cell center, else the street.
+      let top = 0;
+      let stair = false;
+      for (const b of STANDABLE) {
+        if (b.height > top && p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ) {
+          top = b.height;
+          stair = b.kind === 'step';
+        }
+      }
+      heights[k] = top;
+      stairCell[k] = stair ? 1 : 0;
+      g[k] = fitsAt(p, top) ? 1 : 0;
     }
   }
   return g;
+}
+
+/** A player fits at `p` standing at height `top`: nothing taller than a step overlaps them. */
+function fitsAt(p: Vec2, top: number): boolean {
+  const lim = top + STEP_UP;
+  if (p.x - CLEARANCE < INTERIOR.minX || p.x + CLEARANCE > INTERIOR.maxX) return false;
+  if (p.z - CLEARANCE < INTERIOR.minZ || p.z + CLEARANCE > INTERIOR.maxZ) return false;
+  for (const b of SOLID_BOXES) {
+    // Stairs are climbed one step at a time: only the feet must clear the next couple of steps
+    // up. Higher steps are a wall like anything else (e.g. the side of a staircase).
+    const r = b.kind === 'step' && b.height <= top + STAIR_RISE * 2 + 0.01 ? STEP_CLEARANCE : CLEARANCE;
+    if (b.height > lim && circleIntersectsAabb(p, r, b)) return false;
+  }
+  for (const o of SOLID_CIRCLES) {
+    if (o.height > lim && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < (o.r + CLEARANCE) ** 2) return false;
+  }
+  return true;
+}
+
+/** Walking between two neighbouring cells is possible (a step up / down at most). */
+function canStep(a: number, b: number): boolean {
+  const dh = Math.abs((heights[a] ?? 0) - (heights[b] ?? 0));
+  // Stair cells may skip one step between 0.5 m cells (steps are ~0.4 m deep).
+  const lim = stairCell[a] === 1 || stairCell[b] === 1 ? STAIR_RISE * 2 + 0.01 : STEP_UP + 0.01;
+  return dh <= lim;
+}
+
+/** Stand height of the walkable cell nearest to p (street = 0). */
+export function navHeight(p: Vec2): number {
+  getGrid();
+  const [c, r] = toCell(p);
+  return heights[r * COLS + c] ?? 0;
 }
 
 function getGrid(): Uint8Array {
@@ -67,14 +120,18 @@ function nearestWalkable(p: Vec2): [number, number] | null {
   return null;
 }
 
-/** True when every grid cell along the straight segment a→b is walkable. */
+/** True when every grid cell along the straight segment a→b is walkable, with no wall or drop. */
 export function walkableLine(a: Vec2, b: Vec2): boolean {
   const d = Math.hypot(b.x - a.x, b.z - a.z);
   const steps = Math.max(1, Math.ceil(d / (NAV_CELL * 0.5)));
+  let prev = -1;
   for (let i = 0; i <= steps; i += 1) {
     const t = i / steps;
     const [c, r] = toCell({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
     if (!isWalkableCell(c, r)) return false;
+    const k = r * COLS + c;
+    if (prev >= 0 && k !== prev && !canStep(prev, k)) return false;
+    prev = k;
   }
   return true;
 }
@@ -182,9 +239,15 @@ export function findPath(from: Vec2, to: Vec2, maxNodes = 6000): Vec2[] | null {
       const nc = c + dc;
       const nr = r + dr;
       if (!isWalkableCell(nc, nr)) continue;
-      // no corner cutting
-      if (dc !== 0 && dr !== 0 && (!isWalkableCell(c + dc, r) || !isWalkableCell(c, r + dr))) continue;
       const nk = nr * COLS + nc;
+      if (!canStep(k, nk)) continue;
+      // no corner cutting
+      if (dc !== 0 && dr !== 0) {
+        const a = r * COLS + c + dc;
+        const b = (r + dr) * COLS + c;
+        if (!isWalkableCell(c + dc, r) || !isWalkableCell(c, r + dr) || !canStep(k, a) || !canStep(k, b))
+          continue;
+      }
       const ng = gk + cost;
       if (ng < gOf(nk)) {
         seen[nk] = stamp;

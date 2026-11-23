@@ -15,6 +15,8 @@ export interface PlayerView {
   accent: number;
   /** Packed appearance (skin tone / hair / top / bottom, shared look.ts). */
   paint: number;
+  /** Helmet choice (shared look.ts). */
+  gear: number;
   x: number;
   z: number;
   /** Feet height + vertical speed (cars, jumps). */
@@ -153,4 +155,6 @@ export interface ArenaStateView {
   time: number;
   /** Shared time of day, 0..1 (0 = midnight, 0.5 = noon). */
   dayTime: number;
+  /** District theme of this match (shared MATCH_THEMES). */
+  theme: string;
 }

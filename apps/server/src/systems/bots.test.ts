@@ -107,3 +107,25 @@ describe('bot behaviour (through the real systems)', () => {
     expect(bot.weapon.mag + bot.weapon.reserve).toBeLessThan(48);
   });
 });
+
+describe('bots and high ground (v1.5)', () => {
+  it('a bot with a sniper walks up a watchtower and holds it', () => {
+    const { w, brain } = botWorld();
+    const bot = w.players.get('bot');
+    if (!bot) throw new Error('bot');
+    w.coins.clear(); // nothing to distract it
+    for (const it of w.items.values()) it.active = false;
+    bot.pos = { x: 40, z: -44 };
+    bot.protectedUntil = 0;
+    const gun = freshWeapon('sniper');
+    bot.gun = gun;
+    bot.slot = 'gun';
+    bot.weapon = gun;
+    let top = 0;
+    for (let i = 0; i < 20 * 25 && top < 4.9; i += 1) {
+      run(w, brain, 1);
+      top = Math.max(top, bot.mv.y);
+    }
+    expect(top).toBeGreaterThanOrEqual(4.9); // on the 5 m tower
+  });
+});

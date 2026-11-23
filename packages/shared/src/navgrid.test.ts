@@ -29,3 +29,16 @@ describe('navgrid', () => {
     expect(walkableLine({ x: -20, z: -10 }, { x: -20, z: -20 })).toBe(false); // into building N1
   });
 });
+
+describe('nav height map (v1.5)', () => {
+  it('finds a way up to every roof deck and watchtower — by the stairs, never through a wall', async () => {
+    const { PERCHES } = await import('./map.js');
+    const { navHeight } = await import('./navgrid.js');
+    expect(PERCHES.length).toBeGreaterThanOrEqual(5);
+    for (const perch of PERCHES) {
+      const path = findPath({ x: 0, z: 0 }, perch, 60_000);
+      expect(path, `path to perch ${perch.x},${perch.z}`).not.toBeNull();
+      expect(navHeight(perch)).toBeGreaterThanOrEqual(4);
+    }
+  });
+});

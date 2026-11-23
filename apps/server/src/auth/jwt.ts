@@ -18,12 +18,15 @@ const ClaimsSchema = z.object({
   ac: z.number().int().min(0).max(63).optional(),
   /** Appearance (skin tone / hair / top / bottom), packed — see shared look.ts. */
   pt: z.number().int().min(0).max(0xffff).optional(),
+  /** Helmet choice (shared look.ts). */
+  gr: z.number().int().min(0).max(15).optional(),
 });
 
 export interface Look {
   skin: number;
   accent: number;
   paint?: number;
+  gear?: number;
 }
 export type TokenClaims = z.infer<typeof ClaimsSchema>;
 
@@ -40,6 +43,7 @@ export class TokenService {
       ...(ageVerified ? { age: true } : {}),
       ...(look ? { sk: look.skin, ac: look.accent } : {}),
       ...(look?.paint ? { pt: look.paint } : {}),
+      ...(look?.gear ? { gr: look.gear } : {}),
     })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(playerId)

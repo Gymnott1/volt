@@ -17,6 +17,8 @@ import {
   neutralInput,
   slotOf,
   walkableLine,
+  BOX_PROPS,
+  PERCHES,
   randomFreePoint,
   type InputMessage,
   type Vec2,
@@ -51,6 +53,23 @@ const SIGHT_RANGE_CROUCHED = 7;
 const COIN_RANGE = 16;
 const WEAPON_RANGE = 12;
 const GUN_ENGAGE_RANGE = 9;
+/** Bots with a long gun spot targets from further away and hold raised vantage points. */
+const LONG_GUNS: ReadonlySet<string> = new Set(['sniper', 'rifle']);
+const SIGHT_RANGE_LONG = 28;
+const DECKS = BOX_PROPS.filter((b) => b.kind === 'deck');
+/** Standing on a roof deck / watchtower (not just somewhere up its stairs). */
+function onPerch(bot: SimPlayer): boolean {
+  return DECKS.some(
+    (d) =>
+      bot.mv.y >= d.height - 0.05 &&
+      bot.pos.x >= d.minX &&
+      bot.pos.x <= d.maxX &&
+      bot.pos.z >= d.minZ &&
+      bot.pos.z <= d.maxZ,
+  );
+}
+/** Chance that a wandering bot picks a perch as its next goal. */
+const PERCH_WANDER_CHANCE = 0.15;
 const REPATH_MS = 900;
 /** Max aim error (radians) — bots are beatable on purpose. */
 const AIM_ERROR = 0.14;
@@ -143,6 +162,10 @@ export class BotBrain {
         return { ...idle, aim: Math.atan2(dz, dx), throw: true, aimDist: d };
       }
       if (def.kind === 'hitscan') {
+        // Sniping from a perch: hold position (no strafing off the roof) and shoot.
+        if (onPerch(bot) && LONG_GUNS.has(bot.weapon.id) && d <= def.range) {
+          return { ...idle, aim, attack: ready, slot };
+        }
         if (d <= GUN_ENGAGE_RANGE) {
           if (now > this.strafeUntil) {
             this.strafe = world.rand() < 0.5 ? -1 : 1;
@@ -180,6 +203,19 @@ export class BotBrain {
       return this.moveToward(world, bot, weapon, idle);
     }
 
+    // 3b) Long gun: climb to the nearest perch and hold it.
+    if (bot.gun && LONG_GUNS.has(bot.gun.id)) {
+      if (onPerch(bot)) {
+        this.state = 'wander';
+        return { ...idle, aim: bot.aim + 0.6 * (1 / 20) }; // slowly scan the street
+      }
+      const perch = nearestPerch(bot.pos);
+      if (perch) {
+        this.state = 'wander';
+        return this.moveToward(world, bot, perch, idle);
+      }
+    }
+
     // 4) Go for the nearest coin.
     const coin = this.nearestCoin(world, bot);
     if (coin) {
@@ -190,7 +226,9 @@ export class BotBrain {
     // 5) Wander.
     this.state = 'wander';
     if (!this.goal || distSq(bot.pos, this.goal) < 1) {
-      this.goal = randomFreePoint(0.6, world.rand, 2);
+      const perch = PERCHES[Math.floor(world.rand() * PERCHES.length)];
+      this.goal =
+        perch && world.rand() < PERCH_WANDER_CHANCE ? { ...perch } : randomFreePoint(0.6, world.rand, 2);
       this.path = [];
     }
     return this.goal ? this.moveToward(world, bot, this.goal, idle) : idle;
@@ -204,7 +242,8 @@ export class BotBrain {
 
   private pickEnemy(world: BotWorld, bot: SimPlayer): SimPlayer | null {
     let best: SimPlayer | null = null;
-    let bestD = SIGHT_RANGE * SIGHT_RANGE;
+    const sight = bot.gun && LONG_GUNS.has(bot.gun.id) && bot.slot === 'gun' ? SIGHT_RANGE_LONG : SIGHT_RANGE;
+    let bestD = sight * sight;
     for (const p of world.players.values()) {
       if (p.id === bot.id || !p.alive || world.time < p.protectedUntil) continue;
       if (!world.canSee(bot.id, p.id)) continue;
@@ -270,7 +309,7 @@ export class BotBrain {
       } else if (pathBudget > 0) {
         pathBudget -= 1;
         this.goal = { x: dest.x, z: dest.z };
-        this.path = findPath(bot.pos, dest, 3000) ?? [];
+        this.path = findPath(bot.pos, dest, 12_000) ?? [];
         this.repathAt = now + REPATH_MS + world.rand() * 300;
       }
       // else: budget exhausted this tick — keep following the old path, retry next tick.
@@ -287,6 +326,19 @@ export class BotBrain {
     if (len < 0.05) return { ...base, aim: aim ?? base.aim };
     return { ...base, moveX: dx / len, moveZ: dz / len, aim: aim ?? Math.atan2(dz, dx) };
   }
+}
+
+function nearestPerch(p: Vec2): Vec2 | null {
+  let best: Vec2 | null = null;
+  let bestD = Infinity;
+  for (const q of PERCHES) {
+    const d = distSq(p, q);
+    if (d < bestD) {
+      bestD = d;
+      best = q;
+    }
+  }
+  return best;
 }
 
 /** How many bots a room should have for a given number of humans. */

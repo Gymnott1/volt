@@ -8,6 +8,7 @@ import type { InputDevice } from './input';
 export type Action =
   | 'move'
   | 'aim'
+  | 'scope'
   | 'attack'
   | 'sprint'
   | 'jump'
@@ -56,6 +57,13 @@ export const BINDINGS: Record<Action, Binding> = {
   },
   roll: { label: 'Dodge roll', group: 'Move', kbm: ['V', 'Right click'], gamepad: ['B'], touch: ['ROLL'] },
   aim: { label: 'Aim', group: 'Fight', kbm: ['Mouse'], gamepad: ['RS'], touch: ['Right stick'] },
+  scope: {
+    label: 'Scope (sniper / rifle)',
+    group: 'Fight',
+    kbm: ['Hold right click'],
+    gamepad: ['Hold LT'],
+    touch: ['SCOPE'],
+  },
   attack: {
     label: 'Attack / shoot',
     group: 'Fight',

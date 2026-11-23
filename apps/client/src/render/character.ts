@@ -23,6 +23,7 @@ import { findBoneByName, RIGHT_HAND, type AnimName, type CharacterAsset, type Mo
 import { buildProceduralCharacter, PROCEDURAL_HIP_Y, type ProceduralRig } from './proceduralCharacter';
 import { PART, setPartColor } from './characterMaterial';
 import { restoreCrouch, rotateBoneWorld, type CrouchBones } from './crouchPose';
+import { attachHelmet, buildHelmet, HELMET_COLOR, helmetFor } from './helmets';
 import { createWeaponMesh } from './weaponMeshes';
 
 const SHIRTS = [0xe4572e, 0x29a19c, 0xf3a712, 0x8e5bd8, 0xa23b72, 0x4caf50, 0xff7f50, 0x2bb3c0];
@@ -161,7 +162,7 @@ export class CharacterView {
     isLocal: boolean,
     isBot: boolean,
     /** Chosen character model + accent colour (from the server); random by id if absent. */
-    look?: { skin: number; accent: number; paint?: number },
+    look?: { skin: number; accent: number; paint?: number; gear?: number },
   ) {
     this.root.add(this.body);
     const h = hash(id);
@@ -184,6 +185,23 @@ export class CharacterView {
         }
       });
       this.body.add(obj);
+      // Helmet on the head bone (fitted in the rest pose, then it follows the head).
+      const model = (look ? look.skin : h) % n;
+      const type = helmetFor(model, look?.gear ?? 0);
+      const headBone = findBoneByName(obj, /^head$/i);
+      if (type && headBone) {
+        const color = type === 'moto' || type === 'bike' ? ringColor : HELMET_COLOR[type];
+        const helmet = buildHelmet(type, color);
+        attachHelmet(obj, headBone, helmet);
+        helmet.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          o.frustumCulled = false;
+          // Opaque parts fade / flash with the body; the clear riot shield keeps its own opacity.
+          if (o.material instanceof THREE.MeshStandardMaterial && !o.material.transparent) {
+            this.flashMats.push(o.material);
+          }
+        });
+      }
       this.glb = {
         mixer: new THREE.AnimationMixer(obj),
         asset,

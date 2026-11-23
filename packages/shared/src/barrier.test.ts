@@ -15,6 +15,6 @@ describe('shield wall placement', () => {
   it('is refused inside solid props and outside the arena', () => {
     // A parked car sits at (-15, -2.6): aiming at it from right next to it.
     expect(placeBarrier({ x: -15, z: -4.9 }, Math.PI / 2)).toBeNull();
-    expect(placeBarrier({ x: 31.6, z: 0 }, 0)).toBeNull();
+    expect(placeBarrier({ x: 55.6, z: 0 }, 0)).toBeNull(); // the arena edge (x 56)
   });
 });

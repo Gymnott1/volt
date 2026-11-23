@@ -70,7 +70,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export async function loginGuest(
   name: string,
   age?: { birthDate: string },
-  look?: { skin: number; accent: number; paint: number },
+  look?: { skin: number; accent: number; paint: number; gear: number },
 ): Promise<GuestResponse> {
   const out = await request<GuestResponse>('/api/guest', {
     method: 'POST',

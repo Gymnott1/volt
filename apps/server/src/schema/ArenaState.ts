@@ -13,6 +13,8 @@ export class PlayerState extends Schema {
   declare accent: number;
   /** Packed appearance (skin tone / hair / top / bottom, shared look.ts). */
   declare paint: number;
+  /** Helmet choice (shared look.ts). */
+  declare gear: number;
   declare x: number;
   declare z: number;
   /** Feet height + vertical speed (standing on cars, jumping, falling). */
@@ -79,6 +81,7 @@ export class PlayerState extends Schema {
     this.skin = 0;
     this.accent = 0;
     this.paint = 0;
+    this.gear = 0;
     this.x = 0;
     this.z = 0;
     this.y = 0;
@@ -133,6 +136,7 @@ defineTypes(PlayerState, {
   skin: 'uint8',
   accent: 'uint8',
   paint: 'uint16',
+  gear: 'uint8',
   x: 'float32',
   z: 'float32',
   y: 'float32',
@@ -320,6 +324,8 @@ export class ArenaState extends Schema {
   declare time: number;
   /** Shared time of day, 0..1 (day / night lighting). */
   declare dayTime: number;
+  /** The match's district theme (shared MATCH_THEMES) — the same for everyone in the room. */
+  declare theme: string;
 
   constructor() {
     super();
@@ -331,6 +337,7 @@ export class ArenaState extends Schema {
     this.barriers = new MapSchema<BarrierState>();
     this.time = 0;
     this.dayTime = 0.5;
+    this.theme = 'gold';
   }
 }
 defineTypes(ArenaState, {
@@ -342,6 +349,7 @@ defineTypes(ArenaState, {
   barriers: { map: BarrierState },
   time: 'float64',
   dayTime: 'float32',
+  theme: 'string',
 });
 // Per-client filtering of `players` (StateView). Note: `defineTypes` ignores a `view: true` key,
 // so the tag must be applied with the decorator function. Covered by schema/view.test.ts.

@@ -145,12 +145,12 @@ export function skylineBoxes(): BoxProp[] {
     blocksShots: true,
   });
   return [
-    mk('sky-w-n', -58, -30, -40, -7),
-    mk('sky-w-s', -58, 7, -40, 30),
-    mk('sky-e-n', 40, -30, 58, -7),
-    mk('sky-e-s', 40, 7, 58, 30),
-    mk('sky-n', -58, -62, 58, -40),
-    mk('sky-s', -58, 40, 58, 62),
+    mk('sky-w-n', -82, -40, -64, -7),
+    mk('sky-w-s', -82, 7, -64, 40),
+    mk('sky-e-n', 64, -40, 82, -7),
+    mk('sky-e-s', 64, 7, 82, 40),
+    mk('sky-n', -82, -86, 82, -64),
+    mk('sky-s', -82, 64, 82, 86),
   ];
 }
 

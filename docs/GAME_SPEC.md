@@ -461,9 +461,9 @@ No server, netcode, anti-cheat or gameplay changes; collision boxes in `map.ts` 
 
 ## 15. v1.4 — themes, reports, appearance
 
-- **UI themes** (Settings → Theme): Gold (default), Bitcoin, Ethereum, Tether, Solana, Volt (classic).
-  CSS variables + generated SVG art (coin medallion with the currency sign, menu artwork, pattern),
-  saved locally. Original art only — no official crypto logos.
+- **District themes**: Gold, Bitcoin, Ethereum, Tether, Solana. CSS variables + generated SVG art
+  (coin medallion with the currency sign, menu artwork, pattern). Original art only — no official
+  crypto logos. *v1.5:* the theme belongs to the match (server state, see §16), not to the player.
 - **Reports** (main menu footer, pause menu): bug / cheater / idea / other → `POST /api/reports`
   (zod `ReportRequestSchema`, 10–1000 characters, control characters stripped, optional suspect
   name + room id + opt-in diagnostics). Reporter from the token only (optional); no IP stored;
@@ -475,3 +475,23 @@ No server, netcode, anti-cheat or gameplay changes; collision boxes in `map.ts` 
   the character shader (no extra draw calls). Bots get random appearances.
 - **Realistic vehicles** replace only the Kenney car of their role (sedan, hatchback, taxi, van,
   pickup ↔ SUV); the police car stays.
+
+## 16. v1.5 — bigger district, high ground, scope, helmets, match themes
+
+- **District**: 128 × 128 m world, playable 112 × 112 m (`INTERIOR` ±56). The original block's
+  outer ring now stands inside with passages (north alley, plaza, parking lot, south alley, main
+  street); a 16 m outer belt adds lanes, parked cars, cover, hedges, lamps, spawns and pads.
+  `COIN_TARGET` 110.
+- **High ground**: four 5 m corner watchtowers (8 × 8 m decks, 20-step stairs along a wall) plus the
+  S2 deck. `PERCHES` lists deck centres.
+- **Bot navigation** is a height map: each 0.5 m cell has a stand height (street, stair step,
+  deck) and neighbours connect only within a walkable step, so A* climbs stairs and never paths
+  through a wall. Bots with a sniper / rifle climb to the nearest perch and hold it (sight 28 m,
+  no strafing up there); wandering bots sometimes visit perches.
+- **Scope**: with a sniper or rifle, hold right mouse / LT / SCOPE → first person along the aim,
+  14° (sniper) or 26° (rifle) field of view, slower look, scope overlay. Client-only view; the
+  server's visibility rules are unchanged.
+- **Helmets**: tactical, motorbike, cycling, hard hat, riot (modelled in code, fitted to the head
+  bone). `gear` (0 = model default, 1 = none, 2.. = type) rides like `paint`; bots get random ones.
+- **Match theme**: the server picks the district theme when a room is created (rotating, Gold
+  first) and syncs it in `ArenaState.theme`; everyone in a match sees the same theme. Menus are Gold.

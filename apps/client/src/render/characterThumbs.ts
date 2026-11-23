@@ -14,6 +14,7 @@ export interface PortraitLook {
   skin: number;
   accent: number;
   paint?: number;
+  gear?: number;
 }
 
 /** Portraits of every model (character picker grid). */

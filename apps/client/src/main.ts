@@ -29,8 +29,7 @@ import { renderMapSnapshot } from './render/mapSnapshot';
 import { renderCharacterPreview, renderCharacterThumbs } from './render/characterThumbs';
 import { CreditsPanel } from './ui/creditsPanel';
 import { ReportPanel } from './ui/reportPanel';
-import { applyTheme, loadTheme, saveTheme } from './ui/themes';
-import { ThemePicker } from './ui/themePicker';
+import { applyTheme, DEFAULT_THEME } from './ui/themes';
 import { version as CLIENT_VERSION } from '../package.json';
 import { CharacterPanel } from './ui/characterPanel';
 import { SceneContext } from './render/scene';
@@ -51,7 +50,7 @@ function isTouchDevice(): boolean {
 
 // Theme first (no flash of the default colours), then reveal the page: styles.css is applied once
 // its import above has run (see index.html).
-applyTheme(loadTheme());
+applyTheme(DEFAULT_THEME); // the menu is Gold; each match brings its own district theme
 document.documentElement.classList.add('styled');
 
 async function boot(): Promise<void> {
@@ -418,11 +417,6 @@ async function boot(): Promise<void> {
   byId<HTMLButtonElement>('pause-report').addEventListener('click', () => {
     setPaused(false);
     reports.open();
-  });
-  ThemePicker.mount(byId('set-theme'), loadTheme(), (id) => {
-    applyTheme(id);
-    saveTheme(id);
-    audio.play('click');
   });
   const credits = new CreditsPanel(models.credits);
   byId<HTMLButtonElement>('menu-credits-btn').addEventListener('click', () => credits.open());

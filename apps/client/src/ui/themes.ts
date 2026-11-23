@@ -304,21 +304,7 @@ export function applyTheme(id: ThemeId): void {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', v.bg);
 }
 
-const KEY = 'volt-district.theme';
-
-export function loadTheme(): ThemeId {
-  try {
-    const v = localStorage.getItem(KEY);
-    return THEMES.find((t) => t === v) ?? DEFAULT_THEME;
-  } catch {
-    return DEFAULT_THEME;
-  }
-}
-
-export function saveTheme(id: ThemeId): void {
-  try {
-    localStorage.setItem(KEY, id);
-  } catch {
-    // storage unavailable — the theme still applies this session
-  }
+/** The theme of a match (server state), falling back to the default for unknown ids. */
+export function themeOf(id: string): ThemeId {
+  return THEMES.find((t) => t === id) ?? DEFAULT_THEME;
 }

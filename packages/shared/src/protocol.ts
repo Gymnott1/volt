@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import { BIRTH_DATE } from './age.js';
 import { ACCENT_COLORS, NAME_MAX, SKIN_COUNT } from './constants.js';
-import { isValidPaint } from './look.js';
+import { isValidGear, isValidPaint } from './look.js';
 import type { PickupKind } from './map.js';
 import type { WeaponId } from './weapons.js';
 
@@ -148,6 +148,8 @@ export const GuestRequestSchema = z
           .max(ACCENT_COLORS.length - 1),
         /** Skin tone / hair / top / bottom colours, packed (look.ts). 0 = the model's own. */
         paint: z.number().int().refine(isValidPaint, 'invalid paint').optional(),
+        /** Helmet: 0 = model default, 1 = none, 2.. = HELMETS (look.ts). */
+        gear: z.number().int().refine(isValidGear, 'invalid gear').optional(),
       })
       .strict()
       .optional(),
