@@ -22,6 +22,7 @@ const EXACT = [
   'Prof_Check',
   'Swap_Check',
   'Visual_Check',
+  'Look_Check',
 ];
 const PREFIXES = ['Browser_', 'Phone_'];
 
