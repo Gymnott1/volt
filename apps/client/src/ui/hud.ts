@@ -33,6 +33,7 @@ export class Hud {
   private readonly staminaFill = byId<HTMLDivElement>('stamina-fill');
   private readonly loadout = byId<HTMLDivElement>('loadout');
   private readonly grenadeCount = byId<HTMLDivElement>('grenade-count');
+  private readonly barrierStatus = byId<HTMLDivElement>('barrier-status');
   private lastLoadoutKey = '';
   private readonly reloadTrack = byId<HTMLDivElement>('reload-track');
   private readonly reloadFill = byId<HTMLDivElement>('reload-fill');
@@ -222,7 +223,15 @@ export class Hud {
         ]),
       );
     }
-    this.grenadeCount.textContent = p.grenades > 0 ? `Grenades ×${p.grenades}  [F]` : '';
+    this.grenadeCount.textContent = p.grenades > 0 ? `Grenades ×${p.grenades}` : '';
+  }
+
+  /** Shield wall cooldown under the weapon panel. */
+  setBarrier(cooldown: number, alive: boolean): void {
+    const text = !alive ? '' : cooldown > 0 ? `Shield wall ${cooldown}s` : 'Shield wall ready';
+    if (this.barrierStatus.textContent === text) return;
+    this.barrierStatus.textContent = text;
+    this.barrierStatus.classList.toggle('ready', cooldown === 0);
   }
 
   setStamina(value: number): void {

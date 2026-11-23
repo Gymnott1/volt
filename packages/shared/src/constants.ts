@@ -68,6 +68,21 @@ export const DUMPSTER_COOLDOWN = 5;
 /** Hedge height (m): a standing player's head shows above it, a crouched one doesn't. */
 export const HEDGE_HEIGHT = 1.25;
 
+// --- Shield wall (deployable barrier, v1.2) -----------------------------------
+/** Long side of the wall (m). */
+export const BARRIER_LENGTH = 2.6;
+export const BARRIER_THICKNESS = 0.35;
+/** Waist-high: crouch behind it; too high to jump over. */
+export const BARRIER_HEIGHT = 1.25;
+/** Damage it absorbs before breaking. */
+export const BARRIER_HP = 160;
+/** Seconds before it fades on its own. */
+export const BARRIER_DURATION = 10;
+/** Seconds between deployments (one wall at a time per player). */
+export const BARRIER_COOLDOWN = 14;
+/** Distance from the player's center to the wall's center (m). */
+export const BARRIER_DISTANCE = 1.3;
+
 // --- Points & coins ---------------------------------------------------------
 export const SILVER_COIN_VALUE = 1;
 export const GOLD_COIN_VALUE = 5;

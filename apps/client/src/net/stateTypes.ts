@@ -44,6 +44,8 @@ export interface PlayerView {
   stealth: number;
   /** Whole seconds left in the dumpster. */
   hideLeft: number;
+  /** Whole seconds until the next shield wall (0 = ready). */
+  barrierCd: number;
   slot: string;
   meleeWeapon: string;
   gunWeapon: string;
@@ -94,6 +96,17 @@ export interface ItemView {
   dropped: boolean;
 }
 
+/** A shield wall (everyone sees them). */
+export interface BarrierView {
+  x: number;
+  z: number;
+  alongX: boolean;
+  /** 0..1 of full strength. */
+  health: number;
+  /** Server sim time when it fades. */
+  expiresAt: number;
+}
+
 /** Public scoreboard row (every player, no position). */
 export interface RosterView {
   name: string;
@@ -114,6 +127,7 @@ export interface ArenaStateView {
   /** Only the players the server lets you see. */
   players: SchemaMap<PlayerView>;
   roster: SchemaMap<RosterView>;
+  barriers: SchemaMap<BarrierView>;
   coins: SchemaMap<CoinView>;
   items: SchemaMap<ItemView>;
   grenades: SchemaMap<GrenadeView>;

@@ -102,6 +102,7 @@ export function insideInput(input: InputMessage): InputMessage {
     roll: false,
     sprint: false,
     crouch: false,
+    barrier: false,
     attack: false,
     throw: false,
     drop: false,

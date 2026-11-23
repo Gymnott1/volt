@@ -22,6 +22,7 @@ export interface TipContext {
   hp: number;
   gunEmpty: boolean;
   grenades: number;
+  barrierReady: boolean;
   enemyNear: boolean;
   /** Seconds since the match started for this player. */
   elapsed: number;
@@ -58,6 +59,13 @@ const TIPS: Tip[] = [
     text: 'Sprint',
     when: (c) => c.moving && !c.sprinting && !c.crouching && c.stamina > 60,
     learnAfter: 3,
+  },
+  {
+    id: 'barrier',
+    action: 'barrier',
+    text: 'Shield wall',
+    when: (c) => c.enemyNear && c.barrierReady && c.stealth !== 3,
+    learnAfter: 2,
   },
   { id: 'grenade', action: 'grenade', text: 'Throw grenade', when: (c) => c.grenades > 0, learnAfter: 2 },
   { id: 'jump', action: 'jump', text: 'Jump over low cover', when: (c) => c.elapsed > 12, learnAfter: 2 },

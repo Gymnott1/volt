@@ -10,3 +10,4 @@ export * from './navgrid.js';
 export * from './mover.js';
 export * from './age.js';
 export * from './dayNight.js';
+export * from './barrier.js';

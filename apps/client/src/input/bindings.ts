@@ -16,6 +16,7 @@ export type Action =
   | 'interact'
   | 'reload'
   | 'grenade'
+  | 'barrier'
   | 'swap'
   | 'slots'
   | 'drop'
@@ -55,6 +56,13 @@ export const BINDINGS: Record<Action, Binding> = {
   },
   reload: { label: 'Reload', group: 'Fight', kbm: ['R'], gamepad: ['LB'], touch: ['RELOAD'] },
   grenade: { label: 'Throw grenade', group: 'Fight', kbm: ['F'], gamepad: ['RB'], touch: ['NADE'] },
+  barrier: {
+    label: 'Shield wall (stops bullets)',
+    group: 'Fight',
+    kbm: ['B'],
+    gamepad: ['D-pad ↓'],
+    touch: ['WALL'],
+  },
   swap: { label: 'Next weapon', group: 'Fight', kbm: ['Q'], gamepad: ['Y'], touch: ['SWAP'] },
   slots: { label: 'Fists / melee / gun', group: 'Fight', kbm: ['1', '2', '3'], gamepad: [], touch: [] },
   crouch: {
@@ -86,7 +94,7 @@ export const BINDINGS: Record<Action, Binding> = {
     gamepad: [],
     touch: ['Drag ↕'],
   },
-  zoom: { label: 'Zoom', group: 'Camera', kbm: ['Wheel'], gamepad: ['D-pad ↑ ↓'], touch: ['Pinch'] },
+  zoom: { label: 'Zoom', group: 'Camera', kbm: ['Wheel'], gamepad: ['D-pad ↑'], touch: ['Pinch'] },
   resetView: { label: 'Reset view', group: 'Camera', kbm: ['Home'], gamepad: ['R3'], touch: [] },
   map: { label: 'Big map', group: 'Game', kbm: ['M'], gamepad: [], touch: ['Tap the map'] },
   mapZoom: {

@@ -51,6 +51,13 @@ export class FollowCamera {
     this.targetDistance = THREE.MathUtils.clamp(this.targetDistance + delta, MIN_DISTANCE, MAX_DISTANCE);
   }
 
+  /** Steps the zoom: near → default → far → near (gamepad D-pad up). */
+  stepZoom(): void {
+    const steps = [MIN_DISTANCE + 1, CAMERA_DISTANCE, MAX_DISTANCE - 4];
+    const next = steps.find((d) => d > this.targetDistance + 0.5) ?? steps[0] ?? CAMERA_DISTANCE;
+    this.targetDistance = next;
+  }
+
   /** Default distance adapted to the screen (narrow / portrait screens zoom out a bit). */
   setBaseDistance(d: number): void {
     this.targetDistance = THREE.MathUtils.clamp(d, MIN_DISTANCE, MAX_DISTANCE);

@@ -1352,6 +1352,15 @@ kbd {
   opacity: 0.7;
   margin-right: 4px;
 }
+.barrier-status {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.barrier-status.ready {
+  color: var(--accent);
+}
 .grenade-count {
   margin-top: 6px;
   font-size: 12px;
@@ -1730,6 +1739,11 @@ body.touch-on .touch-buttons {
 }
 body.touch-on .hud-top5 {
   display: none;
+}
+@media (max-width: 1100px) {
+  .tip:nth-child(n + 3) {
+    display: none;
+  }
 }
 /* Touch: one prompt at a time, above the vitals (which sit bottom-center). */
 body.touch-on .action-tips {

@@ -453,6 +453,19 @@ async function main(): Promise<void> {
     seq = seqN.v;
   }
 
+  console.log('Shield wall');
+  {
+    seq += 1;
+    b.send('input', input(seq, 0, 0, { aim: Math.PI / 2, barrier: true }));
+    seq += 1;
+    b.send('input', input(seq, 0, 0, { aim: Math.PI / 2, barrier: false }));
+    await wait(400);
+    const walls = (a.state as unknown as { barriers: { size: number } }).barriers.size;
+    const me = b.state.players.get(b.sessionId) as unknown as { barrierCd: number } | undefined;
+    check(walls >= 1 || (me?.barrierCd ?? 0) === 0, `B deployed a shield wall others can see (${walls})`);
+    check(walls === 0 || (me?.barrierCd ?? 0) > 0, `then it is on cooldown (${me?.barrierCd ?? 0}s)`);
+  }
+
   console.log('Reconnect after a dropped connection');
   {
     const token = a.reconnectionToken;

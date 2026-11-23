@@ -46,6 +46,8 @@ export class PlayerState extends Schema {
   declare stealth: number;
   /** Whole seconds left in the dumpster. */
   declare hideLeft: number;
+  /** Whole seconds until the next shield wall (0 = ready). */
+  declare barrierCd: number;
   // Inventory (v1.1)
   declare slot: string;
   declare meleeWeapon: string;
@@ -91,6 +93,7 @@ export class PlayerState extends Schema {
     this.crouching = false;
     this.stealth = 0;
     this.hideLeft = 0;
+    this.barrierCd = 0;
     this.slot = 'fists';
     this.meleeWeapon = '';
     this.gunWeapon = '';
@@ -135,6 +138,7 @@ defineTypes(PlayerState, {
   crouching: 'boolean',
   stealth: 'uint8',
   hideLeft: 'uint8',
+  barrierCd: 'uint8',
   slot: 'string',
   meleeWeapon: 'string',
   gunWeapon: 'string',
@@ -169,6 +173,33 @@ defineTypes(RosterState, {
   points: 'uint32',
   kills: 'uint16',
   deaths: 'uint16',
+});
+
+/** A shield wall (public: everyone sees walls). */
+export class BarrierState extends Schema {
+  declare x: number;
+  declare z: number;
+  declare alongX: boolean;
+  /** 0..1 of full strength. */
+  declare health: number;
+  /** Sim time when it fades. */
+  declare expiresAt: number;
+
+  constructor() {
+    super();
+    this.x = 0;
+    this.z = 0;
+    this.alongX = true;
+    this.health = 1;
+    this.expiresAt = 0;
+  }
+}
+defineTypes(BarrierState, {
+  x: 'float32',
+  z: 'float32',
+  alongX: 'boolean',
+  health: 'float32',
+  expiresAt: 'float64',
 });
 
 export class CoinState extends Schema {
@@ -241,6 +272,7 @@ export class ArenaState extends Schema {
   declare coins: MapSchema<CoinState>;
   declare items: MapSchema<ItemState>;
   declare grenades: MapSchema<GrenadeState>;
+  declare barriers: MapSchema<BarrierState>;
   /** Simulation time (seconds) — lets clients place grenades along their arc. */
   declare time: number;
   /** Shared time of day, 0..1 (day / night lighting). */
@@ -253,6 +285,7 @@ export class ArenaState extends Schema {
     this.coins = new MapSchema<CoinState>();
     this.items = new MapSchema<ItemState>();
     this.grenades = new MapSchema<GrenadeState>();
+    this.barriers = new MapSchema<BarrierState>();
     this.time = 0;
     this.dayTime = 0.5;
   }
@@ -263,6 +296,7 @@ defineTypes(ArenaState, {
   coins: { map: CoinState },
   items: { map: ItemState },
   grenades: { map: GrenadeState },
+  barriers: { map: BarrierState },
   time: 'float64',
   dayTime: 'float32',
 });

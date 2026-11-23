@@ -30,7 +30,8 @@ import {
   type WeaponId,
 } from '@street-arena/shared';
 import type { GameEvent } from '../sim/events.js';
-import type { SimGrenade, SimPlayer } from '../sim/types.js';
+import type { SimBarrier, SimGrenade, SimPlayer } from '../sim/types.js';
+import { barrierHit, damageBarrier } from './barriers.js';
 import { addPoints, computeDeathDrop, type CoinDrop } from './coins.js';
 import { exitDumpster, reveal } from './hiding.js';
 import { freshMoverFields, moverOf, startKnockback } from './movement.js';
@@ -38,6 +39,8 @@ import { FISTS, dropInventory, loseActiveWeapon, type ItemWorld } from './pickup
 
 export interface CombatWorld extends ItemWorld {
   players: Map<string, SimPlayer>;
+  /** Shield walls: stop bullets and blasts. */
+  barriers: Map<string, SimBarrier>;
   emit(e: GameEvent): void;
   dropCoins(at: Vec2, drop: CoinDrop): void;
   pickSpawn(excludeId?: string): Vec2;
@@ -297,7 +300,9 @@ function hitscanAttack(world: CombatWorld, p: SimPlayer, def: HitscanWeapon, now
   for (const angle of pelletAngles(p.aim + deviation, def)) {
     const dir = dirFromAngle(angle);
     const to = { x: p.pos.x + dir.x * def.range, z: p.pos.z + dir.z * def.range };
-    const wallT = raycastWorld(p.pos, to) ?? 1;
+    const staticT = raycastWorld(p.pos, to) ?? 1;
+    const shield = barrierHit(world.barriers, p.pos, to);
+    const wallT = shield && shield.t < staticT ? shield.t : staticT;
     let best: { id: string; t: number } | null = null;
     for (const { t, at } of targets) {
       const ht = segmentCircle(p.pos, to, { x: at.x, z: at.z, r: PLAYER_RADIUS });
@@ -311,6 +316,9 @@ function hitscanAttack(world: CombatWorld, p: SimPlayer, def: HitscanWeapon, now
     if (best) {
       const d = def.range * best.t;
       damageBy.set(best.id, (damageBy.get(best.id) ?? 0) + def.damage * falloffMultiplier(def, d));
+    } else if (shield && shield.t < staticT) {
+      // The shield wall takes the bullet.
+      damageBarrier(world.barriers, shield.id, def.damage * falloffMultiplier(def, def.range * shield.t));
     }
   }
 
@@ -377,10 +385,17 @@ export function updateGrenades(world: GrenadeWorld, now: number): void {
     const at = { x: g.x1, z: g.z1 };
     world.emit({ type: 'explosion', data: { ownerId: g.ownerId, x: at.x, z: at.z, radius: def.radius } });
     const owner = world.players.get(g.ownerId);
+    // Walls in the blast take damage.
+    for (const w of world.barriers.values()) {
+      const cx = Math.max(w.box.minX, Math.min(at.x, w.box.maxX));
+      const cz = Math.max(w.box.minZ, Math.min(at.z, w.box.maxZ));
+      if (Math.hypot(at.x - cx, at.z - cz) <= def.radius) damageBarrier(world.barriers, w.id, def.damage);
+    }
     for (const target of [...world.players.values()]) {
       if (!canBeHit(target, now, true)) continue;
       const d = dist(at, target.pos);
       if (d > def.radius + PLAYER_RADIUS || !hasLineOfSight(at, target.pos)) continue;
+      if (barrierHit(world.barriers, at, target.pos)) continue; // a shield wall is in the way
       const k = Math.min(1, d / def.radius);
       let dmg = def.damage + (def.edgeDamage - def.damage) * k;
       if (target.id === g.ownerId) dmg *= def.selfDamage;

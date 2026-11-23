@@ -24,6 +24,10 @@ export interface PadState {
   pause: boolean;
   /** R3: reset the camera view. */
   resetView: boolean;
+  /** D-pad down: deploy a shield wall. */
+  barrier: boolean;
+  /** D-pad up: step the camera zoom (near → default → far). */
+  zoomStep: boolean;
   scoreboard: boolean;
   /** Held camera controls. */
   camYaw: number;
@@ -55,6 +59,8 @@ const EMPTY: PadState = {
   crouch: false,
   pause: false,
   resetView: false,
+  barrier: false,
+  zoomStep: false,
   scoreboard: false,
   camYaw: 0,
   camZoom: 0,
@@ -103,9 +109,11 @@ export class GamepadInput {
       crouch: pressed(10),
       pause: pressed(9),
       resetView: pressed(11),
+      barrier: pressed(13),
+      zoomStep: pressed(12),
       scoreboard: held(8),
       camYaw: (held(15) ? 1 : 0) - (held(14) ? 1 : 0),
-      camZoom: (held(13) ? 1 : 0) - (held(12) ? 1 : 0),
+      camZoom: 0,
     };
     this.prev = b;
     return state;

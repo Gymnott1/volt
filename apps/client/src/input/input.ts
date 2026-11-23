@@ -18,6 +18,8 @@ export interface InputSnapshot {
   roll: boolean;
   sprint: boolean;
   crouch: boolean;
+  /** Press: deploy a shield wall. */
+  barrier: boolean;
   throw: boolean;
   drop: boolean;
   /** 0 = none, 1 fists, 2 melee, 3 gun, 4 next. */
@@ -35,7 +37,7 @@ const KEY_DOWN = new Set(['KeyS', 'ArrowDown']);
 const KEY_LEFT = new Set(['KeyA', 'ArrowLeft']);
 const KEY_RIGHT = new Set(['KeyD', 'ArrowRight']);
 
-type Latch = 'interact' | 'reload' | 'attack' | 'jump' | 'roll' | 'throw' | 'drop';
+type Latch = 'interact' | 'reload' | 'attack' | 'jump' | 'roll' | 'throw' | 'drop' | 'barrier';
 
 export class InputController {
   private keys = new Set<string>();
@@ -60,6 +62,7 @@ export class InputController {
   private cameraUsed = false;
   private padScoreboard = false;
   private resetView = false;
+  private zoomStepPending = false;
   private padSprint = false;
   private touchHeld = new Set<TouchAction>();
   private readonly pad = new GamepadInput();
@@ -129,6 +132,7 @@ export class InputController {
     else if (a === 'reload') this.latched.add('reload');
     else if (a === 'swap') this.slotLatched = 4;
     else if (a === 'crouch') this.crouchToggle = !this.crouchToggle;
+    else if (a === 'barrier') this.latched.add('barrier');
     else if (a === 'pause') this.onEscape();
     else if (a === 'scores') this.onScoreboard(true);
   }
@@ -160,6 +164,7 @@ export class InputController {
     if (e.code === 'KeyC') this.crouchToggle = !this.crouchToggle;
     if (e.code === 'KeyF') this.latched.add('throw');
     if (e.code === 'KeyG') this.latched.add('drop');
+    if (e.code === 'KeyB') this.latched.add('barrier');
     if (e.code === 'Digit1') this.slotLatched = 1;
     if (e.code === 'Digit2') this.slotLatched = 2;
     if (e.code === 'Digit3') this.slotLatched = 3;
@@ -243,12 +248,14 @@ export class InputController {
   }
 
   /** Camera input accumulated since the last call (yaw radians, zoom meters, tilt degrees). */
-  takeCamera(dt: number): { yaw: number; zoom: number; tilt: number; reset: boolean } {
+  takeCamera(dt: number): { yaw: number; zoom: number; tilt: number; reset: boolean; zoomStep: boolean } {
     let yaw = this.yawAccum;
     let zoom = this.zoomAccum;
     let tilt = this.tiltAccum;
     const reset = this.resetView;
     this.resetView = false;
+    const zoomStep = this.zoomStepPending;
+    this.zoomStepPending = false;
     if (this.enabled) {
       if (this.keys.has('KeyZ')) yaw -= 2.2 * dt;
       if (this.keys.has('KeyX')) yaw += 2.2 * dt;
@@ -269,7 +276,7 @@ export class InputController {
     this.yawAccum = 0;
     this.zoomAccum = 0;
     this.tiltAccum = 0;
-    return { yaw, zoom, tilt, reset };
+    return { yaw, zoom, tilt, reset, zoomStep };
   }
 
   private lastPad: ReturnType<GamepadInput['poll']> | null = null;
@@ -302,6 +309,8 @@ export class InputController {
       if (pad.swap) this.slotLatched = 4;
       if (pad.crouch) this.crouchToggle = !this.crouchToggle;
       if (pad.resetView) this.resetView = true;
+      if (pad.barrier) this.latched.add('barrier');
+      if (pad.zoomStep) this.zoomStepPending = true;
       if (pad.scoreboard !== this.padScoreboard) this.onScoreboard(pad.scoreboard);
       this.padScoreboard = pad.scoreboard;
       this.padSprint = pad.sprint;
@@ -341,6 +350,7 @@ export class InputController {
           (pad.connected && this.padSprint) ||
           touch.sprint),
       crouch: enabled && this.crouchToggle,
+      barrier: enabled && this.latched.has('barrier'),
       throw: enabled && this.latched.has('throw'),
       drop: enabled && this.latched.has('drop'),
       slot: enabled ? this.slotLatched : 0,

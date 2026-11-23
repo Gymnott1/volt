@@ -86,6 +86,9 @@ async function main(): Promise<void> {
   }
   await a.waitForTimeout(500);
   await a.screenshot({ path: join(OUT, '2-game-a.png'), timeout: 180_000 });
+  await a.keyboard.press('KeyB'); // shield wall
+  await a.waitForTimeout(1200);
+  await a.screenshot({ path: join(OUT, '2c-wall.png'), timeout: 180_000 });
   await a.keyboard.press('Escape');
   await a.waitForSelector('#pause-menu:not(.hidden)');
   await a.screenshot({ path: join(OUT, '2b-pause.png'), timeout: 180_000 });

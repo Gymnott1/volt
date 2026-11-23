@@ -133,6 +133,11 @@ export class BotBrain {
       const def = WEAPONS[bot.weapon.id];
       const aim = Math.atan2(dz, dx) + this.aimJitter * (def.kind === 'hitscan' ? 1 : 0.3);
       const ready = now - this.targetSince >= REACTION_TIME;
+      // Under fire from a gun and hurt: sometimes throw up a shield wall toward the shooter.
+      const enemyGun = WEAPONS[enemy.weapon.id].kind === 'hitscan';
+      if (enemyGun && bot.hp < 70 && d > 4 && now >= bot.nextBarrierAt && ready && world.rand() < 0.04) {
+        return { ...idle, aim: Math.atan2(dz, dx), barrier: true };
+      }
       // Occasionally lob a grenade at mid range.
       if (bot.grenades > 0 && d > 5 && d < 13 && ready && world.rand() < 0.02) {
         return { ...idle, aim: Math.atan2(dz, dx), throw: true, aimDist: d };

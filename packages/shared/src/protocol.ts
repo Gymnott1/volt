@@ -55,6 +55,8 @@ export const InputMessageSchema = z
     sprint: z.boolean().default(false),
     /** Held: crouch / sneak. */
     crouch: z.boolean().default(false),
+    /** Press: deploy a shield wall in front of you. */
+    barrier: z.boolean().default(false),
     /** Press: throw a grenade toward the cursor. */
     throw: z.boolean().default(false),
     /** Press: drop the active weapon. */
@@ -81,6 +83,7 @@ export function neutralInput(seq: number, aim = 0): InputMessage {
     roll: false,
     sprint: false,
     crouch: false,
+    barrier: false,
     throw: false,
     drop: false,
     slot: 0,

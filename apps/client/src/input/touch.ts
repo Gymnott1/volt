@@ -30,7 +30,7 @@ const FIRE_THRESHOLD = 0.55;
 const SPRINT_THRESHOLD = 0.92;
 
 export type TouchAction =
-  'jump' | 'roll' | 'grenade' | 'interact' | 'reload' | 'swap' | 'crouch' | 'pause' | 'scores';
+  'jump' | 'roll' | 'grenade' | 'interact' | 'reload' | 'swap' | 'crouch' | 'barrier' | 'pause' | 'scores';
 
 export class TouchControls {
   private readonly root = byId<HTMLDivElement>('touch-ui');

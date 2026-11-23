@@ -1,9 +1,17 @@
 /** Mirrors simulation entities into the Colyseus schema (only changed fields are sent). */
-import { RESPAWN_DELAY } from '@street-arena/shared';
+import { BARRIER_HP, RESPAWN_DELAY } from '@street-arena/shared';
 import type { World } from '../sim/World.js';
 import { stealthLevel } from '../systems/hiding.js';
 import { isSlowed } from '../systems/movement.js';
-import { ArenaState, CoinState, GrenadeState, ItemState, PlayerState, RosterState } from './ArenaState.js';
+import {
+  ArenaState,
+  BarrierState,
+  CoinState,
+  GrenadeState,
+  ItemState,
+  PlayerState,
+  RosterState,
+} from './ArenaState.js';
 
 /** Rounds to 2 decimals so tiny float noise doesn't produce patches. */
 const q = (v: number): number => Math.round(v * 100) / 100;
@@ -26,6 +34,20 @@ export function syncState(world: World, state: ArenaState): void {
     state.grenades.set(id, s);
   }
   for (const id of [...state.grenades.keys()]) if (!world.grenades.has(id)) state.grenades.delete(id);
+
+  for (const [id, w] of world.barriers) {
+    let s = state.barriers.get(id);
+    if (!s) {
+      s = new BarrierState();
+      s.x = w.x;
+      s.z = w.z;
+      s.alongX = w.alongX;
+      s.expiresAt = w.expiresAt;
+      state.barriers.set(id, s);
+    }
+    s.health = Math.round((w.hp / BARRIER_HP) * 100) / 100;
+  }
+  for (const id of [...state.barriers.keys()]) if (!world.barriers.has(id)) state.barriers.delete(id);
 
   for (const [id, p] of world.players) {
     let s = state.players.get(id);
@@ -70,6 +92,7 @@ export function syncState(world: World, state: ArenaState): void {
     s.crouching = p.crouching;
     s.stealth = stealthLevel(p, now);
     s.hideLeft = p.dumpsterId ? Math.max(0, Math.ceil(p.dumpsterUntil - now)) : 0;
+    s.barrierCd = Math.max(0, Math.ceil(p.nextBarrierAt - now));
     s.slot = p.slot;
     s.meleeWeapon = p.melee?.id ?? '';
     s.gunWeapon = p.gun?.id ?? '';

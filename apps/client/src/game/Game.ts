@@ -47,6 +47,7 @@ import { Predictor } from '../net/prediction';
 import { moverFromView, StealthLevel, type PlayerView, type ScoreRow } from '../net/stateTypes';
 import type { ModelLibrary } from '../render/assets';
 import { cameraRelative, FollowCamera } from '../render/camera';
+import { BarrierRenderer } from '../render/barriers';
 import { CharacterView } from '../render/character';
 import type { DayNightLighting } from '../render/dayNight';
 import { CoinRenderer } from '../render/coins';
@@ -117,6 +118,7 @@ export class Game {
   private readonly items: ItemRenderer;
   private readonly effects = new Effects();
   private readonly grenades: GrenadeRenderer;
+  private readonly barriers = new BarrierRenderer();
   /** Server time at the last patch, and when it arrived (for grenade arcs). */
   private serverTimeAtPatch = 0;
   private patchAt = 0;
@@ -141,7 +143,13 @@ export class Game {
     this.cameraRig = new FollowCamera(ctx.camera);
     this.items = new ItemRenderer(models);
     this.grenades = new GrenadeRenderer(models);
-    this.world.add(this.coins.group, this.items.group, this.effects.group, this.grenades.group);
+    this.world.add(
+      this.coins.group,
+      this.items.group,
+      this.effects.group,
+      this.grenades.group,
+      this.barriers.group,
+    );
     this.feedback = new Feedback({
       localId: () => this.localId,
       character: (id) => (id === this.localId ? (this.local ?? undefined) : this.remotes.get(id)?.view),
@@ -286,6 +294,7 @@ export class Game {
     this.death.hide();
     this.tags.clearAll();
     this.effects.clear();
+    this.barriers.clear();
     this.world.removeFromParent();
     window.removeEventListener('resize', this.fitCamera);
     updateCutaway(this.ctx.camera, null);
@@ -431,6 +440,7 @@ export class Game {
       roll: s.roll,
       sprint: s.sprint,
       crouch: s.crouch,
+      barrier: s.barrier,
       throw: s.throw,
       drop: s.drop,
       slot: s.slot,
@@ -445,6 +455,7 @@ export class Game {
     if (s.jump) this.tips.markUsed('jump');
     if (s.roll) this.tips.markUsed('roll');
     if (s.throw) this.tips.markUsed('grenade');
+    if (s.barrier) this.tips.markUsed('barrier');
     this.room.send(ClientMsg.Input, msg);
     this.sentAt.set(this.seq, now);
     if (this.sentAt.size > 200) {
@@ -549,6 +560,7 @@ export class Game {
       hp: me.hp,
       gunEmpty: WEAPONS[wid].kind === 'hitscan' && me.mag === 0 && !me.reloading,
       grenades: me.grenades,
+      barrierReady: me.barrierCd === 0,
       enemyNear,
       elapsed: (performance.now() - this.startedAt) / 1000,
       notice,
@@ -588,6 +600,7 @@ export class Game {
       if (cam.zoom !== 0) this.cameraRig.zoom(cam.zoom);
       if (cam.tilt !== 0) this.cameraRig.tilt(cam.tilt);
       if (cam.reset) this.cameraRig.resetView();
+      if (cam.zoomStep) this.cameraRig.stepZoom();
       // Look a little toward the aim so you see more of what you're aiming at.
       const ahead = me.alive ? Math.min(2.2, this.aimDist * 0.22) : 0;
       this.cameraRig.update(pos.x, pos.z, dt, Math.cos(this.aim) * ahead, Math.sin(this.aim) * ahead);
@@ -595,6 +608,7 @@ export class Game {
       this.hud.updateLocal(me);
       this.hud.setStamina(me.alive ? this.predictor.state.stamina : 100);
       this.hud.setStealth(me.stealth, me.hideLeft, me.alive);
+      this.hud.setBarrier(me.barrierCd, me.alive);
       this.updateTips(me, pos);
       if (me.alive) this.death.hide();
       else this.death.update(me.respawnIn);
@@ -633,7 +647,9 @@ export class Game {
     const t = now / 1000;
     this.coins.update(state.coins, t);
     this.items.update(state.items, t);
-    this.grenades.update(state.grenades, this.serverTimeAtPatch + (now - this.patchAt) / 1000, t);
+    const serverNow = this.serverTimeAtPatch + (now - this.patchAt) / 1000;
+    this.grenades.update(state.grenades, serverNow, t);
+    this.barriers.update(state.barriers, serverNow, t, dt);
     this.effects.update(dt, camera);
     if (me?.alive) {
       const near = this.items.nearestWeapon(

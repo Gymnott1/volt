@@ -43,10 +43,11 @@ import {
   requestSlot,
   updateItems,
 } from '../systems/pickups.js';
+import { deployBarrier, updateBarriers } from '../systems/barriers.js';
 import { insideInput, updateHiding, useDumpster, wantsOut, exitDumpster } from '../systems/hiding.js';
 import { computeVisibility, type VisibilityMap } from '../systems/visibility.js';
 import type { GameEvent } from './events.js';
-import type { SimCoin, SimGrenade, SimItem, SimPlayer } from './types.js';
+import type { SimBarrier, SimCoin, SimGrenade, SimItem, SimPlayer } from './types.js';
 
 export interface WorldOptions {
   rand?: () => number;
@@ -68,6 +69,7 @@ export class World {
   readonly coins = new Map<string, SimCoin>();
   readonly items = new Map<string, SimItem>();
   readonly grenades = new Map<string, SimGrenade>();
+  readonly barriers = new Map<string, SimBarrier>();
   /** Who can see whom after the last step (drives per-client state filtering and bots). */
   visibility: VisibilityMap = new Map();
   /** Events produced during the last step(); drained by the room. */
@@ -114,6 +116,8 @@ export class World {
       dumpsterUntil: 0,
       dumpsterReadyAt: 0,
       revealUntil: 0,
+      nextBarrierAt: 0,
+      prevBarrier: false,
       aim: 0,
       hp: MAX_HP,
       armor: 0,
@@ -217,6 +221,7 @@ export class World {
         if (p.dumpsterId) {
           p.prevThrow = raw.throw;
           p.prevDrop = raw.drop;
+          p.prevBarrier = raw.barrier;
           continue;
         }
         if (interactPressed) {
@@ -225,6 +230,9 @@ export class World {
             this.emit({ type: 'pickup', data: { playerId: p.id, kind: picked, x: p.pos.x, z: p.pos.z } });
           else useDumpster(this, p, now);
         }
+        const barrierPressed = input.barrier && !p.prevBarrier;
+        p.prevBarrier = input.barrier;
+        if (barrierPressed) deployBarrier(this, p, now);
         const throwPressed = input.throw && !p.prevThrow;
         const dropPressed = input.drop && !p.prevDrop;
         p.prevThrow = input.throw;
@@ -252,6 +260,7 @@ export class World {
     this.coinSystem.update(this);
     updateItems(this);
     updateGrenades(this, now);
+    updateBarriers(this, now);
     updateHiding(this, now);
     this.visibility = computeVisibility(
       this.players.values(),

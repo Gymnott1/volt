@@ -1,5 +1,6 @@
 /** Server-side simulation entities (plain objects; mirrored into Colyseus schema each tick). */
 import type {
+  Aabb,
   InputMessage,
   MoverState,
   PickupKind,
@@ -61,6 +62,9 @@ export interface SimPlayer {
   dumpsterReadyAt: number;
   /** Visible to everyone until this sim time (attacking, throwing, getting hit). */
   revealUntil: number;
+  /** Sim time when the next shield wall may be deployed. */
+  nextBarrierAt: number;
+  prevBarrier: boolean;
   aim: number;
   hp: number;
   armor: number;
@@ -146,6 +150,18 @@ export function isPickupWeapon(kind: PickupKind): kind is PickupWeaponId {
 /** Weapons that go into a hand slot (not grenades). */
 export function isHeldWeapon(kind: PickupKind): kind is Exclude<PickupWeaponId, 'grenade'> {
   return isPickupWeapon(kind) && kind !== 'grenade';
+}
+
+/** A deployed shield wall (see systems/barriers.ts). */
+export interface SimBarrier {
+  id: string;
+  ownerId: string;
+  x: number;
+  z: number;
+  alongX: boolean;
+  box: Aabb;
+  hp: number;
+  expiresAt: number;
 }
 
 export interface SimGrenade {
