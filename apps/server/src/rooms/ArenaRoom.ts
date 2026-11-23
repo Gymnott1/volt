@@ -40,6 +40,8 @@ export interface ArenaAuth {
   accountId: string;
   name: string;
   ip: string;
+  skin: number;
+  accent: number;
 }
 
 interface ClientData {
@@ -117,7 +119,13 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     const ip = resolveClientIp(context.ip, context.headers, d.trustProxy);
     if (!ipConnections.canConnect(ip)) throw new ServerError(429, 'Too many connections from your network.');
 
-    return { accountId: player.id, name: player.displayName, ip };
+    return {
+      accountId: player.id,
+      name: player.displayName,
+      ip,
+      skin: claims.sk ?? -1,
+      accent: claims.ac ?? -1,
+    };
   }
 
   override onCreate(): void {
@@ -157,7 +165,14 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     client.view = new StateView();
     this.sessionRows.set(client.sessionId, sessionDbId);
     this.killMonitors.set(client.sessionId, new KillRateMonitor());
-    this.world.addPlayer({ id: client.sessionId, accountId: auth.accountId, name: auth.name, isBot: false });
+    this.world.addPlayer({
+      id: client.sessionId,
+      accountId: auth.accountId,
+      name: auth.name,
+      isBot: false,
+      skin: auth.skin,
+      accent: auth.accent,
+    });
     this.rebalanceBots(this.clients.length);
     syncState(this.world, this.state);
     this.syncViews();

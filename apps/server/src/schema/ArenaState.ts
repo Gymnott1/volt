@@ -8,6 +8,9 @@ export class PlayerState extends Schema {
   declare id: string;
   declare name: string;
   declare isBot: boolean;
+  /** Character model + accent colour (cosmetic). */
+  declare skin: number;
+  declare accent: number;
   declare x: number;
   declare z: number;
   declare aim: number;
@@ -68,6 +71,8 @@ export class PlayerState extends Schema {
     this.id = '';
     this.name = '';
     this.isBot = false;
+    this.skin = 0;
+    this.accent = 0;
     this.x = 0;
     this.z = 0;
     this.aim = 0;
@@ -117,6 +122,8 @@ defineTypes(PlayerState, {
   id: 'string',
   name: 'string',
   isBot: 'boolean',
+  skin: 'uint8',
+  accent: 'uint8',
   x: 'float32',
   z: 'float32',
   aim: 'float32',

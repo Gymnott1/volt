@@ -426,7 +426,7 @@ export class Game {
       }
       let r = this.remotes.get(id);
       if (!r) {
-        const view = new CharacterView(id, this.models, false, p.isBot);
+        const view = new CharacterView(id, this.models, false, p.isBot, { skin: p.skin, accent: p.accent });
         this.ctx.scene.add(view.root);
         r = { view, buffer: new SnapshotBuffer(), lastX: p.x, lastZ: p.z };
         this.remotes.set(id, r);
@@ -444,7 +444,10 @@ export class Game {
 
   private onLocalPatch(p: PlayerView, now: number): void {
     if (!this.local) {
-      this.local = new CharacterView(this.localId, this.models, true, false);
+      this.local = new CharacterView(this.localId, this.models, true, false, {
+        skin: p.skin,
+        accent: p.accent,
+      });
       this.ctx.scene.add(this.local.root);
       this.predictor.reset(moverFromView(p));
       this.cameraRig.snapTo(p.x, p.z);

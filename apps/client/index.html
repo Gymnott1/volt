@@ -73,6 +73,13 @@
         <div class="logo">VOLT<span class="logo-sep">//</span><span>DISTRICT</span></div>
         <p class="tagline">Grab coins. Grab weapons. Rule the district.</p>
         <form id="play-form" autocomplete="off">
+          <button
+            id="menu-character"
+            type="button"
+            class="menu-character"
+            aria-label="Choose your character"
+            title="Choose your character"
+          ></button>
           <label for="name-input" class="sr-only">Your name</label>
           <input id="name-input" type="text" placeholder="Your name" spellcheck="false" />
           <button id="play-btn" type="submit" class="btn primary">Play</button>
@@ -183,6 +190,22 @@
         </div>
         <div id="controls-tabs"></div>
         <ul id="controls-list" class="controls-grid"></ul>
+      </div>
+    </div>
+
+    <!-- Character picker -->
+    <div id="character-panel" class="screen overlay hidden">
+      <div class="dialog character-dialog" role="dialog" aria-label="Your character">
+        <div class="dialog-head">
+          <h2>Your character</h2>
+          <button id="character-close" type="button" class="btn primary">Done</button>
+        </div>
+        <div id="character-grid" class="character-grid" role="radiogroup" aria-label="Character"></div>
+        <div class="field">
+          <span>Accent colour (your ring in the street)</span>
+          <div id="accent-row" class="accent-row" role="radiogroup" aria-label="Accent colour"></div>
+        </div>
+        <p class="dialog-note small">Everyone in the match sees the character you pick.</p>
       </div>
     </div>
 

@@ -72,7 +72,14 @@ export function authRouter(prisma: PrismaClient, tokens: TokenService): Router {
     }
 
     const out: GuestResponse = {
-      token: await tokens.sign(player.id, player.displayName, true),
+      // The chosen look rides in the token (keeps the previous one if none was sent).
+      token: await tokens.sign(
+        player.id,
+        player.displayName,
+        true,
+        body.data.look ??
+          (claims?.sk !== undefined ? { skin: claims.sk, accent: claims.ac ?? 0 } : undefined),
+      ),
       playerId: player.id,
       name: player.displayName,
     };

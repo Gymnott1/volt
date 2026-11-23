@@ -60,10 +60,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 /** Creates or refreshes the guest account and stores the token for next time. */
-export async function loginGuest(name: string, age?: { birthDate: string }): Promise<GuestResponse> {
+export async function loginGuest(
+  name: string,
+  age?: { birthDate: string },
+  look?: { skin: number; accent: number },
+): Promise<GuestResponse> {
   const out = await request<GuestResponse>('/api/guest', {
     method: 'POST',
-    body: JSON.stringify(age ? { name, ...age } : { name }),
+    body: JSON.stringify({ name, ...(age ?? {}), ...(look ? { look } : {}) }),
   });
   safeStorageSet(TOKEN_KEY, out.token);
   safeStorageSet(NAME_KEY, out.name);

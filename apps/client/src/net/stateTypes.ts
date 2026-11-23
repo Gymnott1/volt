@@ -10,6 +10,9 @@ export interface PlayerView {
   id: string;
   name: string;
   isBot: boolean;
+  /** Character model + accent colour index (cosmetic). */
+  skin: number;
+  accent: number;
   x: number;
   z: number;
   aim: number;

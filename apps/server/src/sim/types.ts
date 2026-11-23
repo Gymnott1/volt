@@ -45,6 +45,9 @@ export interface SimPlayer {
   accountId: string | null;
   name: string;
   isBot: boolean;
+  /** Character model index + accent colour index (cosmetic). */
+  skin: number;
+  accent: number;
   pos: Vec2;
   /** Jump / roll / stamina state (see shared mover.ts). */
   mv: MoverFields;

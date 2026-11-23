@@ -7,7 +7,14 @@
  * attacking. The body faces where the character runs, and turns toward the aim while attacking.
  */
 import * as THREE from 'three';
-import { angleDiff, isWeaponId, lerpAngle, WEAPONS, type WeaponId } from '@street-arena/shared';
+import {
+  ACCENT_COLORS,
+  angleDiff,
+  isWeaponId,
+  lerpAngle,
+  WEAPONS,
+  type WeaponId,
+} from '@street-arena/shared';
 import { findBoneByName, type AnimName, type CharacterAsset, type ModelLibrary } from './assets';
 import { buildProceduralCharacter, PROCEDURAL_HIP_Y, type ProceduralRig } from './proceduralCharacter';
 import { createWeaponMesh } from './weaponMeshes';
@@ -168,11 +175,14 @@ export class CharacterView {
     private readonly models: ModelLibrary,
     isLocal: boolean,
     isBot: boolean,
+    /** Chosen character model + accent colour (from the server); random by id if absent. */
+    look?: { skin: number; accent: number },
   ) {
     this.root.add(this.body);
     const h = hash(id);
-    const ringColor = isLocal ? 0x3d8bff : 0xff4d4d;
-    const asset = models.characters.length > 0 ? models.characters[h % models.characters.length] : undefined;
+    const ringColor = look ? (ACCENT_COLORS[look.accent] ?? 0x3d8bff) : isLocal ? 0x3d8bff : 0xff4d4d;
+    const n = models.characters.length;
+    const asset = n > 0 ? models.characters[(look ? look.skin : h) % n] : undefined;
     if (asset) {
       const obj = asset.create();
       obj.traverse((o) => {

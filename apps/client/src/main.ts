@@ -16,6 +16,8 @@ import { loadAssets } from './render/assets';
 import { DayNightLighting } from './render/dayNight';
 import { buildMap } from './render/mapBuilder';
 import { renderMapSnapshot } from './render/mapSnapshot';
+import { renderCharacterThumbs } from './render/characterThumbs';
+import { CharacterPanel } from './ui/characterPanel';
 import { SceneContext } from './render/scene';
 import { byId, show } from './ui/dom';
 import { Hud } from './ui/hud';
@@ -61,6 +63,8 @@ async function boot(): Promise<void> {
   lighting.update(0.5, 0, 0); // the aerial minimap image is always taken at noon
   // Aerial photo of the district for the minimap (only the map is in the scene right now).
   const aerial = renderMapSnapshot(ctx);
+  // Character portraits for the picker (rendered once from the real models).
+  const character = new CharacterPanel(renderCharacterThumbs(ctx, models));
   ctx.camera.position.set(0, 40, 40);
   ctx.camera.lookAt(0, 0, 0);
   ctx.render();
@@ -123,7 +127,7 @@ async function boot(): Promise<void> {
   const login = async (name: string): Promise<Awaited<ReturnType<typeof loginGuest>> | null> => {
     if (ageVerified()) {
       try {
-        return await loginGuest(name);
+        return await loginGuest(name, undefined, character.look);
       } catch (err) {
         if (!(err instanceof ApiError) || err.code !== GuestErrorCode.AgeRequired) throw err;
       }
@@ -133,7 +137,7 @@ async function boot(): Promise<void> {
       const answer = await ageGate.ask(message);
       if (!answer) return null;
       try {
-        const session = await loginGuest(name, answer);
+        const session = await loginGuest(name, answer, character.look);
         rememberAge();
         return session;
       } catch (err) {
@@ -329,6 +333,10 @@ async function boot(): Promise<void> {
   settingsPanel.onClose = () => audio.play('click');
 
   input.onEscape = () => {
+    if (character.isOpen) {
+      character.close();
+      return;
+    }
     if (targets.isOpen) {
       targets.close();
       return;

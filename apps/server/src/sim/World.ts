@@ -12,6 +12,8 @@ import {
   distSq,
   isPositionFree,
   nightRangeScale,
+  ACCENT_COLORS,
+  SKIN_COUNT,
   timeOfDay,
   prepareCollision,
   prepareNavGrid,
@@ -61,6 +63,9 @@ export interface NewPlayer {
   accountId: string | null;
   name: string;
   isBot: boolean;
+  /** Chosen look; -1 / missing = random. */
+  skin?: number;
+  accent?: number;
 }
 
 export class World {
@@ -108,6 +113,14 @@ export class World {
       accountId: info.accountId,
       name: info.name,
       isBot: info.isBot,
+      skin:
+        info.skin !== undefined && info.skin >= 0
+          ? info.skin % SKIN_COUNT
+          : Math.floor(this.rand() * SKIN_COUNT),
+      accent:
+        info.accent !== undefined && info.accent >= 0
+          ? info.accent % ACCENT_COLORS.length
+          : Math.floor(this.rand() * ACCENT_COLORS.length),
       pos: { x: spawn.x, z: spawn.z },
       mv: freshMoverFields(),
       sprinting: false,

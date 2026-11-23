@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 import { BIRTH_DATE } from './age.js';
-import { NAME_MAX } from './constants.js';
+import { ACCENT_COLORS, NAME_MAX, SKIN_COUNT } from './constants.js';
 import type { PickupKind } from './map.js';
 import type { WeaponId } from './weapons.js';
 
@@ -123,6 +123,22 @@ export const GuestRequestSchema = z
     name: z.string().max(NAME_MAX * 4),
     /** Age gate (required unless the existing token is already age-verified). */
     birthDate: z.string().regex(BIRTH_DATE).optional(),
+    /** Chosen character look (model index + accent colour index). */
+    look: z
+      .object({
+        skin: z
+          .number()
+          .int()
+          .min(0)
+          .max(SKIN_COUNT - 1),
+        accent: z
+          .number()
+          .int()
+          .min(0)
+          .max(ACCENT_COLORS.length - 1),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

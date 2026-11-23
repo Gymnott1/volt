@@ -147,6 +147,14 @@ export const KILL_RATE_FLAG_WINDOW_MS = 30_000;
 export const LAG_COMP_HISTORY_MS = 1000;
 export const LAG_COMP_MAX_REWIND_MS = 150;
 
+// --- Character customization (v1.2) ------------------------------------------
+/** Character models a player can pick from (index into the client's model list). */
+export const SKIN_COUNT = 16;
+/** Accent colours (ground ring + name tag). */
+export const ACCENT_COLORS: readonly number[] = [
+  0x2fe4ff, 0xff3fd0, 0x7cff6b, 0xffc83d, 0xff6b4a, 0x9b7bff, 0xffffff, 0x3d8bff,
+];
+
 // --- Names ------------------------------------------------------------------
 export const NAME_MIN = 3;
 export const NAME_MAX = 16;

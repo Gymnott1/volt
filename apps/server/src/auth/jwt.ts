@@ -13,7 +13,15 @@ const ClaimsSchema = z.object({
   age: z.boolean().optional(),
   /** Legacy (country-based gate, removed); ignored. */
   cc: z.string().length(2).optional(),
+  /** Character look: model index + accent colour index (validated at sign-up). */
+  sk: z.number().int().min(0).max(63).optional(),
+  ac: z.number().int().min(0).max(63).optional(),
 });
+
+export interface Look {
+  skin: number;
+  accent: number;
+}
 export type TokenClaims = z.infer<typeof ClaimsSchema>;
 
 export class TokenService {
@@ -23,8 +31,12 @@ export class TokenService {
     this.key = new TextEncoder().encode(secret);
   }
 
-  async sign(playerId: string, name: string, ageVerified = false): Promise<string> {
-    return new SignJWT(ageVerified ? { name, age: true } : { name })
+  async sign(playerId: string, name: string, ageVerified = false, look?: Look): Promise<string> {
+    return new SignJWT({
+      name,
+      ...(ageVerified ? { age: true } : {}),
+      ...(look ? { sk: look.skin, ac: look.accent } : {}),
+    })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(playerId)
       .setIssuer(ISSUER)

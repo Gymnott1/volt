@@ -45,7 +45,17 @@ async function main(): Promise<void> {
     return out;
   };
   const first = bots().map((b) => ({ name: b.name, x: b.x, z: b.z }));
-  check(first.length === 5, `5 bots fill the room for 1 human (${first.length})`);
+  // Count from the public roster (`players` only holds the players this client can see).
+  let humans = 0;
+  let botCount = 0;
+  (
+    room.state as unknown as { roster: { forEach(cb: (r: { isBot: boolean }) => void): void } }
+  ).roster.forEach((r) => {
+    if (r.isBot) botCount += 1;
+    else humans += 1;
+  });
+  const want = Math.max(0, 6 - humans); // BOT_FILL_TARGET
+  check(botCount === want, `bots fill the room up to 6 (${humans} human(s), ${botCount} bots)`);
   check(
     first.every((b) => b.name.startsWith('[BOT] ')),
     'bot names are prefixed with [BOT]',
