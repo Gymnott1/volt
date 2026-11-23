@@ -215,8 +215,10 @@ export class CarRenderer {
     const shadowMats: THREE.Matrix4[] = [];
     const placements: { template: THREE.Object3D; matrix: THREE.Matrix4 }[] = [];
     for (const car of cars) {
-      const template = models.cars[car.variant % models.cars.length];
+      const pool = models.cars[car.variant % models.cars.length] ?? [];
+      const template = pool[hash(`${car.id}/model`) % Math.max(1, pool.length)];
       if (!template) continue;
+      const realistic = template.userData.realistic === true;
       const w = car.maxX - car.minX;
       const d = car.maxZ - car.minZ;
       const flip = hash(car.id) % 2 === 0 ? 0 : Math.PI;
@@ -225,10 +227,10 @@ export class CarRenderer {
       const matrix = fitMatrix(template, {
         cx: (car.minX + car.maxX) / 2,
         cz: (car.minZ + car.maxZ) / 2,
-        w: models.realisticCars ? w * 0.98 : w,
-        d: models.realisticCars ? d * 0.98 : d,
+        w: realistic ? w * 0.98 : w,
+        d: realistic ? d * 0.98 : d,
         rotY,
-        uniform: models.realisticCars,
+        uniform: realistic,
       });
       placements.push({ template, matrix });
       // Contact shadow: a little larger than the footprint, just above the street.
@@ -239,9 +241,11 @@ export class CarRenderer {
         .multiply(new THREE.Matrix4().makeScale(Math.min(w, d) * 1.18, Math.max(w, d) * 1.1, 1));
       shadowMats.push(s);
     }
-    const atlas = !models.realisticCars && placements.every((p) => isAtlasCar(p.template));
-    if (atlas) this.buildAtlasCars(placements);
-    else this.buildModelCars(placements);
+    // Kenney atlas cars → PBR parts (merged); realistic / other models keep their own materials.
+    const atlas = placements.filter((p) => !p.template.userData.realistic && isAtlasCar(p.template));
+    const others = placements.filter((p) => !atlas.includes(p));
+    if (atlas.length > 0) this.buildAtlasCars(atlas);
+    if (others.length > 0) this.buildModelCars(others);
     this.group.add(this.buildShadows(shadowMats));
   }
 
@@ -283,8 +287,10 @@ export class CarRenderer {
   private buildModelCars(placements: { template: THREE.Object3D; matrix: THREE.Matrix4 }[]): void {
     const byTemplate = new Map<THREE.Object3D, THREE.Matrix4[]>();
     for (const p of placements) byTemplate.set(p.template, [...(byTemplate.get(p.template) ?? []), p.matrix]);
-    for (const [t, mats] of byTemplate) this.group.add(instanced(t, mats));
-    this.group.traverse((o) => {
+    const added = new THREE.Group();
+    for (const [t, mats] of byTemplate) added.add(instanced(t, mats));
+    this.group.add(added);
+    added.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const list: THREE.Material[] = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of list) if (m instanceof THREE.MeshStandardMaterial) this.reflective.push(m);

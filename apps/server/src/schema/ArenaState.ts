@@ -11,6 +11,8 @@ export class PlayerState extends Schema {
   /** Character model + accent colour (cosmetic). */
   declare skin: number;
   declare accent: number;
+  /** Packed appearance (skin tone / hair / top / bottom, shared look.ts). */
+  declare paint: number;
   declare x: number;
   declare z: number;
   /** Feet height + vertical speed (standing on cars, jumping, falling). */
@@ -76,6 +78,7 @@ export class PlayerState extends Schema {
     this.isBot = false;
     this.skin = 0;
     this.accent = 0;
+    this.paint = 0;
     this.x = 0;
     this.z = 0;
     this.y = 0;
@@ -129,6 +132,7 @@ defineTypes(PlayerState, {
   isBot: 'boolean',
   skin: 'uint8',
   accent: 'uint8',
+  paint: 'uint16',
   x: 'float32',
   z: 'float32',
   y: 'float32',

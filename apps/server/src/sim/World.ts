@@ -13,6 +13,8 @@ import {
   isPositionFree,
   nightRangeScale,
   ACCENT_COLORS,
+  isValidPaint,
+  randomPaint,
   SKIN_COUNT,
   timeOfDay,
   prepareCollision,
@@ -66,6 +68,8 @@ export interface NewPlayer {
   /** Chosen look; -1 / missing = random. */
   skin?: number;
   accent?: number;
+  /** Packed appearance (shared look.ts); missing = random for bots, model colours for players. */
+  paint?: number;
 }
 
 export class World {
@@ -121,6 +125,12 @@ export class World {
         info.accent !== undefined && info.accent >= 0
           ? info.accent % ACCENT_COLORS.length
           : Math.floor(this.rand() * ACCENT_COLORS.length),
+      paint:
+        info.paint !== undefined && isValidPaint(info.paint)
+          ? info.paint
+          : info.isBot
+            ? randomPaint(this.rand)
+            : 0,
       pos: { x: spawn.x, z: spawn.z },
       mv: freshMoverFields(),
       sprinting: false,

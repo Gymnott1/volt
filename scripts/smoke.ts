@@ -176,11 +176,14 @@ async function hunt(
   return hits;
 }
 
-async function guest(name: string): Promise<string> {
+/** Appearance used for Smoke_B (skin tone 3, hair 2, top 5, bottom 9 — see shared look.ts). */
+const SMOKE_PAINT = 3 | (2 << 4) | (5 << 8) | (9 << 12);
+
+async function guest(name: string, look?: { skin: number; accent: number; paint: number }): Promise<string> {
   const res = await fetch(`${HTTP}/api/guest`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-    body: JSON.stringify({ name, birthDate: '1995-05-05' }),
+    body: JSON.stringify({ name, birthDate: '1995-05-05', ...(look ? { look } : {}) }),
   });
   const body = (await res.json()) as { token: string };
   return body.token;
@@ -227,11 +230,19 @@ async function main(): Promise<void> {
   check(!bad, 'joining without a token is rejected');
 
   const ta = await guest('Smoke_A');
-  const tb = await guest('Smoke_B');
+  const tb = await guest('Smoke_B', { skin: 2, accent: 3, paint: SMOKE_PAINT });
   let a = await join(ta);
   const b = await join(tb);
   await wait(400);
   check(a.state.players.get(b.sessionId) !== undefined, 'A sees B in the room');
+  {
+    const seen = a.state.players.get(b.sessionId) as unknown as
+      { skin: number; accent: number; paint: number } | undefined;
+    check(
+      seen?.skin === 2 && seen.accent === 3 && seen.paint === SMOKE_PAINT,
+      `B's chosen character and colours reach A (paint ${seen?.paint})`,
+    );
+  }
   check(b.state.players.get(a.sessionId) !== undefined, 'B sees A in the room');
 
   console.log('World & economy');

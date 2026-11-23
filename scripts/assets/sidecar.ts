@@ -17,6 +17,16 @@ const SidecarSchema = z
     author: z.string().min(1).max(200),
     url: z.string().max(500).regex(/^https:\/\//, 'must be an https:// link'),
     hero: z.boolean().default(false),
+    /**
+     * Credit title shown in the game (CC-BY 4.0 doesn't require the original title). Must not name
+     * a real brand. Defaults to `title`.
+     */
+    creditTitle: z.string().min(1).max(200).optional(),
+    /**
+     * "I checked this model: no logos, badges or brand names are visible" — needed when the
+     * original title names a real brand (the model may still be used under CREDITS.md's policy).
+     */
+    brandFree: z.boolean().default(false),
     forward: z.enum(['+z', '-z', '+x', '-x']).optional(),
     scale: z.number().positive().max(1000).optional(),
   })
@@ -91,10 +101,17 @@ export function readSidecar(
     errors.push(`${label}: role must be one of ${PROP_ROLES.join(', ')}`);
   const brand = findBrand(s.name);
   if (brand) errors.push(`${label}: name "${s.name}" uses a real brand (${brand}) — pick a fictional name`);
-  if (kind === 'vehicles') {
-    const t = findBrand(s.title);
-    if (t) errors.push(`${label}: the model is titled after a real brand (${t}) — choose an unbranded model`);
-  }
+  const titleBrand = findBrand(s.title);
+  if (titleBrand && !s.brandFree)
+    errors.push(
+      `${label}: the model is titled after a real brand (${titleBrand}). Use an unbranded model, or check that ` +
+        'no logo / badge / brand name is visible, then set "brandFree": true and a brand-free "creditTitle"',
+    );
+  const shown = s.creditTitle ?? s.title;
+  const shownBrand = findBrand(shown);
+  if (shownBrand)
+    errors.push(`${label}: the credit shown in the game would name a real brand (${shownBrand}) — set "creditTitle"`);
+
   if (errors.length > 0 || !lic.ok) return { errors };
   return { sidecar: { ...s, license: lic.license } };
 }

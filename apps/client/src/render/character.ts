@@ -9,6 +9,10 @@
 import * as THREE from 'three';
 import {
   ACCENT_COLORS,
+  HAIR_COLORS,
+  OUTFIT_COLORS,
+  SKIN_TONES,
+  unpackPaint,
   angleDiff,
   isWeaponId,
   lerpAngle,
@@ -17,6 +21,7 @@ import {
 } from '@street-arena/shared';
 import { findBoneByName, RIGHT_HAND, type AnimName, type CharacterAsset, type ModelLibrary } from './assets';
 import { buildProceduralCharacter, PROCEDURAL_HIP_Y, type ProceduralRig } from './proceduralCharacter';
+import { PART, setPartColor } from './characterMaterial';
 import { restoreCrouch, rotateBoneWorld, type CrouchBones } from './crouchPose';
 import { createWeaponMesh } from './weaponMeshes';
 
@@ -156,7 +161,7 @@ export class CharacterView {
     isLocal: boolean,
     isBot: boolean,
     /** Chosen character model + accent colour (from the server); random by id if absent. */
-    look?: { skin: number; accent: number },
+    look?: { skin: number; accent: number; paint?: number },
   ) {
     this.root.add(this.body);
     const h = hash(id);
@@ -214,6 +219,20 @@ export class CharacterView {
     );
     this.ringMesh.position.y = 0.06;
     if (!this.rig) this.root.add(this.ringMesh);
+    if (look?.paint) this.setPaint(look.paint);
+  }
+
+  /** Appearance: skin tone, hair, top and bottom colours (packed, shared look.ts). */
+  setPaint(paint: number): void {
+    const p = unpackPaint(paint);
+    const pick = (palette: readonly number[], i: number): number | null =>
+      i > 0 ? (palette[i - 1] ?? null) : null;
+    for (const m of this.flashMats) {
+      setPartColor(m, PART.skin, pick(SKIN_TONES, p.tone));
+      setPartColor(m, PART.hair, pick(HAIR_COLORS, p.hair));
+      setPartColor(m, PART.top, pick(OUTFIT_COLORS, p.top));
+      setPartColor(m, PART.bottom, pick(OUTFIT_COLORS, p.bottom));
+    }
   }
 
   /** Action for a clip part (cached per mixer). */

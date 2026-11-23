@@ -1,4 +1,4 @@
-import { ACCENT_COLORS, SKIN_COUNT } from '@street-arena/shared';
+import { isValidPaint, packPaint, ACCENT_COLORS, SKIN_COUNT } from '@street-arena/shared';
 import { describe, expect, it } from 'vitest';
 import { TokenService } from '../auth/jwt.js';
 import { World } from './World.js';
@@ -31,5 +31,14 @@ describe('character look', () => {
     const claims = await svc.verify(token);
     expect(claims?.sk).toBe(4);
     expect(claims?.ac).toBe(2);
+  });
+
+  it('keeps a valid appearance, drops an invalid one, and gives bots a random look', () => {
+    const w = new World({ rand: () => 0.42 });
+    const paint = packPaint({ tone: 3, hair: 2, top: 5, bottom: 1 });
+    expect(w.addPlayer({ id: 'p', accountId: null, name: 'P', isBot: false, paint }).paint).toBe(paint);
+    expect(w.addPlayer({ id: 'q', accountId: null, name: 'Q', isBot: false, paint: 0xffff }).paint).toBe(0);
+    const bot = w.addPlayer({ id: 'b', accountId: null, name: 'B', isBot: true });
+    expect(isValidPaint(bot.paint)).toBe(true);
   });
 });

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "generated": "2026-11-23T12:25:54.981Z",
+  "textures": "webp",
+  "assets": [
+    {
+      "id": "wreck-sedan",
+      "kind": "vehicle",
+      "role": "sedan",
+      "name": "Rustline Saloon (wreck)",
+      "lods": [
+        {
+          "file": "vehicles/wreck-sedan.lod0.glb",
+          "triangles": 13062,
+          "textureBytes": 22369620,
+          "bytes": 653580,
+          "maxTexture": 1024
+        },
+        {
+          "file": "vehicles/wreck-sedan.lod1.glb",
+          "triangles": 6530,
+          "textureBytes": 22369620,
+          "bytes": 576692,
+          "maxTexture": 1024
+        },
+        {
+          "file": "vehicles/wreck-sedan.lod2.glb",
+          "triangles": 1959,
+          "textureBytes": 5592404,
+          "bytes": 192292,
+          "maxTexture": 512
+        }
+      ],
+      "size": [
+        1.76,
+        1.295,
+        4.326
+      ],
+      "clips": [],
+      "credit": {
+        "title": "Abandoned Car (sedan)",
+        "author": "ROH3D",
+        "license": "CC-BY-4.0",
+        "url": "https://sketchfab.com/3d-models/abandoned-car-bmw-e30-sedan-32498418a32d43a78d0847ce4c55fcb0"
+      }
+    }
+  ]
+}

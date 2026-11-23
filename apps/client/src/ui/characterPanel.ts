@@ -1,13 +1,25 @@
 /**
- * Character picker: choose your character (portraits rendered from the real models) and an accent
- * colour (ground ring). Saved locally and sent with sign-in; the server validates it.
+ * Character picker: model (portraits rendered from the real models), skin tone, hair, top and
+ * bottom colours, and the accent colour of your ground ring — with a large live preview. Saved
+ * locally and sent with sign-in; the server validates it (zod) and shares it with everyone.
  */
-import { ACCENT_COLORS } from '@street-arena/shared';
+import {
+  ACCENT_COLORS,
+  HAIR_COLORS,
+  OUTFIT_COLORS,
+  SKIN_TONES,
+  isValidPaint,
+  packPaint,
+  unpackPaint,
+  type Paint,
+} from '@street-arena/shared';
 import { byId, clear, el, show } from './dom';
 
 export interface Look {
   skin: number;
   accent: number;
+  /** Packed appearance (shared look.ts); 0 = the model's own colours. */
+  paint: number;
 }
 
 const KEY = 'volt-district.look';
@@ -22,6 +34,7 @@ export function loadLook(count: number): Look {
         return {
           skin: Math.max(0, Math.floor(o.skin)) % Math.max(1, count),
           accent: Math.max(0, Math.floor(o.accent)) % ACCENT_COLORS.length,
+          paint: typeof o.paint === 'number' && isValidPaint(o.paint) ? o.paint : 0,
         };
       }
     }
@@ -31,6 +44,7 @@ export function loadLook(count: number): Look {
   return {
     skin: Math.floor(Math.random() * Math.max(1, count)),
     accent: Math.floor(Math.random() * ACCENT_COLORS.length),
+    paint: 0,
   };
 }
 
@@ -53,17 +67,37 @@ function copyOf(src: HTMLCanvasElement): HTMLCanvasElement {
   return c;
 }
 
+type Slot = keyof Paint;
+const ROWS: { slot: Slot; id: string; palette: readonly number[]; name: string }[] = [
+  { slot: 'tone', id: 'tone-row', palette: SKIN_TONES, name: 'Skin tone' },
+  { slot: 'hair', id: 'hair-row', palette: HAIR_COLORS, name: 'Hair' },
+  { slot: 'top', id: 'top-row', palette: OUTFIT_COLORS, name: 'Top' },
+  { slot: 'bottom', id: 'bottom-row', palette: OUTFIT_COLORS, name: 'Bottom' },
+];
+
 export class CharacterPanel {
   private readonly root = byId<HTMLDivElement>('character-panel');
   private readonly grid = byId<HTMLDivElement>('character-grid');
   private readonly swatches = byId<HTMLDivElement>('accent-row');
   private readonly portrait = byId<HTMLButtonElement>('menu-character');
+  private readonly previewBox = byId<HTMLDivElement>('character-preview-canvas');
   private current: Look;
+  private previewTimer = 0;
   onClose: () => void = () => {};
 
-  constructor(private readonly thumbs: HTMLCanvasElement[]) {
+  /**
+   * `thumbs`: one portrait per model. `preview`: renders a full look (model + colours) as a
+   * canvas — used for the live preview and the menu portrait.
+   */
+  constructor(
+    private readonly thumbs: HTMLCanvasElement[],
+    private readonly preview: (look: Look) => HTMLCanvasElement,
+  ) {
     this.current = loadLook(thumbs.length);
     byId<HTMLButtonElement>('character-close').addEventListener('click', () => this.close());
+    byId<HTMLButtonElement>('character-reset').addEventListener('click', () =>
+      this.set({ ...this.current, paint: 0 }),
+    );
     this.portrait.addEventListener('click', () => this.open());
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.close();
@@ -96,6 +130,27 @@ export class CharacterPanel {
     this.render();
   }
 
+  private swatch(
+    label: string,
+    color: number | null,
+    selected: boolean,
+    onPick: () => void,
+  ): HTMLButtonElement {
+    const s = el('button', {
+      class: `accent-swatch${selected ? ' selected' : ''}${color === null ? ' own' : ''}`,
+      attrs: {
+        type: 'button',
+        role: 'radio',
+        'aria-checked': String(selected),
+        'aria-label': label,
+        title: label,
+      },
+    });
+    if (color !== null) s.style.background = hex(color);
+    s.addEventListener('click', onPick);
+    return s;
+  }
+
   private render(): void {
     const accent = hex(ACCENT_COLORS[this.current.accent] ?? 0xffffff);
     clear(this.grid);
@@ -118,26 +173,38 @@ export class CharacterPanel {
       b.addEventListener('click', () => this.set({ ...this.current, skin: i }));
       this.grid.appendChild(b);
     });
+    const paint = unpackPaint(this.current.paint);
+    for (const row of ROWS) {
+      const box = byId<HTMLDivElement>(row.id);
+      clear(box);
+      const pick = (v: number): void =>
+        this.set({ ...this.current, paint: packPaint({ ...paint, [row.slot]: v }) });
+      box.appendChild(this.swatch(`${row.name}: model's own`, null, paint[row.slot] === 0, () => pick(0)));
+      row.palette.forEach((c, i) =>
+        box.appendChild(this.swatch(`${row.name} ${i + 1}`, c, paint[row.slot] === i + 1, () => pick(i + 1))),
+      );
+    }
     clear(this.swatches);
     ACCENT_COLORS.forEach((c, i) => {
-      const selected = i === this.current.accent;
-      const s = el('button', {
-        class: `accent-swatch${selected ? ' selected' : ''}`,
-        attrs: {
-          type: 'button',
-          role: 'radio',
-          'aria-checked': String(selected),
-          'aria-label': `Accent ${i + 1}`,
-        },
-      });
-      s.style.background = hex(c);
-      s.addEventListener('click', () => this.set({ ...this.current, accent: i }));
-      this.swatches.appendChild(s);
+      this.swatches.appendChild(
+        this.swatch(`Accent ${i + 1}`, c, i === this.current.accent, () =>
+          this.set({ ...this.current, accent: i }),
+        ),
+      );
     });
-    // Menu portrait (next to the name box).
-    clear(this.portrait);
-    const t = this.thumbs[this.current.skin];
-    if (t) this.portrait.appendChild(copyOf(t));
     this.portrait.style.setProperty('--accent-pick', accent);
+    this.schedulePreview();
+  }
+
+  /** Live preview + menu portrait (debounced: a render takes a few ms). */
+  private schedulePreview(): void {
+    window.clearTimeout(this.previewTimer);
+    this.previewTimer = window.setTimeout(() => {
+      const canvas = this.preview(this.current);
+      clear(this.previewBox);
+      this.previewBox.appendChild(canvas);
+      clear(this.portrait);
+      this.portrait.appendChild(copyOf(canvas));
+    }, 30);
   }
 }

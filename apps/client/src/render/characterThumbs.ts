@@ -10,16 +10,49 @@ import type { SceneContext } from './scene';
 const W = 160;
 const H = 200;
 
+export interface PortraitLook {
+  skin: number;
+  accent: number;
+  paint?: number;
+}
+
+/** Portraits of every model (character picker grid). */
 export function renderCharacterThumbs(ctx: SceneContext, models: ModelLibrary): HTMLCanvasElement[] {
+  return renderPortraits(
+    ctx,
+    models,
+    models.characters.map((_, i) => ({ skin: i, accent: 6 })),
+    W,
+    H,
+  );
+}
+
+/** One large portrait of a full look (live preview while customising). */
+export function renderCharacterPreview(
+  ctx: SceneContext,
+  models: ModelLibrary,
+  look: PortraitLook,
+): HTMLCanvasElement {
+  return renderPortraits(ctx, models, [look], 240, 300)[0] ?? document.createElement('canvas');
+}
+
+function renderPortraits(
+  ctx: SceneContext,
+  models: ModelLibrary,
+  looks: PortraitLook[],
+  W: number,
+  H: number,
+): HTMLCanvasElement[] {
   const { renderer } = ctx;
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xeef4ff, 0x40362c, 2.2));
   const key = new THREE.DirectionalLight(0xffffff, 2.2);
   key.position.set(2, 4, 3);
   scene.add(key);
-  const cam = new THREE.PerspectiveCamera(28, W / H, 0.1, 20);
-  cam.position.set(0, 1.15, 3.6);
-  cam.lookAt(0, 0.92, 0);
+  // Frames ~2.15 m of height: a 1.95 m character with its ring, head to toe.
+  const cam = new THREE.PerspectiveCamera(32, W / H, 0.1, 20);
+  cam.position.set(0, 1.2, 3.7);
+  cam.lookAt(0, 0.98, 0);
   const target = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
   target.texture.colorSpace = THREE.SRGBColorSpace;
   const pixels = new Uint8Array(W * H * 4);
@@ -29,8 +62,10 @@ export function renderCharacterThumbs(ctx: SceneContext, models: ModelLibrary): 
   renderer.shadowMap.enabled = false;
   renderer.setClearColor(0x000000, 0);
   const out: HTMLCanvasElement[] = [];
-  for (let i = 0; i < models.characters.length; i += 1) {
-    const view = new CharacterView(`thumb-${i}`, models, false, false, { skin: i, accent: 6 });
+  for (let i = 0; i < looks.length; i += 1) {
+    const look = looks[i];
+    if (!look) continue;
+    const view = new CharacterView(`thumb-${i}`, models, false, false, look);
     scene.add(view.root);
     const frame = {
       x: 0,

@@ -8,6 +8,13 @@ import * as THREE from 'three';
 
 /** Per-vertex attribute: roughness multiplier (see `surfaceRoughness`). */
 export const SURFACE_ROUGHNESS_ATTR = 'surfaceRough';
+/** Per-vertex attributes for appearance recolouring: body part id and brightness vs the part's main colour. */
+export const PART_ID_ATTR = 'partId';
+export const PART_REL_ATTR = 'partRel';
+
+/** Body parts that can be recoloured (index = partId). 0 = fixed (eyes, visor, jewellery…). */
+export const PART = { fixed: 0, skin: 1, hair: 2, top: 3, bottom: 4 } as const;
+const PARTS = 5;
 
 const NOISE = /* glsl */ `
   varying float vSurfaceRough;
@@ -31,28 +38,54 @@ const NOISE = /* glsl */ `
 class CharacterSkinMaterial extends THREE.MeshStandardMaterial {
   /** Meters per bind-space unit (models come in different units), so the grain has a real size. */
   bindScale = 1;
+  /** Appearance: replacement colour per part (linear) and whether it is used. */
+  paintColors: THREE.Color[] = Array.from({ length: PARTS }, () => new THREE.Color());
+  paintOn: number[] = new Array<number>(PARTS).fill(0);
 
   constructor(params?: THREE.MeshStandardMaterialParameters) {
     super(params);
     this.onBeforeCompile = (shader) => {
       shader.uniforms.uBindScale = { value: this.bindScale };
+      // Same array objects as the material's: later paint changes need no recompile.
+      shader.uniforms.uPaint = { value: this.paintColors };
+      shader.uniforms.uPaintOn = { value: this.paintOn };
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
           attribute float ${SURFACE_ROUGHNESS_ATTR};
+          attribute float ${PART_ID_ATTR};
+          attribute float ${PART_REL_ATTR};
           uniform float uBindScale;
           varying float vSurfaceRough;
+          varying float vPartId;
+          varying float vPartRel;
           varying vec3 vBindPos;`,
         )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
           vSurfaceRough = ${SURFACE_ROUGHNESS_ATTR};
+          vPartId = ${PART_ID_ATTR};
+          vPartRel = ${PART_REL_ATTR};
           vBindPos = position * uBindScale;`,
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${NOISE}`)
+        .replace(
+          '#include <common>',
+          `#include <common>\n${NOISE}\nvarying float vPartId;\nvarying float vPartRel;\nuniform vec3 uPaint[${PARTS}];\nuniform float uPaintOn[${PARTS}];`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          {
+            // Appearance: the part's chosen colour, keeping its light / dark detail.
+            int pid = int(vPartId + 0.5);
+            for (int k = 1; k < ${PARTS}; k++) {
+              if (k == pid && uPaintOn[k] > 0.5) diffuseColor.rgb = uPaint[k] * vPartRel;
+            }
+          }`,
+        )
         .replace(
           '#include <roughnessmap_fragment>',
           `float roughnessFactor = roughness * vSurfaceRough;
@@ -85,11 +118,14 @@ class CharacterSkinMaterial extends THREE.MeshStandardMaterial {
   override copy(source: this): this {
     super.copy(source);
     this.bindScale = source.bindScale;
+    // Own arrays per material: each character has its own appearance.
+    this.paintColors = source.paintColors.map((c) => c.clone());
+    this.paintOn = [...source.paintOn];
     return this;
   }
 
   override customProgramCacheKey(): string {
-    return 'volt-character-skin-v3';
+    return 'volt-character-skin-v4';
   }
 }
 
@@ -117,4 +153,20 @@ export function surfaceRoughness(r: number, g: number, b: number): number {
   if (skinLike) return 0.66;
   if (sat < 0.08 && lum > 0.5) return 0.9; // white cotton
   return 1;
+}
+
+/** Applies a part colour (sRGB hex, or null for the model's own) to a character material. */
+export function setPartColor(m: THREE.Material, part: number, hex: number | null): void {
+  if (!(m instanceof CharacterSkinMaterial) || part <= 0 || part >= PARTS) return;
+  m.paintOn[part] = hex === null ? 0 : 1;
+  if (hex !== null) m.paintColors[part]?.setHex(hex);
+}
+
+/** Classifies a merged-character vertex into a recolourable part. */
+export function partOf(materialName: string, heightRatio: number): number {
+  if (/skin/i.test(materialName)) return PART.skin;
+  if (/hair|eyebrow|moustache|beard/i.test(materialName)) return PART.hair;
+  if (/eye|visor|earring|gold|tie|lens/i.test(materialName)) return PART.fixed;
+  if (heightRatio < 0.06) return PART.fixed; // shoes keep their colour
+  return heightRatio < 0.5 ? PART.bottom : PART.top;
 }

@@ -31,7 +31,7 @@ when you add it:
 
 | File | Title | Author | License | Source |
 |---|---|---|---|---|
-| — | (none yet) | | | |
+| `optimized/vehicles/wreck-sedan.lod*.glb` ("Rustline Saloon", the rusty wreck in the sedan slot) | Abandoned Car (sedan) — original title names the real car; checked: no logos or badges visible, plate shows the author's site | ROH3D (https://sketchfab.com/roh3d) | CC-BY-4.0 | https://sketchfab.com/3d-models/abandoned-car-bmw-e30-sedan-32498418a32d43a78d0847ce4c55fcb0 |
 
 ## 3D models (CC0 1.0)
 

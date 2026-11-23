@@ -23,6 +23,7 @@ model Player {
   kills       KillEvent[] @relation("killer")
   deaths      KillEvent[] @relation("victim")
   flags       CheatFlag[]
+  reports     Report[]
 
   @@index([bestScore])
 }
@@ -61,4 +62,26 @@ model CheatFlag {
   type      String   @db.VarChar(32)
   details   Json
   createdAt DateTime @default(now())
+}
+
+/// Player reports (bugs, cheaters, ideas). Plain text only; no IP addresses are stored.
+model Report {
+  id          String   @id @default(uuid())
+  kind        String   @db.VarChar(16)
+  message     String   @db.VarChar(1000)
+  /// Signed-in reporter (from the token), if any.
+  reporterId  String?
+  reporter    Player?  @relation(fields: [reporterId], references: [id])
+  /// Cheat reports: the display name reported.
+  suspect     String?  @db.VarChar(24)
+  roomId      String?  @db.VarChar(32)
+  /// Opt-in diagnostics (browser, screen, graphics preset, fps, ping).
+  context     Json?
+  /// open | seen | closed
+  status      String   @default("open") @db.VarChar(16)
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([kind, status])
+  @@index([reporterId, createdAt])
 }

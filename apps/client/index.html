@@ -13,7 +13,7 @@
       name="description"
       content="Volt District — a fast online 3D street brawler in a neon city. Grab coins, grab weapons, rule the district."
     />
-    <meta name="theme-color" content="#14161c" />
+    <meta name="theme-color" content="#15120c" />
     <meta property="og:title" content="Volt District" />
     <meta
       property="og:description"
@@ -23,13 +23,19 @@
     <meta property="og:image" content="/og-image.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <!-- Linked here (not imported from JS) so the page never paints unstyled while scripts load. -->
-    <link rel="stylesheet" href="/src/styles.css" />
+    <!--
+      The stylesheet is imported by src/main.ts (Vite injects it in dev, links it in builds). Until it
+      has applied, show only the dark background: never raw unstyled HTML (slow first load, offline).
+    -->
     <style>
       html,
       body {
-        background: #14161c;
-        color: #f2f3f5;
+        margin: 0;
+        background: #15120c;
+        color: #f6f1e6;
+      }
+      html:not(.styled) body > * {
+        visibility: hidden;
       }
     </style>
   </head>
@@ -70,7 +76,10 @@
     <!-- Loading -->
     <div id="loading" class="screen">
       <div class="loading-inner">
-        <div class="logo">VOLT<span class="logo-sep">//</span><span>DISTRICT</span></div>
+        <div class="logo">
+          <i class="theme-emblem" aria-hidden="true"></i>VOLT<span class="logo-sep">//</span
+          ><span>DISTRICT</span>
+        </div>
         <div class="loading-track"><div id="loading-bar"></div></div>
         <div id="loading-label">Loading…</div>
       </div>
@@ -79,7 +88,10 @@
     <!-- Main menu -->
     <div id="menu" class="screen hidden">
       <div class="menu-card">
-        <div class="logo">VOLT<span class="logo-sep">//</span><span>DISTRICT</span></div>
+        <div class="logo">
+          <i class="theme-emblem" aria-hidden="true"></i>VOLT<span class="logo-sep">//</span
+          ><span>DISTRICT</span>
+        </div>
         <p class="tagline">Grab coins. Grab weapons. Rule the district.</p>
         <form id="play-form" autocomplete="off">
           <button
@@ -117,6 +129,7 @@
         </div>
         <p class="menu-footer">
           <span class="rating-badge">Rated 15+</span>
+          <button id="menu-report-btn" type="button" class="link-btn">Report a problem</button>
           <button id="menu-credits-btn" type="button" class="link-btn">Credits</button>
         </p>
         <p id="menu-net" class="menu-net"></p>
@@ -153,6 +166,7 @@
         <button id="pause-targets" type="button" class="btn wide">Targets &amp; golden search</button>
         <button id="pause-controls" type="button" class="btn wide">Controls</button>
         <button id="pause-settings" type="button" class="btn wide">Settings</button>
+        <button id="pause-report" type="button" class="btn wide">Report a bug, cheater or idea</button>
         <button id="pause-leave" type="button" class="btn danger wide">Leave match</button>
       </div>
     </div>
@@ -161,6 +175,10 @@
     <div id="settings" class="screen overlay hidden">
       <div class="dialog">
         <h2>Settings</h2>
+        <div class="field stack">
+          <span>Theme</span>
+          <div id="set-theme"></div>
+        </div>
         <div class="field">
           <span>Master volume</span>
           <div id="set-master"></div>
@@ -219,12 +237,27 @@
           <h2>Your character</h2>
           <button id="character-close" type="button" class="btn primary">Done</button>
         </div>
-        <div id="character-grid" class="character-grid" role="radiogroup" aria-label="Character"></div>
-        <div class="field">
-          <span>Accent colour (your ring in the street)</span>
-          <div id="accent-row" class="accent-row" role="radiogroup" aria-label="Accent colour"></div>
+        <div class="character-layout">
+          <div class="character-preview">
+            <div id="character-preview-canvas" class="character-preview-canvas"></div>
+            <button id="character-reset" type="button" class="link-btn">Reset colours</button>
+          </div>
+          <div class="character-options">
+            <span class="option-label">Character</span>
+            <div id="character-grid" class="character-grid" role="radiogroup" aria-label="Character"></div>
+            <span class="option-label">Skin tone</span>
+            <div id="tone-row" class="accent-row" role="radiogroup" aria-label="Skin tone"></div>
+            <span class="option-label">Hair</span>
+            <div id="hair-row" class="accent-row" role="radiogroup" aria-label="Hair colour"></div>
+            <span class="option-label">Top</span>
+            <div id="top-row" class="accent-row" role="radiogroup" aria-label="Top colour"></div>
+            <span class="option-label">Bottom</span>
+            <div id="bottom-row" class="accent-row" role="radiogroup" aria-label="Bottom colour"></div>
+            <span class="option-label">Accent (your ring in the street)</span>
+            <div id="accent-row" class="accent-row" role="radiogroup" aria-label="Accent colour"></div>
+          </div>
         </div>
-        <p class="dialog-note small">Everyone in the match sees the character you pick.</p>
+        <p class="dialog-note small">Everyone in the match sees your character and colours.</p>
       </div>
     </div>
 
@@ -282,6 +315,54 @@
           />
           <ul id="golden-list" class="golden-list"></ul>
         </div>
+      </div>
+    </div>
+
+    <!-- Report: bugs, cheaters, ideas, anything else (POST /api/reports) -->
+    <div id="report-panel" class="screen overlay hidden">
+      <div class="dialog report-dialog" role="dialog" aria-label="Report">
+        <div class="dialog-head">
+          <h2>Report</h2>
+          <button id="report-close" type="button" class="btn ghost">Close</button>
+        </div>
+        <form id="report-form" class="report-form" autocomplete="off">
+          <div id="report-kind"></div>
+          <div id="report-suspect-row" class="field hidden">
+            <span>Who?</span>
+            <div class="report-suspect">
+              <div id="report-suspect"></div>
+              <input
+                id="report-suspect-name"
+                class="ui-input hidden"
+                type="text"
+                maxlength="16"
+                placeholder="Their name as shown in game"
+                spellcheck="false"
+              />
+            </div>
+          </div>
+          <label class="report-label" for="report-message" id="report-message-label">What happened?</label>
+          <textarea
+            id="report-message"
+            class="ui-input report-message"
+            rows="5"
+            maxlength="1000"
+            placeholder="What did you do, what did you expect, what happened instead?"
+          ></textarea>
+          <div class="report-meta">
+            <span id="report-count" class="dialog-note">0 / 1000</span>
+          </div>
+          <div class="field toggle">
+            <span>Attach diagnostics (browser, screen, graphics, FPS, ping)</span>
+            <div id="report-diag"></div>
+          </div>
+          <p id="report-status" class="hunt-status" role="status"></p>
+          <button id="report-send" type="submit" class="btn primary wide">Send report</button>
+          <p class="dialog-note">
+            Reports are read by the team. No IP address is stored; signed-in reports include your player name.
+            Offline? It's saved and sent when you're back online.
+          </p>
+        </form>
       </div>
     </div>
 

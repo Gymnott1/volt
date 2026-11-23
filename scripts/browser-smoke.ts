@@ -53,7 +53,7 @@ async function main(): Promise<void> {
       ws.on('close', () => note('game socket closed'));
     });
     await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-    await page.waitForSelector('#menu:not(.hidden)', { timeout: 90_000 });
+    await page.waitForSelector('#menu:not(.hidden)', { timeout: 180_000 }); // software WebGL loads slowly
     pages.push(page);
   }
   const [a, b] = pages;

@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { BIRTH_DATE } from './age.js';
 import { ACCENT_COLORS, NAME_MAX, SKIN_COUNT } from './constants.js';
+import { isValidPaint } from './look.js';
 import type { PickupKind } from './map.js';
 import type { WeaponId } from './weapons.js';
 
@@ -145,6 +146,8 @@ export const GuestRequestSchema = z
           .int()
           .min(0)
           .max(ACCENT_COLORS.length - 1),
+        /** Skin tone / hair / top / bottom colours, packed (look.ts). 0 = the model's own. */
+        paint: z.number().int().refine(isValidPaint, 'invalid paint').optional(),
       })
       .strict()
       .optional(),
@@ -165,6 +168,58 @@ export interface GuestResponse {
 }
 
 export const LeaderboardQuerySchema = z.object({ period: z.enum(['all', 'today']).default('all') }).strict();
+
+// --- Player reports (POST /api/reports) ------------------------------------------------
+export const REPORT_KINDS = ['bug', 'cheat', 'feature', 'other'] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+
+/** Removes control characters (keeps newlines / tabs) — reports are plain text everywhere. */
+function plainText(s: string): string {
+  // eslint-disable-next-line no-control-regex
+  return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
+}
+
+/** Diagnostics the player may attach (opt-in toggle in the dialog). No personal data. */
+export const ReportContextSchema = z
+  .object({
+    version: z.string().max(32),
+    userAgent: z.string().max(300),
+    screen: z.string().regex(/^\d{2,5}x\d{2,5}$/),
+    graphics: z.enum(['low', 'medium', 'high']),
+    device: z.enum(['kbm', 'gamepad', 'touch']),
+    fps: z.number().int().min(0).max(1000),
+    pingMs: z.number().int().min(0).max(60_000),
+    online: z.boolean(),
+    inGame: z.boolean(),
+  })
+  .strict();
+
+export type ReportContext = z.infer<typeof ReportContextSchema>;
+
+export const ReportRequestSchema = z
+  .object({
+    kind: z.enum(REPORT_KINDS),
+    message: z.string().max(1200).transform(plainText).pipe(z.string().min(10).max(1000)),
+    /** Cheat reports: the player's display name (as shown in game). */
+    suspect: z
+      .string()
+      .max(24)
+      .regex(/^[A-Za-z0-9_ [\]]*$/)
+      .optional(),
+    /** The match it happened in, if any. */
+    roomId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{4,32}$/)
+      .optional(),
+    context: ReportContextSchema.optional(),
+  })
+  .strict();
+export type ReportRequest = z.infer<typeof ReportRequestSchema>;
+
+export interface ReportResponse {
+  /** Short reference the player can quote. */
+  ref: string;
+}
 export type LeaderboardPeriod = z.infer<typeof LeaderboardQuerySchema>['period'];
 
 export interface LeaderboardEntry {

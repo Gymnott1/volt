@@ -63,4 +63,12 @@ describe('sidecars', () => {
     expect(errs({ ...base, license: 'CC-BY-NC-4.0' }).join()).toMatch(/non-commercial/);
     expect(readSidecar(join(dir, 'missing.json'), 'vehicles')).toHaveProperty('errors');
   });
+
+  it('allows a real car only with the "no logos" sign-off and a brand-free credit title', () => {
+    const real = { ...base, name: 'Rustline Saloon', title: 'Abandoned Car - BMW E30 Sedan' };
+    expect(readSidecar(write('a.json', real), 'vehicles')).toHaveProperty('errors');
+    expect(readSidecar(write('b.json', { ...real, brandFree: true }), 'vehicles')).toHaveProperty('errors');
+    const ok = readSidecar(write('c.json', { ...real, brandFree: true, creditTitle: 'Abandoned Car (sedan)' }), 'vehicles');
+    expect(ok).toHaveProperty('sidecar');
+  });
 });

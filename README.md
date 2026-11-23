@@ -68,6 +68,7 @@ Generate a JWT secret with `node -e "console.log(require('crypto').randomBytes(4
 | `npm run smoke:browser [dir]` | Two headless Chrome tabs play the game, take screenshots and fail on console errors |
 | `npm run smoke:mobile [dir]` | Phone + tablet (touch) in headless Chrome; checks the landscape prompt and touch controls |
 | `npm run db:clean-test [-- --yes]` | Lists (or deletes) the accounts created by the automated tests from a local database |
+| `npm run reports [-- --kind cheat\|--all\|--close <ref>]` | Reads player reports (bugs, cheaters, ideas) from the database; mark them seen / closed |
 | `npm run assets [-- --only vehicles\|characters\|props] [--dry-run]` | Realistic asset pipeline: `public/assets/raw/` → optimised LOD files + `manifest.json`, with a license check and a budget report ([docs/ASSET_SHORTLIST.md](docs/ASSET_SHORTLIST.md)) |
 | `npx tsx scripts/visual-shots.ts <dir> [low\|medium\|high]` | Fixed-camera screenshots + render stats (day / night cars, street, character picker). `GPU=1` uses this machine's GPU for real FPS. |
 

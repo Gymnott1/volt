@@ -169,7 +169,12 @@ async function processAsset(
         lods,
         size,
         clips,
-        credit: { title: sidecar.title, author: sidecar.author, license: sidecar.license, url: sidecar.url },
+        credit: {
+          title: sidecar.creditTitle ?? sidecar.title,
+          author: sidecar.author,
+          license: sidecar.license,
+          url: sidecar.url,
+        },
       },
     };
   } finally {

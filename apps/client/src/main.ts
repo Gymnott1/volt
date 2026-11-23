@@ -1,4 +1,5 @@
 /** Entry point: loading screen → main menu → game session (+ settings / Esc menu). */
+import './styles.css';
 import { AudioEngine } from './audio/audio';
 import { Game } from './game/Game';
 import { InputController } from './input/input';
@@ -25,8 +26,12 @@ import { QUALITY } from './render/quality';
 import { DayNightLighting } from './render/dayNight';
 import { buildMap, setGroundDetail } from './render/mapBuilder';
 import { renderMapSnapshot } from './render/mapSnapshot';
-import { renderCharacterThumbs } from './render/characterThumbs';
+import { renderCharacterPreview, renderCharacterThumbs } from './render/characterThumbs';
 import { CreditsPanel } from './ui/creditsPanel';
+import { ReportPanel } from './ui/reportPanel';
+import { applyTheme, loadTheme, saveTheme } from './ui/themes';
+import { ThemePicker } from './ui/themePicker';
+import { version as CLIENT_VERSION } from '../package.json';
 import { CharacterPanel } from './ui/characterPanel';
 import { SceneContext } from './render/scene';
 import { byId, show } from './ui/dom';
@@ -43,6 +48,11 @@ const MENU_CONTROLS = ['move', 'attack', 'sprint', 'jump', 'roll', 'crouch', 'in
 function isTouchDevice(): boolean {
   return window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(pointer: fine)').matches;
 }
+
+// Theme first (no flash of the default colours), then reveal the page: styles.css is applied once
+// its import above has run (see index.html).
+applyTheme(loadTheme());
+document.documentElement.classList.add('styled');
 
 async function boot(): Promise<void> {
   const loading = new LoadingScreen();
@@ -102,7 +112,9 @@ async function boot(): Promise<void> {
   // Aerial photo of the district for the minimap (only the map is in the scene right now).
   const aerial = renderMapSnapshot(ctx);
   // Character portraits for the picker (rendered once from the real models).
-  const character = new CharacterPanel(renderCharacterThumbs(ctx, models));
+  const character = new CharacterPanel(renderCharacterThumbs(ctx, models), (look) =>
+    renderCharacterPreview(ctx, models, look),
+  );
   ctx.camera.position.set(0, 40, 40);
   ctx.camera.lookAt(0, 0, 0);
   ctx.render();
@@ -383,6 +395,35 @@ async function boot(): Promise<void> {
   byId<HTMLButtonElement>('menu-share-btn').addEventListener('click', () => {
     void shareLink(inviteLink(), 'Play Volt District with me — a fast online street brawler.');
   });
+  const reports = new ReportPanel({
+    context: () => ({
+      version: CLIENT_VERSION,
+      userAgent: navigator.userAgent.slice(0, 300),
+      screen: `${Math.round(window.innerWidth)}x${Math.round(window.innerHeight)}`,
+      graphics: settingsPanel.current.graphics,
+      device: input.device,
+      fps: Math.min(1000, game ? game.diagnostics().fps : ctx.stats.fps),
+      pingMs: Math.min(60_000, game ? game.diagnostics().pingMs : 0),
+      online: navigator.onLine,
+      inGame: game !== null,
+    }),
+    players: () => game?.otherPlayerNames() ?? [],
+    roomId: () => game?.roomId ?? null,
+  });
+  reports.onToggle = (open) => {
+    input.enabled = !open && !pause.isOpen && game !== null;
+    if (open) input.clear();
+  };
+  byId<HTMLButtonElement>('menu-report-btn').addEventListener('click', () => reports.open());
+  byId<HTMLButtonElement>('pause-report').addEventListener('click', () => {
+    setPaused(false);
+    reports.open();
+  });
+  ThemePicker.mount(byId('set-theme'), loadTheme(), (id) => {
+    applyTheme(id);
+    saveTheme(id);
+    audio.play('click');
+  });
   const credits = new CreditsPanel(models.credits);
   byId<HTMLButtonElement>('menu-credits-btn').addEventListener('click', () => credits.open());
   credits.onClose = () => audio.play('click');
@@ -395,6 +436,10 @@ async function boot(): Promise<void> {
   settingsPanel.onClose = () => audio.play('click');
 
   input.onEscape = () => {
+    if (reports.isOpen) {
+      reports.close();
+      return;
+    }
     if (credits.isOpen) {
       credits.close();
       return;

@@ -458,3 +458,20 @@ No server, netcode, anti-cheat or gameplay changes; collision boxes in `map.ts` 
 - **Budget:** < 1.5M visible triangles, < 200 draw calls, < 400 MB GPU texture memory; 60 FPS on a
   mid-range laptop, ≥ 30 FPS on a weak one. Graphics preset Low / Medium / High switches LOD, shadow
   resolution, bloom, resolution and texture size. Dev builds show an FPS / draw-call / triangle overlay.
+
+## 15. v1.4 — themes, reports, appearance
+
+- **UI themes** (Settings → Theme): Gold (default), Bitcoin, Ethereum, Tether, Solana, Volt (classic).
+  CSS variables + generated SVG art (coin medallion with the currency sign, menu artwork, pattern),
+  saved locally. Original art only — no official crypto logos.
+- **Reports** (main menu footer, pause menu): bug / cheater / idea / other → `POST /api/reports`
+  (zod `ReportRequestSchema`, 10–1000 characters, control characters stripped, optional suspect
+  name + room id + opt-in diagnostics). Reporter from the token only (optional); no IP stored;
+  8 per 15 min per IP and 6 per hour per account. Prisma `Report` table; `npm run reports` CLI.
+  Reports written offline are queued locally and sent when the connection is back.
+- **Appearance**: on top of the model and ring colour, skin tone (6), hair (8), top (12) and bottom
+  (12) colours, packed into a 16-bit `paint` (shared `look.ts`) carried like the look: guest body
+  (zod) → token claim `pt` → `PlayerState.paint` → everyone. Rendered by recolouring body parts in
+  the character shader (no extra draw calls). Bots get random appearances.
+- **Realistic vehicles** replace only the Kenney car of their role (sedan, hatchback, taxi, van,
+  pickup ↔ SUV); the police car stays.

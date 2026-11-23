@@ -39,6 +39,8 @@ The pipeline skips any asset without one, or with a license it doesn't allow.
 | `hero` | Vehicles only: `true` allows 2048 px textures (use for at most two cars). |
 | `forward` | Optional, if a model ends up facing the wrong way: `+z`, `-z`, `+x` or `-x` (the axis the front of the model points along in the file). |
 | `scale` | Optional, if the size comes out wrong: a multiplier applied after automatic unit detection. |
+| `brandFree` | Only when the original title names a real car (e.g. a downloaded "… BMW …"): set `true` after checking that **no logo, badge or brand name is visible** on the model or in its textures. |
+| `creditTitle` | The credit title shown in the game. Required with `brandFree` (it must not name the brand). CC-BY 4.0 credits need the author, license and link, not the original title. |
 
 ---
 
@@ -75,7 +77,10 @@ texture size if you're offered one. Unzip into `raw/vehicles/<id>/`, keeping `sc
 | 6 | *(optional)* a second `sedan car pbr` | `sedan` | `raw/vehicles/sedan-b/` | Aurel Saloon |
 
 The cars fill the existing 4.0 × 2.3 m parking boxes (proportions kept, centred). Nothing about
-collision or cover changes.
+collision or cover changes. Each `role` replaces only the Kenney car of that type (sedan →
+sedan, hatchback → sports hatchback, taxi → taxi, van → van, pickup → SUV; the police car stays), so
+a single download never turns every parked car into the same model. Two models with the same role
+alternate.
 
 ## 2. Street props + vehicles — Poly Haven (all CC0)
 

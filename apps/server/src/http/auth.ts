@@ -78,7 +78,9 @@ export function authRouter(prisma: PrismaClient, tokens: TokenService): Router {
         player.displayName,
         true,
         body.data.look ??
-          (claims?.sk !== undefined ? { skin: claims.sk, accent: claims.ac ?? 0 } : undefined),
+          (claims?.sk !== undefined
+            ? { skin: claims.sk, accent: claims.ac ?? 0, paint: claims.pt ?? 0 }
+            : undefined),
       ),
       playerId: player.id,
       name: player.displayName,

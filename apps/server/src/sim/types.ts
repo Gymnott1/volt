@@ -48,6 +48,8 @@ export interface SimPlayer {
   /** Character model index + accent colour index (cosmetic). */
   skin: number;
   accent: number;
+  /** Packed appearance: skin tone / hair / top / bottom (shared look.ts). */
+  paint: number;
   pos: Vec2;
   /** Jump / roll / stamina state (see shared mover.ts). */
   mv: MoverFields;

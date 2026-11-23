@@ -321,6 +321,21 @@ export class Game {
     this.onHuntMessage(text[e.kind]);
   }
 
+  /** For bug reports: current frame rate and ping. */
+  diagnostics(): { fps: number; pingMs: number } {
+    const s = this.net.snapshot(performance.now());
+    return { fps: s.fps, pingMs: Math.round(s.ping ?? 0) };
+  }
+
+  /** Display names of everyone else in the match (cheat reports). */
+  otherPlayerNames(): string[] {
+    const names: string[] = [];
+    this.room.state.roster?.forEach((r, id) => {
+      if (id !== this.localId && !r.isBot) names.push(r.name);
+    });
+    return names.sort((a, b) => a.localeCompare(b));
+  }
+
   /** Targets panel: open your code ("<minutes>x<max hunters>") or close it ("off"). */
   requestMyCode(value: string): void {
     this.pendingMyCode = value;
@@ -452,7 +467,11 @@ export class Game {
       }
       let r = this.remotes.get(id);
       if (!r) {
-        const view = new CharacterView(id, this.models, false, p.isBot, { skin: p.skin, accent: p.accent });
+        const view = new CharacterView(id, this.models, false, p.isBot, {
+          skin: p.skin,
+          accent: p.accent,
+          paint: p.paint,
+        });
         this.ctx.scene.add(view.root);
         r = { view, buffer: new SnapshotBuffer(), lastX: p.x, lastZ: p.z };
         this.remotes.set(id, r);
@@ -473,6 +492,7 @@ export class Game {
       this.local = new CharacterView(this.localId, this.models, true, false, {
         skin: p.skin,
         accent: p.accent,
+        paint: p.paint,
       });
       this.ctx.scene.add(this.local.root);
       this.predictor.reset(moverFromView(p));

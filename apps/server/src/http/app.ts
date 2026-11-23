@@ -10,6 +10,7 @@ import { log } from '../logger.js';
 import { authRouter } from './auth.js';
 import { healthRouter, type HealthInfo } from './health.js';
 import { leaderboardRouter } from './leaderboard.js';
+import { prismaReportStore, reportsRouter } from './reports.js';
 
 export interface AppDeps {
   config: Config;
@@ -36,6 +37,8 @@ export function createApp({ config, prisma, tokens, health }: AppDeps): express.
       maxAge: 600,
     }),
   );
+  // Reports carry up to 1000 characters of text (+ diagnostics); every other body stays tiny.
+  app.use('/api/reports', express.json({ limit: '8kb' }));
   app.use(express.json({ limit: '2kb' }));
 
   app.use(healthRouter(health));
@@ -52,10 +55,19 @@ export function createApp({ config, prisma, tokens, health }: AppDeps): express.
     standardHeaders: 'draft-8',
     legacyHeaders: false,
   });
+  const reportLimiter = rateLimit({
+    windowMs: 15 * 60_000,
+    limit: 8,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many reports from this network. Please try again later.' },
+  });
   app.use('/api', apiLimiter);
   app.use('/api/guest', guestLimiter);
+  app.use('/api/reports', reportLimiter);
   app.use('/api', authRouter(prisma, tokens));
   app.use('/api', leaderboardRouter(prisma));
+  app.use('/api', reportsRouter(prismaReportStore(prisma), tokens));
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'Not found.' });

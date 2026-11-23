@@ -13,6 +13,8 @@ export interface PlayerView {
   /** Character model + accent colour index (cosmetic). */
   skin: number;
   accent: number;
+  /** Packed appearance (skin tone / hair / top / bottom, shared look.ts). */
+  paint: number;
   x: number;
   z: number;
   /** Feet height + vertical speed (cars, jumps). */

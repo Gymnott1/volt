@@ -1,5 +1,12 @@
 /** HTTP API client (guest auth, leaderboard, me). */
-import type { GuestResponse, LeaderboardPeriod, LeaderboardResponse, MeResponse } from '@street-arena/shared';
+import type {
+  GuestResponse,
+  LeaderboardPeriod,
+  LeaderboardResponse,
+  MeResponse,
+  ReportRequest,
+  ReportResponse,
+} from '@street-arena/shared';
 import { SERVER_HTTP_URL } from '../config';
 
 const TOKEN_KEY = 'street-arena.token';
@@ -63,7 +70,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export async function loginGuest(
   name: string,
   age?: { birthDate: string },
-  look?: { skin: number; accent: number },
+  look?: { skin: number; accent: number; paint: number },
 ): Promise<GuestResponse> {
   const out = await request<GuestResponse>('/api/guest', {
     method: 'POST',
@@ -80,4 +87,8 @@ export function fetchLeaderboard(period: LeaderboardPeriod): Promise<Leaderboard
 
 export function fetchMe(): Promise<MeResponse> {
   return request<MeResponse>('/api/me');
+}
+
+export function sendReport(report: ReportRequest): Promise<ReportResponse> {
+  return request<ReportResponse>('/api/reports', { method: 'POST', body: JSON.stringify(report) });
 }

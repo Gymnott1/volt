@@ -22,7 +22,14 @@ import {
   type PickupWeaponId,
 } from '@street-arena/shared';
 import assetList from 'virtual:asset-list';
-import { characterSkinMaterial, SURFACE_ROUGHNESS_ATTR, surfaceRoughness } from './characterMaterial';
+import {
+  characterSkinMaterial,
+  PART_ID_ATTR,
+  PART_REL_ATTR,
+  partOf,
+  SURFACE_ROUGHNESS_ATTR,
+  surfaceRoughness,
+} from './characterMaterial';
 
 export type PropRole =
   | 'crate'
@@ -169,10 +176,14 @@ export interface CharacterAsset {
 export interface ModelLibrary {
   /** Character variants (one is picked per player). Empty → procedural characters. */
   characters: CharacterAsset[];
-  /** Car templates, length along Z (Kenney, or realistic ones from the manifest). */
-  cars: THREE.Object3D[];
-  /** The cars are realistic manifest models (fitted keeping proportions, own PBR materials). */
-  realisticCars: boolean;
+  /**
+   * Car pools, one per car type (map variants index into this list). Each pool holds the Kenney
+   * model of that type, or the realistic manifest models with the same role (they replace only
+   * their own type, so one download never turns every parked car into the same model). Realistic
+   * templates have `userData.realistic` (fitted keeping proportions, own PBR materials).
+   * All templates are long along Z.
+   */
+  cars: THREE.Object3D[][];
   /** Realistic assets in use (for the Credits screen). */
   credits: ManifestAsset[];
   /** Raw building templates (Kenney commercial kit; front faces +Z). */
@@ -192,6 +203,42 @@ export function hasAsset(path: string): boolean {
 }
 
 const MANIFEST = 'optimized/manifest.json';
+
+/**
+ * Real transmission (KHR_materials_transmission) makes three.js render the whole scene a second
+ * time every frame; car windows look the same as plain transparent glass with reflections.
+ */
+function cheapGlass(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const mats: THREE.Material[] = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!(m instanceof THREE.MeshPhysicalMaterial) || m.transmission <= 0) continue;
+      m.transmission = 0;
+      // Transmission from a map = a whole-car atlas with only the windows clear: keep it opaque
+      // (the texture's window colour reads as tinted glass). Uniform transmission = a glass-only
+      // material: make it transparent.
+      if (m.transmissionMap) {
+        m.transmissionMap = null;
+        m.needsUpdate = true;
+        continue;
+      }
+      m.transparent = true;
+      m.opacity = Math.min(m.opacity, 0.45);
+      m.roughness = Math.min(m.roughness, 0.1);
+      m.depthWrite = false;
+    }
+  });
+}
+
+/** Which realistic vehicle role replaces each Kenney car (the police car stays). */
+const KENNEY_CAR_ROLE: Record<string, (typeof VEHICLE_ROLES)[number] | undefined> = {
+  'hatchback-sports': 'hatchback',
+  sedan: 'sedan',
+  taxi: 'taxi',
+  van: 'van',
+  suv: 'pickup',
+};
 
 /** The realistic asset manifest, if one was generated and is valid. */
 async function loadManifest(): Promise<AssetManifest | null> {
@@ -327,6 +374,8 @@ function mergeCharacter(root: THREE.Object3D): void {
   const boneMat = new THREE.Matrix4();
   const normalMat = new THREE.Matrix3();
   const parts: THREE.BufferGeometry[] = [];
+  const partInfo: { g: THREE.BufferGeometry; positions: Float32Array; colors: Float32Array; name: string }[] =
+    [];
   for (const m of meshes) {
     const mats: THREE.Material[] = Array.isArray(m.material) ? m.material : [m.material];
     const mat = mats[0];
@@ -396,7 +445,9 @@ function mergeCharacter(root: THREE.Object3D): void {
     const index = src.index ? Array.from(src.index.array) : Array.from({ length: n }, (_, k) => k);
     g.setIndex(index);
     parts.push(g);
+    partInfo.push({ g, positions, colors, name: mat.name });
   }
+  tagBodyParts(partInfo);
   const merged = mergeGeometries(parts, false);
   if (!merged) return skip('merge failed');
   // Bind-space height → meters (the template is scaled to CHARACTER_HEIGHT later).
@@ -415,6 +466,65 @@ function mergeCharacter(root: THREE.Object3D): void {
   // Fresh skeleton: inverse bind matrices from the current (rest) bone transforms.
   mesh.bind(new THREE.Skeleton(bones), mesh.matrixWorld);
   for (const m of meshes) m.removeFromParent();
+}
+
+const lum = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+/**
+ * Appearance recolouring data for a merged character: each vertex gets a body part (skin, hair,
+ * top, bottom or fixed — from its material name and height on the body) and its brightness relative
+ * to the part's main colour, so a new colour keeps the model's light / dark detail.
+ */
+function tagBodyParts(
+  parts: { g: THREE.BufferGeometry; positions: Float32Array; colors: Float32Array; name: string }[],
+): void {
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const p of parts)
+    for (let i = 1; i < p.positions.length; i += 3) {
+      const y = p.positions[i] ?? 0;
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+  const height = Math.max(1e-6, maxY - minY);
+  const ids = parts.map((p) => {
+    const n = p.positions.length / 3;
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i += 1) out[i] = partOf(p.name, ((p.positions[i * 3 + 1] ?? 0) - minY) / height);
+    return out;
+  });
+  // Main colour per part: the material covering most of its vertices.
+  const votes = new Map<number, Map<string, { n: number; l: number }>>();
+  parts.forEach((p, k) => {
+    const id = ids[k];
+    if (!id) return;
+    for (let i = 0; i < id.length; i += 1) {
+      const part = id[i] ?? 0;
+      const byMat = votes.get(part) ?? new Map<string, { n: number; l: number }>();
+      const v = byMat.get(p.name) ?? {
+        n: 0,
+        l: lum(p.colors[i * 3] ?? 0, p.colors[i * 3 + 1] ?? 0, p.colors[i * 3 + 2] ?? 0),
+      };
+      v.n += 1;
+      byMat.set(p.name, v);
+      votes.set(part, byMat);
+    }
+  });
+  const mainLum = new Map<number, number>();
+  for (const [part, byMat] of votes) {
+    const best = [...byMat.values()].sort((a, b) => b.n - a.n)[0];
+    mainLum.set(part, Math.max(1e-4, best?.l ?? 1));
+  }
+  parts.forEach((p, k) => {
+    const id = ids[k] ?? new Float32Array(0);
+    const rel = new Float32Array(id.length);
+    for (let i = 0; i < id.length; i += 1) {
+      const l = lum(p.colors[i * 3] ?? 0, p.colors[i * 3 + 1] ?? 0, p.colors[i * 3 + 2] ?? 0);
+      rel[i] = Math.min(2.2, Math.max(0.3, l / (mainLum.get(id[i] ?? 0) ?? 1)));
+    }
+    p.g.setAttribute(PART_ID_ATTR, new THREE.Float32BufferAttribute(id, 1));
+    p.g.setAttribute(PART_REL_ATTR, new THREE.Float32BufferAttribute(rel, 1));
+  });
 }
 
 function splitClip(clip: THREE.AnimationClip): ClipSet {
@@ -487,9 +597,7 @@ export async function loadAssets(
     ? []
     : assetList.filter((p) => p.startsWith('models/characters/') && p.endsWith('.glb'));
   const animationFile = 'models/animations/humanoid.glb';
-  const carFiles = hasReal('vehicle')
-    ? []
-    : assetList.filter((p) => p.startsWith('models/cars/') && p.endsWith('.glb'));
+  const carFiles = assetList.filter((p) => p.startsWith('models/cars/') && p.endsWith('.glb'));
   const buildingFiles = assetList.filter(
     (p) => p.startsWith('models/buildings/building-') && p.endsWith('.glb'),
   );
@@ -602,32 +710,41 @@ export async function loadAssets(
     if (s && role) props.set(role, s);
   }
 
-  // Realistic vehicles in a stable order (sedan, hatchback, taxi, van, pickup) so map variants
-  // spread over the different types; otherwise the Kenney cars.
-  const roleRank = (r: string): number => {
-    const i = (VEHICLE_ROLES as readonly string[]).indexOf(r);
-    return i < 0 ? VEHICLE_ROLES.length : i;
-  };
-  const realCars = realistic
-    .filter((a) => a.kind === 'vehicle')
-    .sort((a, b) => roleRank(a.role) - roleRank(b.role) || a.id.localeCompare(b.id))
-    .map((a) => {
-      const s = scene(lodFile(a, lod) ?? '');
-      if (s) s.userData.realistic = true;
-      return s;
-    })
-    .filter((s): s is THREE.Object3D => s !== null);
+  // Realistic vehicles by role; each replaces the Kenney car of the same type.
+  const realByRole = new Map<string, THREE.Object3D[]>();
+  const usedCars = new Set<string>();
+  for (const a of realistic.filter((x) => x.kind === 'vehicle').sort((x, y) => x.id.localeCompare(y.id))) {
+    const s = scene(lodFile(a, lod) ?? '');
+    if (!s) continue;
+    s.userData.realistic = true;
+    cheapGlass(s);
+    realByRole.set(a.role, [...(realByRole.get(a.role) ?? []), s]);
+  }
+  const cars: THREE.Object3D[][] = [];
+  for (const file of carFiles) {
+    const kenney = scene(file);
+    const role = KENNEY_CAR_ROLE[file.replace(/^.*\/|\.glb$/g, '')];
+    const real = role ? realByRole.get(role) : undefined;
+    if (real && role) usedCars.add(role);
+    const pool = real ?? (kenney ? [kenney] : []);
+    if (pool.length > 0) cars.push(pool);
+  }
+  // Roles without a Kenney counterpart (or no Kenney files at all) get their own pools.
+  for (const [role, list] of realByRole) {
+    if (usedCars.has(role)) continue;
+    usedCars.add(role);
+    cars.push(list);
+  }
   const used = realistic.filter(
     (a) =>
-      (a.kind === 'vehicle' && realCars.length > 0) ||
+      (a.kind === 'vehicle' && usedCars.has(a.role)) ||
       (a.kind === 'character' && realChars.length > 0 && characters.length > 0) ||
       a.kind === 'prop',
   );
 
   return {
     characters,
-    cars: realCars.length > 0 ? realCars : carFiles.map(scene).filter((s): s is THREE.Object3D => s !== null),
-    realisticCars: realCars.length > 0,
+    cars,
     credits: used,
     buildings: buildingFiles.map(building).filter((s): s is THREE.Object3D => s !== null),
     buildingsLow: buildingLowFiles.map(building).filter((s): s is THREE.Object3D => s !== null),

@@ -42,6 +42,8 @@ export interface ArenaAuth {
   ip: string;
   skin: number;
   accent: number;
+  /** Packed appearance (shared look.ts); 0 = model colours. */
+  paint: number;
 }
 
 interface ClientData {
@@ -126,6 +128,7 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
       ip,
       skin: claims.sk ?? -1,
       accent: claims.ac ?? -1,
+      paint: claims.pt ?? 0,
     };
   }
 
@@ -173,6 +176,7 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
       isBot: false,
       skin: auth.skin,
       accent: auth.accent,
+      paint: auth.paint,
     });
     this.rebalanceBots(this.clients.length);
     syncState(this.world, this.state);

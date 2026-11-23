@@ -61,6 +61,7 @@ export function syncState(world: World, state: ArenaState): void {
       s.isBot = p.isBot;
       s.skin = p.skin;
       s.accent = p.accent;
+      s.paint = p.paint;
       state.players.set(id, s);
     }
     // Exact positions (no rounding): the client replays its pending inputs from these.

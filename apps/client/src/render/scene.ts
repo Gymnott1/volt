@@ -183,9 +183,15 @@ export class SceneContext {
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
     this.fpsWatch.frame(performance.now());
+    // Frame rate is kept in every build (bug-report diagnostics); the rest is dev only.
+    this.frames += 1;
+    const now = performance.now();
+    if (now - this.fpsWindowStart >= 1000 && !import.meta.env.DEV) {
+      this.stats.fps = Math.round((this.frames * 1000) / (now - this.fpsWindowStart));
+      this.frames = 0;
+      this.fpsWindowStart = now;
+    }
     if (import.meta.env.DEV) {
-      this.frames += 1;
-      const now = performance.now();
       if (this.lastFrameAt > 0) this.frameTimes.push(now - this.lastFrameAt);
       this.lastFrameAt = now;
       if (now - this.fpsWindowStart >= 1000) {

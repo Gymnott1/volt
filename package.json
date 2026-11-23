@@ -28,7 +28,8 @@
     "smoke:browser": "tsx scripts/browser-smoke.ts",
     "smoke:mobile": "tsx scripts/mobile-smoke.ts",
     "db:clean-test": "tsx --env-file=.env scripts/cleanup-test-accounts.ts",
-    "assets": "tsx scripts/assets/index.ts"
+    "assets": "tsx scripts/assets/index.ts",
+    "reports": "tsx --env-file=.env scripts/reports.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
