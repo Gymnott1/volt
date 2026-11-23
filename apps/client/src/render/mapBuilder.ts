@@ -140,7 +140,61 @@ export function buildMap(models: ModelLibrary): BuiltMap {
     }
   }
   root.add(buildHedges());
+  root.add(buildDecksAndStairs());
   return { group: root, lampHeads };
+}
+
+/** The S2 roof deck (concrete block, roof slab, neon edge) and its stairs (yellow step nosings). */
+function buildDecksAndStairs(): THREE.Group {
+  const g = new THREE.Group();
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const decks = BOX_PROPS.filter((b) => b.kind === 'deck');
+  const steps = BOX_PROPS.filter((b) => b.kind === 'step');
+  const wall = new THREE.MeshStandardMaterial({ color: 0x8f949c, roughness: 0.9 });
+  const slab = new THREE.MeshStandardMaterial({ color: 0x6d727a, roughness: 0.95 });
+  applyGroundPbr(slab, 'alley', 3);
+  for (const d of decks) {
+    const { cx, cz, w, d: depth } = center(d);
+    const body = new THREE.Mesh(unit, wall);
+    body.scale.set(w, d.height - 0.06, depth);
+    body.position.set(cx, (d.height - 0.06) / 2, cz);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    const roof = new THREE.Mesh(unit, slab);
+    roof.scale.set(w, 0.12, depth);
+    roof.position.set(cx, d.height - 0.06, cz);
+    roof.receiveShadow = true;
+    // Neon edge: you can spot the roof deck from the street, day or night.
+    const edge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.02, depth)),
+      new THREE.LineBasicMaterial({ color: 0x2fe4ff }),
+    );
+    edge.position.set(cx, d.height + 0.01, cz);
+    g.add(body, roof, edge);
+  }
+  if (steps.length > 0) {
+    const stepMats: THREE.Matrix4[] = [];
+    const nosing: THREE.Matrix4[] = [];
+    for (const s of steps) {
+      const { cx, cz, w, d } = center(s);
+      stepMats.push(trs(cx, s.height / 2, cz, 0, w, s.height, d));
+      // Yellow safety strip along the step's front (east) edge.
+      nosing.push(trs(s.maxX - 0.04, s.height + 0.005, cz, 0, 0.08, 0.01, d));
+    }
+    g.add(
+      makeInstanced(unit, new THREE.MeshStandardMaterial({ color: 0xa9adb3, roughness: 0.85 }), stepMats),
+    );
+    g.add(
+      makeInstanced(
+        unit,
+        new THREE.MeshStandardMaterial({ color: 0xffc83d, roughness: 0.6, emissive: 0x3a2a00 }),
+        nosing,
+        undefined,
+        false,
+      ),
+    );
+  }
+  return g;
 }
 
 /** Hedges (hide spots): dense clumps of leafy blobs on a low planter box (2 draw calls). */

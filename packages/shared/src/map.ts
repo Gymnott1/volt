@@ -13,7 +13,18 @@ import type { PickupWeaponId } from './weapons.js';
 export const WORLD_HALF = 40;
 export const INTERIOR: Readonly<Aabb> = { minX: -32, minZ: -32, maxX: 32, maxZ: 32 };
 
-export type BoxPropKind = 'building' | 'barrier' | 'car' | 'crate' | 'dumpster' | 'bench' | 'trash';
+export type BoxPropKind =
+  | 'building'
+  | 'barrier'
+  | 'car'
+  | 'crate'
+  | 'dumpster'
+  | 'bench'
+  | 'trash'
+  /** Low flat-roofed annex you can stand on (reached by stairs). */
+  | 'deck'
+  /** One step of a staircase (rise ≤ STEP_UP, so you walk up them). */
+  | 'step';
 export type RoundPropKind = 'fountain' | 'tree' | 'hydrant';
 
 export interface BoxProp extends Aabb {
@@ -97,6 +108,22 @@ function bounds(
   return box(kind, (minX + maxX) / 2, (minZ + maxZ) / 2, maxX - minX, maxZ - minZ, height, variant);
 }
 
+/** Roof height of the S2 annex (16 steps of 0.25 m). */
+export const ROOF_DECK_HEIGHT = 4;
+const STAIR_STEPS = 16;
+const STAIR_RISE = ROOF_DECK_HEIGHT / STAIR_STEPS;
+const STAIR_RUN = 0.42;
+
+/** Staircase boxes against the deck's north wall (z 10.6..12), bottom step at the east end. */
+function stairs(): BoxProp[] {
+  const out: BoxProp[] = [];
+  for (let i = 1; i <= STAIR_STEPS; i += 1) {
+    const maxX = 20 - STAIR_RUN * (i - 1);
+    out.push(bounds('step', maxX - STAIR_RUN, 10.6, maxX, 12, STAIR_RISE * i));
+  }
+  return out;
+}
+
 // Matches the proportions of the Kenney car models (they are chunkier than real cars).
 const CAR_LEN = 4.0;
 const CAR_WID = 2.3;
@@ -133,8 +160,13 @@ export const BOX_PROPS: readonly BoxProp[] = [
   bounds('building', -32, -32, -12, -15, 12, 1), // N1
   bounds('building', -7, -32, 10, -16, 16, 0), // N2
   bounds('building', -32, 15, -14, 32, 14, 2), // S1
-  bounds('building', 8, 12, 32, 20, 10, 3), // S2
+  // S2: a 4 m flat-roof annex (west, walkable via the stairs below) + the tall block (east).
+  bounds('deck', 8, 12, 20, 20, ROOF_DECK_HEIGHT, 0),
+  bounds('building', 20, 12, 32, 20, 10, 3),
   bounds('building', 8, 25, 32, 32, 13, 1), // S3
+
+  // --- Stairs up to the S2 roof deck: along its north wall, rising westward ---
+  ...stairs(),
 
   // --- Cars parked along the main street (cover; not drivable in v1) ---
   carX(-26, -2.6, 0),

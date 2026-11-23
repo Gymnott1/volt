@@ -33,6 +33,9 @@ import {
 } from './constants.js';
 import { dirFromAngle, sanitizeMoveVector } from './math.js';
 
+/** Radius of the "feet" used to find what you stand on (smaller than the body). */
+const FOOT_RADIUS = PLAYER_RADIUS * 0.6;
+
 export interface MoverState {
   x: number;
   z: number;
@@ -214,7 +217,7 @@ export function stepMover(prev: MoverState, input: MoverInput, slowed: boolean, 
   }
 
   // Vertical: gravity while airborne; walking off an edge starts a fall.
-  const floor = floorAt({ x: s.x, z: s.z }, s.y + STEP_UP);
+  const floor = floorAt({ x: s.x, z: s.z }, s.y + STEP_UP, FOOT_RADIUS);
   if (s.jumpT >= 0) {
     s.jumpT += dt;
     // Exact for constant gravity (no height lost to the 20 Hz step).
@@ -226,10 +229,11 @@ export function stepMover(prev: MoverState, input: MoverInput, slowed: boolean, 
       s.jumpT = -1;
       s.jumpCd = JUMP_COOLDOWN;
     }
-  } else if (floor < s.y - 1e-3) {
-    s.jumpT = 0; // stepped off: fall
+  } else if (floor < s.y - STEP_UP - 1e-3) {
+    s.jumpT = 0; // stepped off an edge: fall
     s.vy = 0;
   } else {
+    // Walking down a step or onto something slightly higher.
     s.y = floor; // small steps up / staying on top
   }
   return s;

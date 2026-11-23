@@ -732,7 +732,7 @@ export class Game {
         dt,
         Math.cos(this.aim) * ahead,
         Math.sin(this.aim) * ahead,
-        looking ? height : 0,
+        height, // the camera rises with you (roof deck, car roofs)
       );
       // First person: your own body would block the view.
       this.local.root.visible = this.cameraRig.mode !== 'first' || !me.alive;

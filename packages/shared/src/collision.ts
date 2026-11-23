@@ -9,7 +9,14 @@ import {
   type RoundProp,
 } from './map.js';
 import type { Aabb, Circle, Vec2 } from './math.js';
-import { clamp, resolveCircleAabb, resolveCircleCircle, segmentAabb, segmentCircle } from './math.js';
+import {
+  circleIntersectsAabb,
+  clamp,
+  resolveCircleAabb,
+  resolveCircleCircle,
+  segmentAabb,
+  segmentCircle,
+} from './math.js';
 
 export interface CollisionWorld {
   boxes: readonly Aabb[];
@@ -199,23 +206,19 @@ export function worldAbove(top: number): CollisionWorld {
   return w;
 }
 
-/** Highest walkable top under point p (its center over the prop) that is at most `maxTop`; 0 = street. */
-export function floorAt(p: Vec2, maxTop: number): number {
+/**
+ * Highest walkable top at most `maxTop` under a foot area of radius `r` around p (0 = street).
+ * A foot radius lets you step onto narrow stairs and keeps you on a roof until you're past its edge.
+ */
+export function floorAt(p: Vec2, maxTop: number, r = 0): number {
   let floor = 0;
   for (const b of solidBoxes) {
-    if (
-      b.height <= maxTop &&
-      b.height > floor &&
-      p.x >= b.minX &&
-      p.x <= b.maxX &&
-      p.z >= b.minZ &&
-      p.z <= b.maxZ
-    ) {
-      floor = b.height;
-    }
+    if (b.height > maxTop || b.height <= floor) continue;
+    if (p.x + r < b.minX || p.x - r > b.maxX || p.z + r < b.minZ || p.z - r > b.maxZ) continue;
+    if (r === 0 || circleIntersectsAabb(p, r, b)) floor = b.height;
   }
   for (const c of solidCircles) {
-    if (c.height <= maxTop && c.height > floor && (p.x - c.x) ** 2 + (p.z - c.z) ** 2 <= c.r * c.r) {
+    if (c.height <= maxTop && c.height > floor && (p.x - c.x) ** 2 + (p.z - c.z) ** 2 <= (c.r + r) ** 2) {
       floor = c.height;
     }
   }

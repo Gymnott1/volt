@@ -13,8 +13,9 @@ weapons, knock out other players, and climb the leaderboard. When you die you dr
   dome) · 1/2/3 or Q switch fists / melee / gun · E pick up / hide in a dumpster · G drop ·
   R reload · right-drag or Z/X look around · wheel zoom · M big map · J targets · N connection ·
   Tab scoreboard · Esc menu.
-- **Features:** hiding (hedges, crouch-sneaking, dumpsters — hidden players are never sent to other
-  clients), shared day / night cycle, shield walls and domes, hunt-by-code bounties, the golden
+- **Features:** climbing (stand on cars, crates and dumpsters; stairs up to a roof deck), camera
+  modes (top-down, over the shoulder, first person — T), character picker, hiding (hedges,
+  crouch-sneaking, dumpsters — hidden players are never sent to other clients), shared day / night cycle, shield walls and domes, hunt-by-code bounties, the golden
   tracker (live route to any player), an aerial minimap, invite links, auto-reconnect and a
   connection monitor. Rated 15+ (one international age gate).
 - **Server-authoritative:** the browser sends only inputs. The server decides movement, hits, ammo,

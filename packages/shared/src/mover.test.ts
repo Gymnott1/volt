@@ -11,7 +11,7 @@ import {
   STAMINA_MAX,
   TICK_DT,
 } from './constants.js';
-import { BOX_PROPS } from './map.js';
+import { BOX_PROPS, ROOF_DECK_HEIGHT } from './map.js';
 import {
   initialMover,
   isCrouching,
@@ -156,5 +156,33 @@ describe('mover: roll', () => {
   it('needs stamina', () => {
     const tired: MoverState = { ...initialMover(-12, 0), stamina: ROLL_STAMINA - 1, restT: 0 };
     expect(run(tired, { roll: true }, 1).rollT).toBe(-1);
+  });
+});
+
+describe('mover: stairs and the roof deck', () => {
+  it('walks up the stairs onto the 4 m roof and back down without falling', () => {
+    // Bottom step at the east end (x 19.58..20), stairs rise westward along z 10.6..12.
+    let s = initialMover(20.8, 11.3);
+    let maxY = 0;
+    for (let i = 0; i < 60 && s.y < ROOF_DECK_HEIGHT; i += 1) {
+      s = run(s, { moveX: -1 }, 1);
+      maxY = Math.max(maxY, s.y);
+    }
+    expect(maxY).toBeCloseTo(ROOF_DECK_HEIGHT, 5);
+    // Step south onto the deck.
+    s = run(s, { moveZ: 1 }, 20);
+    expect(s.z).toBeGreaterThan(12.5);
+    expect(s.y).toBe(ROOF_DECK_HEIGHT);
+    expect(s.jumpT).toBe(-1);
+    // Back down: north onto the top step, then east down the stairs (no falls on the way).
+    for (let i = 0; i < 40 && s.z > 11.4; i += 1) s = run(s, { moveZ: -1 }, 1);
+    expect(s.y).toBe(ROOF_DECK_HEIGHT); // on the top step
+    let fell = false;
+    for (let i = 0; i < 80 && s.x < 20.6; i += 1) {
+      s = run(s, { moveX: 1 }, 1);
+      if (s.jumpT >= 0) fell = true;
+    }
+    expect(fell).toBe(false);
+    expect(s.y).toBe(0);
   });
 });

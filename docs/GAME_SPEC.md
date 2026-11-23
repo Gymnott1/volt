@@ -390,6 +390,17 @@ is decided by the server from intents in the `input` message (still the only gam
 - The server filters `players` per client (Colyseus StateView); a public `roster` carries names and
   scores. Events that give away a position only go to clients that can see the actor.
 
+### 13.3b Height and climbing
+- The shared mover has feet height `y` and vertical speed `vy`: jumping is physics with the same
+  1.1 m / 0.62 s arc. You stand on prop tops, walk off edges and fall; mid-jump you climb onto
+  anything whose top is within 0.75 m of your feet (cars, dumpsters, crates, the fountain).
+  Steps of up to 0.3 m are walked up and down.
+- The west half of S2 is a 4 m roof deck reached by 16 steps along its north wall (bots don't
+  climb: it's a human vantage point).
+- Shots and blasts are height-aware: a prop only blocks a shot that passes below its top (shoot
+  over cars from a roof, hit players standing on cars). Melee only connects at the same level.
+  Coins and pickups are collected from street level only.
+
 ### 13.4 Shields
 - Wall: 2.6 × 0.35 × 1.25 m across your aim, 1.3 m ahead, 160 HP, 10 s. Dome: 1.9 m radius around
   you, 220 HP, 7 s. One shared 14 s cooldown. They stop bullets and grenade blasts (shots fired from
@@ -407,6 +418,11 @@ is decided by the server from intents in the `input` message (still the only gam
 - Realistic CC0 PBR ground (ambientCG), lit windows and street lamps at night, bloom + colour
   grading (setting), traffic lights, zebra crossings, aerial zoomable minimap.
 - Rotatable / tiltable camera (right-drag, Z/X, PgUp/PgDn, touch drag, gamepad).
+- Camera modes (T / R3 / CAM, also in Settings): top-down, over the shoulder, first person
+  (mouse-look with pointer lock; aim = where you look).
+- Character picker: 9 CC0 characters + 8 accent colours, sent with sign-in (zod-validated), carried
+  in the session token and synced as `skin` / `accent`.
+- 360° shield dome: hold the shield key (wall on a tap).
 
 ### 13.7 Networking
 - Dropped connections keep the player's spot for 20 s (`allowReconnection`); the client reconnects
