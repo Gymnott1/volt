@@ -59,6 +59,12 @@ export class InputController {
   private lastDragY = 0;
   private dragDist = 0;
   private dragStart = 0;
+  /** Shoulder / first-person camera: mouse-look with pointer lock, sticks turn the view. */
+  lookMode = false;
+  private lookYaw = 0;
+  private lookPitch = 0;
+  /** T / R3 / CAM: next camera mode. */
+  onCameraMode: () => void = () => {};
   /** Fires once when the player first rotates the camera (for the "look around" tip). */
   onCameraUsed: () => void = () => {};
   private cameraUsed = false;
@@ -140,6 +146,7 @@ export class InputController {
     else if (a === 'swap') this.slotLatched = 4;
     else if (a === 'crouch') this.crouchToggle = !this.crouchToggle;
     else if (a === 'barrier') this.shieldDown();
+    else if (a === 'camera') this.onCameraMode();
     else if (a === 'pause') this.onEscape();
     else if (a === 'scores') this.onScoreboard(true);
   }
@@ -184,6 +191,7 @@ export class InputController {
     if (e.code === 'Digit2') this.slotLatched = 2;
     if (e.code === 'Digit3') this.slotLatched = 3;
     if (e.code === 'KeyQ') this.slotLatched = 4;
+    if (e.code === 'KeyT') this.onCameraMode();
     if (e.code === 'Home') this.resetView = true;
   };
 
@@ -226,6 +234,11 @@ export class InputController {
     if (this.recentTouch()) return; // emulated from a tap
     this.setDevice('kbm');
     if (!this.enabled) return;
+    // Look modes capture the mouse on the first click (that click doesn't shoot).
+    if (this.lookMode && document.pointerLockElement !== this.canvas) {
+      void this.canvas.requestPointerLock?.();
+      return;
+    }
     if (e.button === 1 || e.button === 2) {
       // Right / middle drag: orbit + tilt the camera. A quick right click (no drag) = dodge roll.
       e.preventDefault();
@@ -251,6 +264,12 @@ export class InputController {
   };
 
   private handleMouseMove = (e: MouseEvent): void => {
+    if (this.lookMode && document.pointerLockElement === this.canvas) {
+      this.lookYaw -= e.movementX * 0.0024;
+      this.lookPitch -= e.movementY * 0.0024;
+      this.markCameraUsed();
+      return;
+    }
     if (this.dragButton >= 0) {
       const dx = e.clientX - this.lastDragX;
       const dy = e.clientY - this.lastDragY;
@@ -289,7 +308,15 @@ export class InputController {
   }
 
   /** Camera input accumulated since the last call (yaw radians, zoom meters, tilt degrees). */
-  takeCamera(dt: number): { yaw: number; zoom: number; tilt: number; reset: boolean; zoomStep: boolean } {
+  takeCamera(dt: number): {
+    yaw: number;
+    zoom: number;
+    tilt: number;
+    reset: boolean;
+    zoomStep: boolean;
+    lookYaw: number;
+    lookPitch: number;
+  } {
     let yaw = this.yawAccum;
     let zoom = this.zoomAccum;
     let tilt = this.tiltAccum;
@@ -317,7 +344,27 @@ export class InputController {
     this.yawAccum = 0;
     this.zoomAccum = 0;
     this.tiltAccum = 0;
-    return { yaw, zoom, tilt, reset, zoomStep };
+    // Look modes: the right stick / touch aim stick turns the view.
+    let lookYaw = this.lookYaw;
+    let lookPitch = this.lookPitch;
+    this.lookYaw = 0;
+    this.lookPitch = 0;
+    if (this.enabled && this.lookMode) {
+      const stick =
+        this.device === 'gamepad' && this.lastPad
+          ? { x: this.lastPad.aimX, z: this.lastPad.aimZ }
+          : this.device === 'touch'
+            ? (() => {
+                const t = this.touch.state();
+                return { x: t.aimX, z: t.aimZ };
+              })()
+            : null;
+      if (stick) {
+        lookYaw -= stick.x * 2.8 * dt;
+        lookPitch -= stick.z * 1.6 * dt;
+      }
+    }
+    return { yaw, zoom, tilt, reset, zoomStep, lookYaw, lookPitch };
   }
 
   private lastPad: ReturnType<GamepadInput['poll']> | null = null;
@@ -350,7 +397,7 @@ export class InputController {
       if (pad.grenade) this.latched.add('throw');
       if (pad.swap) this.slotLatched = 4;
       if (pad.crouch) this.crouchToggle = !this.crouchToggle;
-      if (pad.resetView) this.resetView = true;
+      if (pad.resetView) this.onCameraMode(); // R3: camera mode
       if (pad.barrier && !this.padShield) this.shieldDown();
       if (!pad.barrier && this.padShield) this.shieldUp();
       this.padShield = pad.barrier;
@@ -376,6 +423,7 @@ export class InputController {
       aimStick = { x: pad.aimX, z: pad.aimZ };
     if (this.device === 'touch' && Math.hypot(touch.aimX, touch.aimZ) > 0.25)
       aimStick = { x: touch.aimX, z: touch.aimZ };
+    if (this.lookMode) aimStick = null; // the stick turns the view instead (see takeCamera)
 
     const snap: InputSnapshot = {
       moveX: enabled ? mx : 0,

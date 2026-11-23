@@ -25,6 +25,8 @@ export interface TipContext {
   barrierReady: boolean;
   /** Golden tracker charges. */
   trackers: number;
+  /** Over-the-shoulder / first-person camera (the mouse already looks around). */
+  lookMode: boolean;
   enemyNear: boolean;
   /** Seconds since the match started for this player. */
   elapsed: number;
@@ -53,7 +55,20 @@ const TIPS: Tip[] = [
     learnAfter: 4,
   },
   { id: 'roll', action: 'roll', text: 'Dodge roll', when: (c) => c.hp < 45 && c.enemyNear, learnAfter: 5 },
-  { id: 'look', action: 'look', text: 'Look around', when: (c) => c.elapsed > 3, learnAfter: 1 },
+  {
+    id: 'look',
+    action: 'look',
+    text: 'Look around',
+    when: (c) => c.elapsed > 3 && !c.lookMode,
+    learnAfter: 1,
+  },
+  {
+    id: 'camera',
+    action: 'cameraMode',
+    text: 'First-person / shoulder camera',
+    when: (c) => c.elapsed > 40 && !c.lookMode,
+    learnAfter: 1,
+  },
   { id: 'help', action: 'help', text: 'All controls', when: (c) => c.elapsed < 20, learnAfter: 1 },
   {
     id: 'sprint',

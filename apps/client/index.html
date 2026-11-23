@@ -44,6 +44,7 @@
       <div class="touch-buttons">
         <button type="button" class="tbtn small" data-touch="pause">II</button>
         <button type="button" class="tbtn small" data-touch="scores">SCORES</button>
+        <button type="button" class="tbtn small" data-touch="camera">CAM</button>
         <button type="button" class="tbtn big" data-touch="jump">JUMP</button>
         <button type="button" class="tbtn" data-touch="roll">ROLL</button>
         <button type="button" class="tbtn" data-touch="crouch">CROUCH</button>
@@ -160,6 +161,10 @@
         <div class="field toggle">
           <span>Camera shake</span>
           <div id="set-shake"></div>
+        </div>
+        <div class="field">
+          <span>Camera</span>
+          <div id="set-camera"></div>
         </div>
         <div class="field toggle">
           <span>Bloom &amp; colour grading</span>
@@ -289,6 +294,7 @@
         </div>
       </div>
       <div id="action-tips" class="action-tips" aria-live="polite"></div>
+      <div id="crosshair" class="crosshair hidden" aria-hidden="true"></div>
       <button id="help-btn" type="button" class="hud-help" aria-label="Controls">?</button>
       <div id="reconnect-banner" class="reconnect-banner hidden" role="status">
         <span class="spinner" aria-hidden="true"></span>Connection lost — reconnecting…

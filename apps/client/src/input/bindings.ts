@@ -24,6 +24,7 @@ export type Action =
   | 'tilt'
   | 'zoom'
   | 'resetView'
+  | 'cameraMode'
   | 'map'
   | 'mapZoom'
   | 'scores'
@@ -97,7 +98,14 @@ export const BINDINGS: Record<Action, Binding> = {
     touch: ['Drag ↕'],
   },
   zoom: { label: 'Zoom', group: 'Camera', kbm: ['Wheel'], gamepad: ['D-pad ↑'], touch: ['Pinch'] },
-  resetView: { label: 'Reset view', group: 'Camera', kbm: ['Home'], gamepad: ['R3'], touch: [] },
+  resetView: { label: 'Reset view', group: 'Camera', kbm: ['Home'], gamepad: [], touch: [] },
+  cameraMode: {
+    label: 'Camera: top-down / shoulder / first person',
+    group: 'Camera',
+    kbm: ['T'],
+    gamepad: ['R3'],
+    touch: ['CAM'],
+  },
   map: { label: 'Big map', group: 'Game', kbm: ['M'], gamepad: [], touch: ['Tap the map'] },
   mapZoom: {
     label: 'Zoom map',

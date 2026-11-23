@@ -56,7 +56,7 @@ import { SnapshotBuffer } from '../net/interpolation';
 import { Predictor } from '../net/prediction';
 import { moverFromView, StealthLevel, type PlayerView, type ScoreRow } from '../net/stateTypes';
 import type { ModelLibrary } from '../render/assets';
-import { cameraRelative, FollowCamera } from '../render/camera';
+import { cameraRelative, FollowCamera, type CameraMode } from '../render/camera';
 import { BarrierRenderer } from '../render/barriers';
 import { CharacterView } from '../render/character';
 import type { DayNightLighting } from '../render/dayNight';
@@ -200,7 +200,22 @@ export class Game {
   /** Small (phone) screens start a little more zoomed out. */
   private readonly fitCamera = (): void => {
     this.cameraRig.setBaseDistance(window.innerHeight < 500 ? 15.5 : 14);
+    this.cameraRig.setMode(this.cameraRig.mode); // keep the mode's field of view after a resize
   };
+
+  /** Top-down / over-the-shoulder / first person. */
+  setCameraMode(mode: CameraMode): void {
+    if (mode !== this.cameraRig.mode) this.tips.markUsed('cameraMode');
+    this.cameraRig.setMode(mode);
+    this.input.lookMode = mode !== 'top';
+    if (mode === 'top' && document.pointerLockElement) document.exitPointerLock();
+    show(byId('crosshair'), mode !== 'top');
+    document.body.classList.toggle('look-mode', mode !== 'top');
+  }
+
+  get cameraMode(): CameraMode {
+    return this.cameraRig.mode;
+  }
 
   /** Aerial image of the district for the minimap (rendered once from the 3D scene). */
   setMapImage(image: HTMLCanvasElement): void {
@@ -384,6 +399,8 @@ export class Game {
     this.world.removeFromParent();
     window.removeEventListener('resize', this.fitCamera);
     updateCutaway(this.ctx.camera, null);
+    this.setCameraMode('top'); // menus use the top-down camera
+    show(byId('crosshair'), false);
     for (const r of this.remotes.values()) r.view.dispose();
     this.remotes.clear();
     this.local?.dispose();
@@ -500,7 +517,12 @@ export class Game {
     if (this.reconnecting || !this.room.state.players) return;
     // Movement is relative to the camera: W / stick-up always walks away from it.
     const move = cameraRelative(s.moveX, s.moveZ, this.cameraRig.yaw);
-    if (s.aimStick) {
+    const looking = this.cameraRig.mode !== 'top';
+    if (looking) {
+      // Shoulder / first person: you aim where you look (crosshair).
+      this.aim = this.cameraRig.lookAngle;
+      this.aimDist = this.cameraRig.lookDistance;
+    } else if (s.aimStick) {
       // Twin-stick aim: stick direction through the camera; push further = throw further.
       const a = cameraRelative(s.aimStick.x, s.aimStick.z, this.cameraRig.yaw);
       this.aim = Math.atan2(a.z, a.x);
@@ -513,7 +535,7 @@ export class Game {
       this.aim = Math.atan2(move.z, move.x);
       this.aimDist = 8;
     }
-    if (s.device !== 'kbm' && (s.attack || s.aimStick || s.throw)) this.assistAim();
+    if (!looking && s.device !== 'kbm' && (s.attack || s.aimStick || s.throw)) this.assistAim();
     this.seq += 1;
     const msg: InputMessage = {
       seq: this.seq,
@@ -654,6 +676,7 @@ export class Game {
       grenades: me.grenades,
       barrierReady: me.barrierCd === 0,
       trackers: me.trackers,
+      lookMode: this.cameraRig.mode !== 'top',
       enemyNear,
       elapsed: (performance.now() - this.startedAt) / 1000,
       notice,
@@ -694,10 +717,24 @@ export class Game {
       if (cam.tilt !== 0) this.cameraRig.tilt(cam.tilt);
       if (cam.reset) this.cameraRig.resetView();
       if (cam.zoomStep) this.cameraRig.stepZoom();
+      if (cam.lookYaw !== 0 || cam.lookPitch !== 0) this.cameraRig.lookBy(cam.lookYaw, cam.lookPitch);
       // Look a little toward the aim so you see more of what you're aiming at.
       const ahead = me.alive ? Math.min(2.2, this.aimDist * 0.22) : 0;
-      this.cameraRig.update(pos.x, pos.z, dt, Math.cos(this.aim) * ahead, Math.sin(this.aim) * ahead);
-      updateCutaway(camera, pos);
+      const looking = this.cameraRig.mode !== 'top';
+      this.cameraRig.setCrouching(this.localCrouching);
+      const height = me.alive ? jumpHeight(this.predictor.state.jumpT) : 0;
+      this.cameraRig.update(
+        pos.x,
+        pos.z,
+        dt,
+        Math.cos(this.aim) * ahead,
+        Math.sin(this.aim) * ahead,
+        looking ? height : 0,
+      );
+      // First person: your own body would block the view.
+      this.local.root.visible = this.cameraRig.mode !== 'first' || !me.alive;
+      // Cut-away of buildings in front of the camera only makes sense from above.
+      updateCutaway(camera, looking ? null : pos);
       this.hud.updateLocal(me);
       this.hud.setStamina(me.alive ? this.predictor.state.stamina : 100);
       this.hud.setStealth(me.stealth, me.hideLeft, me.alive);

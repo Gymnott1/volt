@@ -8,7 +8,7 @@ import { ApiError, loginGuest } from './net/api';
 import { AgeGate } from './ui/ageGate';
 import { ControlsPanel, renderControls } from './ui/controlsPanel';
 import { NetStatusUi, measureServer } from './ui/netPanel';
-import { clearRoomFromUrl, inviteLink, roomFromUrl, shareLink } from './ui/share';
+import { clearRoomFromUrl, inviteLink, roomFromUrl, shareLink, toast } from './ui/share';
 import { TargetsPanel } from './ui/targetsPanel';
 import { SERVER_HTTP_URL } from './config';
 import { joinArena } from './net/connection';
@@ -46,6 +46,7 @@ async function boot(): Promise<void> {
     ctx.applySettings({ shadows: s.shadows, pixelRatio: s.pixelRatio, postFx: s.postFx });
     audio.setVolumes({ master: s.masterVolume, sfx: s.sfxVolume });
     game?.setCameraShake(s.cameraShake);
+    game?.setCameraMode(s.cameraMode);
   };
   applySettings(settingsPanel.current);
   settingsPanel.onChange = applySettings;
@@ -213,6 +214,7 @@ async function boot(): Promise<void> {
         game.setCameraShake(settingsPanel.current.cameraShake);
         game.setMapImage(aerial);
         game.setLighting(lighting);
+        game.setCameraMode(settingsPanel.current.cameraMode);
         game.onTargetsInfo = (info) => targets.update(info);
         game.onHuntMessage = (text) => targets.setHuntMessage(text);
         game.start();
@@ -278,6 +280,21 @@ async function boot(): Promise<void> {
   };
   input.onTargets = () => {
     if (game) targets.toggle();
+  };
+
+  // T / R3 / CAM: next camera mode (remembered in settings).
+  const CAMERA_LABEL = { top: 'Top-down', shoulder: 'Over the shoulder', first: 'First person' } as const;
+  input.onCameraMode = () => {
+    if (!game) return;
+    const modes = ['top', 'shoulder', 'first'] as const;
+    const next = modes[(modes.indexOf(game.cameraMode) + 1) % modes.length] ?? 'top';
+    game.setCameraMode(next);
+    settingsPanel.setCameraMode(next);
+    toast(
+      next === 'top'
+        ? `Camera: ${CAMERA_LABEL[next]}`
+        : `Camera: ${CAMERA_LABEL[next]} — click to capture the mouse, Esc to release`,
+    );
   };
 
   const controls = new ControlsPanel();

@@ -1,9 +1,25 @@
 /**
- * Third-person follow camera: angled (~55° pitch), smoothly following the player, rotatable
- * 360° around them (yaw) and zoomable. A small look-ahead toward the aim keeps the action in view.
+ * Player camera with three modes:
+ *  - top: angled (~55° pitch) follow camera, rotatable 360° (yaw), tiltable and zoomable, with a
+ *    small look-ahead toward the aim;
+ *  - shoulder: over-the-shoulder third person, mouse-look (yaw + pitch), pulled in against walls;
+ *  - first: first person at eye height, mouse-look.
+ * In shoulder / first, the aim is where the camera looks (see `lookAngle`).
  */
 import * as THREE from 'three';
-import { CAMERA_DISTANCE, CAMERA_PITCH_DEG } from '@street-arena/shared';
+import { CAMERA_DISTANCE, CAMERA_PITCH_DEG, PLAYER_RADIUS, raycastWorld } from '@street-arena/shared';
+
+export type CameraMode = 'top' | 'shoulder' | 'first';
+export const CAMERA_MODES: readonly CameraMode[] = ['top', 'shoulder', 'first'];
+/** Eye height in first person (lower when crouched). */
+const EYE_HEIGHT = 1.62;
+const CROUCH_EYE_HEIGHT = 1.12;
+const SHOULDER_BACK = 3.4;
+const SHOULDER_SIDE = 0.75;
+const SHOULDER_UP = 1.95;
+/** Look pitch limits (radians, negative = down). */
+const MIN_PITCH = -1.05;
+const MAX_PITCH = 0.7;
 
 const FOLLOW_RATE = 9;
 const YAW_RATE = 12;
@@ -27,6 +43,11 @@ export class FollowCamera {
   private height = 0;
   private tiltDeg = 0;
   private targetTiltDeg = 0;
+  /** Current mode, and the look pitch used by shoulder / first. */
+  mode: CameraMode = 'top';
+  pitch = -0.12;
+  private crouch = false;
+  private readonly look = new THREE.Vector3();
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
@@ -79,7 +100,42 @@ export class FollowCamera {
   }
 
   /** Follows (x, z) at floor height y, nudged toward the look-ahead point. */
+  setMode(mode: CameraMode): void {
+    this.mode = mode;
+    this.camera.fov = mode === 'first' ? 72 : mode === 'shoulder' ? 62 : this.camera.aspect < 1.4 ? 50 : 45;
+    this.camera.near = mode === 'top' ? 0.5 : 0.08;
+    this.camera.updateProjectionMatrix();
+    this.yaw = this.targetYaw;
+  }
+
+  /** Mouse / stick look in shoulder / first (radians). */
+  lookBy(dYaw: number, dPitch: number): void {
+    this.targetYaw += dYaw;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dPitch, MIN_PITCH, MAX_PITCH);
+  }
+
+  /** Crouching lowers the first-person eye. */
+  setCrouching(c: boolean): void {
+    this.crouch = c;
+  }
+
+  /** Direction the camera looks, as an aim angle (x/z convention: dir = (cos, sin)). */
+  get lookAngle(): number {
+    return Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw));
+  }
+
+  /** Where the look ray meets the ground (meters ahead), for grenade throws. */
+  get lookDistance(): number {
+    const eye = this.mode === 'first' ? EYE_HEIGHT : SHOULDER_UP;
+    if (this.pitch > -0.06) return 15;
+    return THREE.MathUtils.clamp(eye / Math.tan(-this.pitch), 3, 15);
+  }
+
   update(x: number, z: number, dt: number, lookX = 0, lookZ = 0, y = 0): void {
+    if (this.mode !== 'top') {
+      this.applyLook(x, z, y, dt);
+      return;
+    }
     const k = 1 - Math.exp(-FOLLOW_RATE * dt);
     this.target.x += (x + lookX - this.target.x) * k;
     this.target.z += (z + lookZ - this.target.z) * k;
@@ -88,6 +144,47 @@ export class FollowCamera {
     this.distance += (this.targetDistance - this.distance) * (1 - Math.exp(-ZOOM_RATE * dt));
     this.tiltDeg += (this.targetTiltDeg - this.tiltDeg) * (1 - Math.exp(-YAW_RATE * dt));
     this.apply(dt);
+  }
+
+  /** Shoulder / first person: camera follows the player exactly, mouse-look direction. */
+  private applyLook(x: number, z: number, y: number, dt: number): void {
+    this.yaw = this.targetYaw; // 1:1 mouse look, no smoothing
+    this.target.set(x, 0, z);
+    this.height = y;
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    const cp = Math.cos(this.pitch);
+    const sp = Math.sin(this.pitch);
+    if (this.mode === 'first') {
+      const eye = (this.crouch ? CROUCH_EYE_HEIGHT : EYE_HEIGHT) + y;
+      this.camera.position.set(x + fx * 0.18, eye, z + fz * 0.18);
+    } else {
+      // Behind and over the right shoulder; pulled in when a wall is behind the player.
+      const rx = -fz;
+      const rz = fx;
+      let back = SHOULDER_BACK;
+      const want = { x: x - fx * back + rx * SHOULDER_SIDE, z: z - fz * back + rz * SHOULDER_SIDE };
+      const hit = raycastWorld({ x, z }, want);
+      if (hit !== null) back = Math.max(0.6, back * hit - PLAYER_RADIUS);
+      this.camera.position.set(
+        x - fx * back * cp + rx * SHOULDER_SIDE,
+        SHOULDER_UP + y - sp * back * 0.6,
+        z - fz * back * cp + rz * SHOULDER_SIDE,
+      );
+    }
+    this.look.set(
+      this.camera.position.x + fx * cp * 10,
+      this.camera.position.y + sp * 10,
+      this.camera.position.z + fz * cp * 10,
+    );
+    this.camera.lookAt(this.look);
+    if (this.shakeTime > 0) {
+      this.shakeTime = Math.max(0, this.shakeTime - dt);
+      const amp = this.shakeStrength * 0.4 * (this.shakeTime / 0.25);
+      this.camera.rotation.x += (Math.random() - 0.5) * amp * 0.2;
+      this.camera.rotation.y += (Math.random() - 0.5) * amp * 0.2;
+      if (this.shakeTime === 0) this.shakeStrength = 0;
+    }
   }
 
   private apply(dt: number): void {

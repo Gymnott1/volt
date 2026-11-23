@@ -1,4 +1,5 @@
 /** Settings panel: volume, graphics quality (shadows, pixel ratio), camera shake. Saved locally. */
+import { CAMERA_MODES, type CameraMode } from '../render/camera';
 import { Select } from './components/select';
 import { Slider } from './components/slider';
 import { Toggle } from './components/toggle';
@@ -12,6 +13,8 @@ export interface Settings {
   cameraShake: boolean;
   /** Bloom + colour grade. */
   postFx: boolean;
+  /** Top-down, over the shoulder or first person (T / R3 / CAM cycles it in game). */
+  cameraMode: CameraMode;
 }
 
 const KEY = 'street-arena.settings';
@@ -22,6 +25,7 @@ const DEFAULTS: Settings = {
   pixelRatio: 1.5,
   cameraShake: true,
   postFx: defaultPostFx(),
+  cameraMode: 'top',
 };
 
 /** Post effects default on for mouse devices (desktops / laptops), off for phones and tablets. */
@@ -51,6 +55,7 @@ export function loadSettings(): Settings {
       pixelRatio: pr,
       cameraShake: typeof o.cameraShake === 'boolean' ? o.cameraShake : DEFAULTS.cameraShake,
       postFx: typeof o.postFx === 'boolean' ? o.postFx : DEFAULTS.postFx,
+      cameraMode: CAMERA_MODES.find((m) => m === o.cameraMode) ?? DEFAULTS.cameraMode,
     };
   } catch {
     return { ...DEFAULTS };
@@ -78,6 +83,7 @@ export class SettingsPanel {
   private readonly shadows: Toggle;
   private readonly shake: Toggle;
   private readonly postFx: Toggle;
+  private readonly camera: Select<CameraMode>;
   onChange: (s: Settings) => void = () => {};
   onClose: () => void = () => {};
 
@@ -124,6 +130,16 @@ export class SettingsPanel {
       label: 'Camera shake',
       onChange: update,
     });
+    this.camera = Select.mount(byId('set-camera'), {
+      options: [
+        { value: 'top', label: 'Top-down (classic)' },
+        { value: 'shoulder', label: 'Over the shoulder' },
+        { value: 'first', label: 'First person' },
+      ],
+      value: s.cameraMode,
+      label: 'Camera',
+      onChange: update,
+    });
     this.postFx = Toggle.mount(byId('set-postfx'), {
       checked: s.postFx,
       label: 'Bloom & colour grading',
@@ -140,6 +156,7 @@ export class SettingsPanel {
       pixelRatio: Number(this.quality.value),
       cameraShake: this.shake.checked,
       postFx: this.postFx.checked,
+      cameraMode: this.camera.value,
     };
     saveSettings(this.settings);
     this.onChange(this.settings);
@@ -160,6 +177,14 @@ export class SettingsPanel {
     this.quality.value = qualityKey(this.settings.pixelRatio);
     this.shake.checked = this.settings.cameraShake;
     this.postFx.checked = this.settings.postFx;
+    this.camera.value = this.settings.cameraMode;
+  }
+
+  /** Remembers a camera mode chosen in game (T / R3 / CAM). */
+  setCameraMode(mode: CameraMode): void {
+    this.settings = { ...this.settings, cameraMode: mode };
+    saveSettings(this.settings);
+    this.camera.value = mode;
   }
 
   open(): void {
