@@ -25,7 +25,14 @@ import { World } from '../sim/World.js';
 import type { GameEvent } from '../sim/events.js';
 import type { SimPlayer } from '../sim/types.js';
 import { ipConnections, KillRateMonitor, MessageGuard } from '../systems/anticheat.js';
-import { BotBrain, desiredBotCount, pickBotName, resetBotPathBudget } from '../systems/bots.js';
+import {
+  COP_BOT_SHARE,
+  copLook,
+  BotBrain,
+  desiredBotCount,
+  pickBotName,
+  resetBotPathBudget,
+} from '../systems/bots.js';
 import { RttTracker } from '../systems/rtt.js';
 import { roomMetrics } from './metrics.js';
 
@@ -74,6 +81,8 @@ export function eventActor(e: GameEvent): string | null {
       return e.data.shooterId;
     case 'swing':
       return e.data.attackerId;
+    case 'grab':
+      return e.data.byId;
     case 'pickup':
     case 'reload':
     case 'throw':
@@ -320,7 +329,15 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
       this.botSeq += 1;
       const id = `bot-${this.botSeq}`;
       const taken = new Set([...this.world.players.values()].map((p) => p.name));
-      this.world.addPlayer({ id, accountId: null, name: pickBotName(taken, this.world.rand), isBot: true });
+      // Some bots are police (SWAT, or officers in navy uniform and cap).
+      const cop = this.world.rand() < COP_BOT_SHARE;
+      this.world.addPlayer({
+        id,
+        accountId: null,
+        name: pickBotName(taken, this.world.rand, cop),
+        isBot: true,
+        ...(cop ? copLook(this.world.rand) : {}),
+      });
       this.bots.set(id, new BotBrain(id));
     }
     while (this.bots.size > want) {

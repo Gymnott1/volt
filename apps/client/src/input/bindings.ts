@@ -90,7 +90,7 @@ export const BINDINGS: Record<Action, Binding> = {
     touch: ['CROUCH'],
   },
   interact: {
-    label: 'Pick up · hide in dumpster',
+    label: 'Pick up · grab a weapon · hide in dumpster',
     group: 'Stealth & items',
     kbm: ['E'],
     gamepad: ['X'],

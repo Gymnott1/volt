@@ -495,3 +495,18 @@ No server, netcode, anti-cheat or gameplay changes; collision boxes in `map.ts` 
   bone). `gear` (0 = model default, 1 = none, 2.. = type) rides like `paint`; bots get random ones.
 - **Match theme**: the server picks the district theme when a room is created (rotating, Gold
   first) and syncs it in `ArenaState.theme`; everyone in a match sees the same theme. Menus are Gold.
+
+## 17. v1.6 — grab, scope switch, police bots, passages
+
+- **Grab** (E / gamepad X / USE with no item in reach): take the weapon out of an armed enemy's
+  hands — within `GRAB_RANGE` 1.6 m, inside `GRAB_CONE` 0.9 rad in front of you, similar height,
+  not protected / rolling; cooldown `GRAB_COOLDOWN` 5 s; the victim falls back to fists and can't
+  attack for `GRAB_STAGGER` 0.6 s; your old weapon of that slot drops. Server-only
+  (`systems/grab.ts`), `grab` event to clients that can see it.
+- **Scope switch on screen**: a SCOPE button (all devices) toggles the scope; right click exits.
+- **Police bots**: 40 % of bots are police — the SWAT model or an officer (navy uniform, black
+  trousers, peaked cap = helmet type `police`), named "[BOT] Officer …".
+- **Walk-through passages** under four buildings (N1, N2, S1, S3 and the ring behind them), 3 m
+  wide, with a covered bridge drawn over each (`PASSAGES`, visual only).
+- **Women's animations**: the shared clips are retargeted at load to the women's rig (different
+  bone rest orientations), so their arms hang naturally.

@@ -26,6 +26,9 @@ import {
   type KickedEvent,
   type KillEvent,
   type PickupEvent,
+  type GrabEvent,
+  GRAB_CONE,
+  GRAB_RANGE,
   type ReloadEvent,
   type ThrowEvent,
   type HuntEvent,
@@ -269,6 +272,19 @@ export class Game {
       this.kickReason = m.reason;
     });
     room.onMessage(ServerMsg.Pickup, (e: PickupEvent) => this.feedback.onPickup(e));
+    room.onMessage(ServerMsg.Grab, (e: GrabEvent) => {
+      const roster = this.room.state.roster;
+      const name = (id: string): string => roster.get(id)?.name ?? 'Someone';
+      const weapon = isWeaponId(e.weapon) ? WEAPONS[e.weapon].displayName : 'weapon';
+      if (e.byId === this.localId) {
+        toast(`You grabbed ${name(e.fromId)}'s ${weapon}`);
+        this.audio.play('pickup');
+      } else if (e.fromId === this.localId) {
+        toast(`⚠ ${name(e.byId)} grabbed your ${weapon}!`);
+        this.audio.play('impact');
+      }
+      this.effects.burst(e.x, 1.1, e.z, 0xffc83d, 10, 2.5, 0.3);
+    });
     room.onMessage(ServerMsg.Hit, (e: HitEvent) => this.feedback.onHit(e));
     room.onMessage(ServerMsg.Kill, (e: KillEvent) => this.feedback.onKill(e));
     room.onMessage(ServerMsg.Shot, (e: ShotEvent) => this.feedback.onShot(e));
@@ -417,6 +433,7 @@ export class Game {
 
   start(): void {
     this.bindRoom(this.room);
+    byId<HTMLButtonElement>('scope-btn').onclick = () => this.input.toggleScope();
     this.ctx.scene.add(this.world);
     this.fitCamera();
     window.addEventListener('resize', this.fitCamera);
@@ -434,6 +451,25 @@ export class Game {
     this.rafId = requestAnimationFrame(this.frame);
   }
 
+  /**
+   * Hint only ("E to grab X's pistol"): an armed player close in front of you. The server
+   * decides whether the grab really happens (range, angle, cooldown, rolls).
+   */
+  private grabbable(me: PlayerView): string | null {
+    if (!me.alive) return null;
+    for (const [id, r] of this.remotes) {
+      const p = this.room.state.players.get(id);
+      if (!p || !p.alive || !isWeaponId(p.weapon) || p.weapon === 'fists' || slotOf(p.weapon) === null)
+        continue;
+      const dx = r.lastX - this.localRender.x;
+      const dz = r.lastZ - this.localRender.z;
+      if (dx * dx + dz * dz > GRAB_RANGE * GRAB_RANGE) continue;
+      if (Math.abs(angleDiff(this.aim, Math.atan2(dz, dx))) > GRAB_CONE) continue;
+      return `${p.name}'s ${WEAPONS[p.weapon].displayName}`;
+    }
+    return null;
+  }
+
   /** The match's district theme: UI colours + art and the world's neon, the same for everyone. */
   private enterDistrict(id: ThemeId): void {
     const first = this.theme === '';
@@ -449,6 +485,10 @@ export class Game {
     this.input.scopeCapable = long;
     show(byId('touch-scope'), long);
     const want = long && this.input.scoped;
+    const btn = byId<HTMLButtonElement>('scope-btn');
+    show(btn, long && this.device !== 'touch');
+    btn.classList.toggle('on', want);
+    btn.textContent = want ? '◎ SCOPE ON — right click to exit' : '◎ SCOPE';
     if (want && !this.scope && me) {
       this.scope = { mode: this.cameraRig.mode, view: this.cameraRig.saveView() };
       this.cameraRig.zoomFov = me.weapon === 'sniper' ? SNIPER_FOV : RIFLE_FOV;
@@ -924,6 +964,8 @@ export class Game {
           current && isWeaponId(current)
             ? `${this.useKey()} to swap ${WEAPONS[current].displayName} for ${WEAPONS[near].displayName}`
             : `${this.useKey()} to pick up ${WEAPONS[near].displayName}`;
+      } else if (this.grabbable(me)) {
+        hint = `${this.useKey()} to grab ${this.grabbable(me)}`;
       } else if (dumpsterNear(this.localRender, PLAYER_RADIUS)) {
         hint = `${this.useKey()} to hide in / search the dumpster`;
       }

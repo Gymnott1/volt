@@ -2523,3 +2523,24 @@ body.look-mode #game-canvas {
 .scoped #crosshair {
   display: none;
 }
+
+/* On-screen scope switch (sniper / rifle) */
+.scope-btn {
+  position: absolute;
+  right: 22px;
+  bottom: 150px;
+  pointer-events: auto;
+  padding: 9px 16px;
+  border: 1px solid rgba(var(--accent-rgb), 0.6);
+  border-radius: 999px;
+  background: rgba(var(--shade-rgb), 0.75);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.scope-btn.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}

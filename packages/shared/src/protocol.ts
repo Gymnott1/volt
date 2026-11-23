@@ -26,6 +26,8 @@ export const ServerMsg = {
   Shot: 'shot',
   Swing: 'swing',
   Pickup: 'pickup',
+  /** Someone took a weapon out of another player's hands (E). */
+  Grab: 'grab',
   Reload: 'reload',
   Throw: 'throw',
   Explosion: 'explosion',
@@ -290,6 +292,16 @@ export type PickupEventKind = PickupKind | 'coin_silver' | 'coin_gold';
 export interface PickupEvent {
   playerId: string;
   kind: PickupEventKind;
+  x: number;
+  z: number;
+}
+
+export interface GrabEvent {
+  /** Who took it. */
+  byId: string;
+  /** Who lost it. */
+  fromId: string;
+  weapon: string;
   x: number;
   z: number;
 }

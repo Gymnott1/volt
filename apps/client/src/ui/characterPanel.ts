@@ -192,7 +192,16 @@ export class CharacterPanel {
     }
     const helmets = byId<HTMLDivElement>('helmet-row');
     clear(helmets);
-    const helmetNames = ["Model's own", 'None', 'Tactical', 'Motorbike', 'Cycling', 'Hard hat', 'Riot'];
+    const helmetNames = [
+      "Model's own",
+      'None',
+      'Tactical',
+      'Motorbike',
+      'Cycling',
+      'Hard hat',
+      'Riot',
+      'Police cap',
+    ];
     helmetNames.slice(0, HELMETS.length + 2).forEach((label, i) => {
       const selected = this.current.gear === i;
       const b = el('button', {

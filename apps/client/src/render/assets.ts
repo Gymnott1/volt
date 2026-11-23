@@ -22,6 +22,7 @@ import {
   type PickupWeaponId,
 } from '@street-arena/shared';
 import assetList from 'virtual:asset-list';
+import { restDifference, retargetClip } from './retarget';
 import {
   characterSkinMaterial,
   PART_ID_ATTR,
@@ -674,7 +675,13 @@ export async function loadAssets(
     const offset = calibrateGrip(template, clips.aimGun?.full);
     characters.push({ clips, gripOffset: offset, create: () => cloneSkinned(template) });
   }
-  let gripOffset: THREE.Quaternion | null = null;
+  // Rigs whose bones are oriented differently from the clips' rig (the Quaternius women) get
+  // retargeted copies of the clips; one set per distinct rig.
+  const rigClips = new Map<
+    string,
+    { clips: Partial<Record<AnimName, ClipSet>>; grip: THREE.Quaternion | null }
+  >();
+  const ARM_BONES = ['Shoulder.L', 'Shoulder.R', 'UpperArm.L', 'UpperArm.R', 'Abdomen', 'Torso'] as const;
   for (const file of characters.length > 0 ? [] : characterFiles) {
     const gltf = loaded.get(file);
     if (!gltf) continue;
@@ -686,10 +693,31 @@ export async function loadAssets(
     mergeCharacter(template);
     // Slightly more natural proportions: the stylised heads are big (no clip animates scale).
     findBoneByName(template, /^head$/i)?.scale.setScalar(HEAD_SCALE);
-    // Every variant shares the rig, so one calibration fits all.
-    gripOffset ??= calibrateGrip(template, clipLib.aimGun?.full);
-    const offset = gripOffset;
-    characters.push({ clips: clipLib, gripOffset: offset, create: () => cloneSkinned(template) });
+    const animRig = animGltf?.scene;
+    const differs = animRig !== undefined && restDifference(template, animRig, ARM_BONES) > 0.05;
+    const key = differs
+      ? ARM_BONES.map((n) =>
+          findBoneByName(template, new RegExp(`^${n.replace('.', '\\.')}$`))
+            ?.quaternion.toArray()
+            .map((x) => x.toFixed(2))
+            .join(','),
+        ).join('|')
+      : 'shared';
+    let rig = rigClips.get(key);
+    if (!rig) {
+      let clips = clipLib;
+      if (differs && animRig) {
+        clips = {};
+        for (const [name, set] of Object.entries(clipLib) as [AnimName, ClipSet][]) {
+          clips[name] = splitClip(retargetClip(set.full, animRig, template));
+        }
+      }
+      rig = { clips, grip: null };
+      rigClips.set(key, rig);
+    }
+    // Rigs share clips, so one grip calibration per rig.
+    rig.grip ??= calibrateGrip(template, rig.clips.aimGun?.full);
+    characters.push({ clips: rig.clips, gripOffset: rig.grip, create: () => cloneSkinned(template) });
   }
 
   const weapons = new Map<PickupWeaponId, THREE.Group>();

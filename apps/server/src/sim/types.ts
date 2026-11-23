@@ -89,6 +89,8 @@ export interface SimPlayer {
   trackUntil: number;
   /** Sim time when the next shield wall may be deployed. */
   nextBarrierAt: number;
+  /** Sim time when the next weapon grab (E on an armed enemy) may be tried. */
+  nextGrabAt: number;
   prevBarrier: boolean;
   aim: number;
   hp: number;

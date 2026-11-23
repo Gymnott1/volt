@@ -153,7 +153,7 @@ export class InputController {
     else if (a === 'crouch') this.crouchToggle = !this.crouchToggle;
     else if (a === 'barrier') this.shieldDown();
     else if (a === 'camera') this.onCameraMode();
-    else if (a === 'scope') this.touchScope = !this.touchScope;
+    else if (a === 'scope') this.toggleScope();
     else if (a === 'pause') this.onEscape();
     else if (a === 'scores') this.onScoreboard(true);
   }
@@ -237,6 +237,15 @@ export class InputController {
     this.keys.delete(e.code);
   };
 
+  /** On-screen SCOPE button / touch SCOPE: toggles the scope (mouse: captures the pointer). */
+  toggleScope(): void {
+    if (!this.enabled || !this.scopeCapable) return;
+    this.touchScope = !this.touchScope;
+    if (this.touchScope && this.device === 'kbm' && document.pointerLockElement !== this.canvas) {
+      void this.canvas.requestPointerLock?.();
+    }
+  }
+
   /** Looking through a scope right now (right mouse held, LT held, or the SCOPE toggle). */
   get scoped(): boolean {
     if (!this.enabled || !this.scopeCapable) {
@@ -250,6 +259,12 @@ export class InputController {
     if (this.recentTouch()) return; // emulated from a tap
     this.setDevice('kbm');
     if (!this.enabled) return;
+    // Scope switched on from the screen: right click switches it off.
+    if (e.button === 2 && this.touchScope) {
+      e.preventDefault();
+      this.touchScope = false;
+      return;
+    }
     // Long gun: hold right mouse to look through the scope (instead of orbit / roll).
     if (e.button === 2 && this.scopeCapable) {
       e.preventDefault();

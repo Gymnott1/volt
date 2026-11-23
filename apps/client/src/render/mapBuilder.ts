@@ -12,6 +12,7 @@ import {
   GROUND_ZONES,
   HEDGES,
   ROUND_PROPS,
+  PASSAGES,
   WORLD_HALF,
   type BoxProp,
   type GroundKind,
@@ -152,7 +153,42 @@ export function buildMap(models: ModelLibrary): BuiltMap {
   }
   root.add(buildHedges());
   root.add(buildDecksAndStairs());
+  root.add(buildPassages());
   return { group: root, lampHeads, cars };
+}
+
+/**
+ * Covered walk-through passages: the building mass above the opening (fades like the buildings
+ * when it hides your character from the camera) and a strip of ceiling light underneath.
+ */
+function buildPassages(): THREE.Group {
+  const g = new THREE.Group();
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const mass = applyCutaway(new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.85 }));
+  const light = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xfff1d6,
+    emissiveIntensity: 1.4,
+  });
+  for (const p of PASSAGES) {
+    const cx = (p.minX + p.maxX) / 2;
+    const cz = (p.minZ + p.maxZ) / 2;
+    const w = p.maxX - p.minX;
+    const d = p.maxZ - p.minZ;
+    const block = new THREE.Mesh(unit, mass);
+    // A 1 m covered bridge over the opening (the models beside it are shorter than the map boxes).
+    const top = Math.min(p.top, p.clearance + 1);
+    block.scale.set(w, top - p.clearance, d);
+    block.position.set(cx, (top + p.clearance) / 2, cz);
+    block.castShadow = true;
+    block.receiveShadow = true;
+    const strip = new THREE.Mesh(unit, light);
+    const along = d > w;
+    strip.scale.set(along ? 0.25 : w * 0.9, 0.03, along ? d * 0.9 : 0.25);
+    strip.position.set(cx, p.clearance - 0.02, cz);
+    g.add(block, strip);
+  }
+  return g;
 }
 
 /** The S2 roof deck (concrete block, roof slab, neon edge) and its stairs (yellow step nosings). */

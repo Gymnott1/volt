@@ -50,6 +50,7 @@ import {
   updateItems,
 } from '../systems/pickups.js';
 import { deployBarrier, updateBarriers } from '../systems/barriers.js';
+import { tryGrab } from '../systems/grab.js';
 import { setHunt, setMyCode, updateHunting, useTracker } from '../systems/hunting.js';
 import { insideInput, updateHiding, useDumpster, wantsOut, exitDumpster } from '../systems/hiding.js';
 import { computeVisibility, type VisibilityMap } from '../systems/visibility.js';
@@ -150,6 +151,7 @@ export class World {
       dumpsterReadyAt: 0,
       revealUntil: 0,
       nextBarrierAt: 0,
+      nextGrabAt: 0,
       prevBarrier: false,
       code: '', // closed until the player opens it
       codeUntil: 0,
@@ -275,7 +277,7 @@ export class World {
           const picked = interactPickup(this, p);
           if (picked)
             this.emit({ type: 'pickup', data: { playerId: p.id, kind: picked, x: p.pos.x, z: p.pos.z } });
-          else useDumpster(this, p, now);
+          else if (!tryGrab(this, p, now)) useDumpster(this, p, now);
         }
         const barrierPressed = input.barrier && !p.prevBarrier;
         p.prevBarrier = input.barrier;

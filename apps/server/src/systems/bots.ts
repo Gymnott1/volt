@@ -19,6 +19,10 @@ import {
   walkableLine,
   BOX_PROPS,
   PERCHES,
+  HELMETS,
+  OUTFIT_COLORS,
+  SKIN_TONES,
+  packPaint,
   randomFreePoint,
   type InputMessage,
   type Vec2,
@@ -348,7 +352,32 @@ export function desiredBotCount(humans: number): number {
 }
 
 /** Picks a bot name not currently in use. */
-export function pickBotName(taken: Set<string>, rand: () => number): string {
+/** Character models (index into the client's sorted list) used for police bots. */
+const COP_MODELS = [4, 0, 1]; // SWAT (own helmet), business, casual
+/** Share of bots that spawn as police. */
+export const COP_BOT_SHARE = 0.4;
+
+/**
+ * A police bot's look: the SWAT model, or an officer in a navy uniform with a peaked cap.
+ * Packed like player looks (shared look.ts).
+ */
+export function copLook(rand: () => number): { skin: number; accent: number; paint: number; gear: number } {
+  const skin = COP_MODELS[Math.floor(rand() * COP_MODELS.length)] ?? 4;
+  const navy = OUTFIT_COLORS.indexOf(0x1f2f5c) + 1;
+  const black = OUTFIT_COLORS.indexOf(0x1b1c20) + 1;
+  const tone = 1 + Math.floor(rand() * SKIN_TONES.length);
+  const police = HELMETS.indexOf('police') + 2;
+  return skin === 4
+    ? { skin, accent: 7, paint: packPaint({ tone, hair: 0, top: 0, bottom: 0 }), gear: 0 }
+    : { skin, accent: 7, paint: packPaint({ tone, hair: 0, top: navy, bottom: black }), gear: police };
+}
+
+export function pickBotName(taken: Set<string>, rand: () => number, cop = false): string {
+  if (cop) {
+    const free = BOT_NAMES.filter((n) => !taken.has(`${BOT_NAME_PREFIX}Officer ${n}`));
+    const base = free[Math.floor(rand() * free.length)] ?? `${Math.floor(rand() * 100)}`;
+    return `${BOT_NAME_PREFIX}Officer ${base}`;
+  }
   const free = BOT_NAMES.filter((n) => !taken.has(`${BOT_NAME_PREFIX}${n}`));
   const base = free[Math.floor(rand() * free.length)] ?? `Bot${Math.floor(rand() * 1000)}`;
   return `${BOT_NAME_PREFIX}${base}`;

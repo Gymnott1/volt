@@ -78,7 +78,7 @@ export function loseActiveWeapon(p: SimPlayer, now: number): void {
 }
 
 /** Puts a weapon into its slot (returning whatever was there) and makes it active. */
-function equip(p: SimPlayer, w: HeldWeapon, now: number): HeldWeapon | null {
+export function equip(p: SimPlayer, w: HeldWeapon, now: number): HeldWeapon | null {
   const slot = slotOf(w.id);
   let previous: HeldWeapon | null = null;
   if (slot === 'melee') {

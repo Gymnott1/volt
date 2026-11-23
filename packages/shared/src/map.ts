@@ -212,13 +212,17 @@ export const BOX_PROPS: readonly BoxProp[] = [
   bounds('building', 56, 6, 64, 56, 14, 3),
 
   // --- The original block's ring (now inside), with passages into the outer belt ---
-  bounds('building', -40, -40, -12, -32, 14, 0), // passage x −12..−7 (north alley)
-  bounds('building', -7, -40, 12, -32, 18, 2), // passage x 12..17 (plaza)
+  bounds('building', -40, -40, -26, -32, 14, 0), // walk-through passage x −26..−23
+  bounds('building', -23, -40, -12, -32, 14, 0), // passage x −12..−7 (north alley)
+  bounds('building', -7, -40, 0, -32, 18, 2), // walk-through passage x 0..3
+  bounds('building', 3, -40, 12, -32, 18, 2), // passage x 12..17 (plaza)
   bounds('building', 17, -40, 40, -32, 12, 3),
   bounds('building', -40, 32, -12, 40, 12, 1), // passage x −12..−6 (parking lot)
-  bounds('building', -6, 32, 40, 40, 16, 3),
+  bounds('building', -6, 32, 18, 40, 16, 3), // walk-through passage x 18..21
+  bounds('building', 21, 32, 40, 40, 16, 3),
   bounds('building', -40, -32, -32, -6, 13, 2), // the main street runs through z −6..6
-  bounds('building', -40, 6, -32, 32, 11, 0),
+  bounds('building', -40, 6, -32, 22, 11, 0), // walk-through passage z 22..25
+  bounds('building', -40, 25, -32, 32, 11, 0),
   bounds('building', 32, -32, 40, -6, 12, 1),
   bounds('building', 32, 6, 40, 20, 14, 3), // passage z 20..25 (south alley)
   bounds('building', 32, 25, 40, 32, 10, 0),
@@ -258,13 +262,17 @@ export const BOX_PROPS: readonly BoxProp[] = [
   dumpsterX(20, 54.6),
 
   // --- Interior buildings ---
-  bounds('building', -32, -32, -12, -15, 12, 1), // N1
-  bounds('building', -7, -32, 10, -16, 16, 0), // N2
-  bounds('building', -32, 15, -14, 32, 14, 2), // S1
+  bounds('building', -32, -32, -26, -15, 12, 1), // N1 (west part; walk-through x −26..−23)
+  bounds('building', -23, -32, -12, -15, 12, 1), // N1 (east part)
+  bounds('building', -7, -32, 0, -16, 16, 0), // N2 (west part; walk-through x 0..3)
+  bounds('building', 3, -32, 10, -16, 16, 0), // N2 (east part)
+  bounds('building', -32, 15, -14, 22, 14, 2), // S1 (south part; walk-through z 22..25)
+  bounds('building', -32, 25, -14, 32, 14, 2), // S1 (north part)
   // S2: a 4 m flat-roof annex (west, walkable via the stairs below) + the tall block (east).
   bounds('deck', 8, 12, 20, 20, ROOF_DECK_HEIGHT, 0),
   bounds('building', 20, 12, 32, 20, 10, 3),
-  bounds('building', 8, 25, 32, 32, 13, 1), // S3
+  bounds('building', 8, 25, 18, 32, 13, 1), // S3 (west part; walk-through x 18..21)
+  bounds('building', 21, 25, 32, 32, 13, 1), // S3 (east part)
 
   // --- Stairs up to the S2 roof deck: along its north wall, rising westward ---
   ...stairs(),
@@ -410,6 +418,24 @@ export const SPAWN_POINTS: readonly Vec2[] = [
   { x: 16, z: 44 },
   { x: -50, z: 0 },
   { x: 50, z: 0 },
+];
+
+/**
+ * Walk-through passages under buildings (v1.6): the gap between two building boxes is open at
+ * street level; this is the covered roof the renderer draws over it (no collision — it's above
+ * head height).
+ */
+export interface Passage extends Aabb {
+  /** Underside of the roof (m). */
+  clearance: number;
+  /** Roof top (m), the lower of the two buildings. */
+  top: number;
+}
+export const PASSAGES: readonly Passage[] = [
+  { minX: -26, maxX: -23, minZ: -40, maxZ: -15, clearance: 3.6, top: 12 },
+  { minX: 0, maxX: 3, minZ: -40, maxZ: -16, clearance: 3.6, top: 16 },
+  { minX: -40, maxX: -14, minZ: 22, maxZ: 25, clearance: 3.6, top: 11 },
+  { minX: 18, maxX: 21, minZ: 25, maxZ: 40, clearance: 3.6, top: 13 },
 ];
 
 /** Raised vantage points (deck tops) — bots with long guns head here. */

@@ -126,6 +126,36 @@ export function buildHelmet(type: HelmetType, color: number): THREE.Group {
       add(merge([shell(r, 1, 0.86, 1.08, 0.5), brim, box(0.035, 0.02, 0.2, 0, r * 0.86, 0)]), mat);
       break;
     }
+    case 'police': {
+      // Peaked cap: navy crown, black band and visor, gold badge.
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0 });
+      const crown = new THREE.CylinderGeometry(r * 1.12, r * 0.98, 0.07, 28);
+      crown.scale(1, 1, 1.08);
+      crown.translate(0, r * 0.36, -0.005);
+      const dome = shell(r * 0.99, 1, 0.55, 1.05, 0.5);
+      dome.translate(0, -r * 0.05, 0);
+      add(merge([crown, dome]), mat);
+      const visor = new THREE.CylinderGeometry(
+        r * 0.95,
+        r * 0.95,
+        0.01,
+        20,
+        1,
+        false,
+        -Math.PI * 0.45,
+        Math.PI * 0.9,
+      );
+      visor.scale(1, 1, 0.75);
+      visor.translate(0, r * 0.02, r * 0.42);
+      const band = new THREE.CylinderGeometry(r * 1.0, r * 1.0, 0.025, 28, 1, true);
+      band.translate(0, r * 0.05, 0);
+      add(merge([visor, band]), DARK);
+      add(
+        box(0.03, 0.03, 0.01, 0, r * 0.3, r * 1.1),
+        new THREE.MeshStandardMaterial({ color: 0xd4a640, metalness: 0.9, roughness: 0.3 }),
+      );
+      break;
+    }
     case 'riot': {
       const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.15 });
       add(merge([shell(r, 1.05, 0.96, 1.08, 0.62)]), mat);
@@ -166,6 +196,7 @@ export const HELMET_COLOR: Record<HelmetType, number> = {
   bike: 0xeeeeee,
   hardhat: 0xf2b705,
   riot: 0x1d1f24,
+  police: 0x1b2340,
 };
 
 const vH = new THREE.Vector3();

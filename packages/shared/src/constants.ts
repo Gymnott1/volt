@@ -120,6 +120,15 @@ export const TRACKER_RESPAWN = 60;
 /** Golden trackers you can carry. */
 export const TRACKER_MAX = 1;
 
+// --- Grab: take the weapon out of an enemy's hands (E, v1.6) --------------------------------
+/** Reach (m) and half-angle of the cone in front of you (radians). */
+export const GRAB_RANGE = 1.6;
+export const GRAB_CONE = 0.9;
+/** Seconds between grab attempts that succeed. */
+export const GRAB_COOLDOWN = 5;
+/** The disarmed player can't attack for this long (seconds). */
+export const GRAB_STAGGER = 0.6;
+
 // --- District themes (v1.5) --------------------------------------------------
 /**
  * Every match is one themed district; the server picks it when the room is created (rotating),
