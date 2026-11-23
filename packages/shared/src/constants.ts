@@ -82,6 +82,12 @@ export const BARRIER_DURATION = 10;
 export const BARRIER_COOLDOWN = 14;
 /** Distance from the player's center to the wall's center (m). */
 export const BARRIER_DISTANCE = 1.3;
+/** 360° dome (hold the shield key): radius around you, strength, lifetime. Shares the cooldown. */
+export const DOME_RADIUS = 1.9;
+export const DOME_HP = 220;
+export const DOME_DURATION = 7;
+/** Holding the shield key this long (ms) deploys the dome instead of a wall. */
+export const DOME_HOLD_MS = 350;
 
 // --- Targets: hunt codes + golden tracker (v1.2) --------------------------------
 /** Player codes: 5 characters, no look-alikes (0/O, 1/I). */

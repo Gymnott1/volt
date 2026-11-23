@@ -40,9 +40,9 @@ export interface GroundZone extends Aabb {
   kind: GroundKind;
 }
 
-/** Decorative props with no collision (street lamps). */
+/** Decorative props with no collision (street lamps, traffic lights, signs). */
 export interface DecorProp {
-  kind: 'lamp';
+  kind: 'lamp' | 'trafficLight' | 'sign';
   x: number;
   z: number;
   /** Facing angle (radians), same convention as aim. */
@@ -220,7 +220,18 @@ export const DECOR: readonly DecorProp[] = [
   { kind: 'lamp', x: -18, z: 5.6, rot: -Math.PI / 2 },
   { kind: 'lamp', x: 6, z: 5.6, rot: -Math.PI / 2 },
   { kind: 'lamp', x: 24, z: 5.6, rot: -Math.PI / 2 },
+  // Traffic lights at the two pedestrian crossings (one each side of the street).
+  { kind: 'trafficLight', x: 1.8, z: -5.3, rot: Math.PI / 2 },
+  { kind: 'trafficLight', x: -2.8, z: 5.3, rot: -Math.PI / 2 },
+  { kind: 'trafficLight', x: 12.4, z: -5.3, rot: Math.PI / 2 },
+  { kind: 'trafficLight', x: 7.6, z: 5.3, rot: -Math.PI / 2 },
+  // Warning signs before the construction barriers at both street ends.
+  { kind: 'sign', x: -30.4, z: -4.7, rot: 0 },
+  { kind: 'sign', x: 30.4, z: 4.7, rot: Math.PI },
 ];
+
+/** Pedestrian crossings (zebra stripes) across the main street, by center X. */
+export const CROSSINGS: readonly number[] = [-0.5, 10];
 
 export const SPAWN_POINTS: readonly Vec2[] = [
   { x: -24, z: -8 },

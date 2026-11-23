@@ -59,7 +59,7 @@ export const BINDINGS: Record<Action, Binding> = {
   reload: { label: 'Reload', group: 'Fight', kbm: ['R'], gamepad: ['LB'], touch: ['RELOAD'] },
   grenade: { label: 'Throw grenade', group: 'Fight', kbm: ['F'], gamepad: ['RB'], touch: ['NADE'] },
   barrier: {
-    label: 'Shield wall (stops bullets)',
+    label: 'Shield: tap = wall · hold = 360° dome',
     group: 'Fight',
     kbm: ['B'],
     gamepad: ['D-pad ↓'],

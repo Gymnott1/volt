@@ -5,9 +5,18 @@
 A fast, browser-based 3D online street brawler. Open the link, type a name, fight. Grab coins and
 weapons, knock out other players, and climb the leaderboard. When you die you drop half your points.
 
-- **Controls:** WASD move · Shift sprint · Space jump · C / right click dodge roll · mouse aim ·
-  left click attack · F grenade · 1/2/3, Q or wheel switch fists / melee / gun · E pick up ·
-  G drop · R reload · Tab scoreboard · Esc menu.
+- **Play anywhere:** keyboard & mouse, gamepad or touch (twin sticks), on any screen in landscape.
+  Press **H** in game (or the **?** button) for every control on your device; key prompts at the
+  bottom of the screen teach the basics.
+- **Controls (keyboard):** WASD move · Shift sprint · Space jump · V / right click dodge roll ·
+  C crouch / sneak · mouse aim · left click attack · F grenade · B shield (tap = wall, hold = 360°
+  dome) · 1/2/3 or Q switch fists / melee / gun · E pick up / hide in a dumpster · G drop ·
+  R reload · right-drag or Z/X look around · wheel zoom · M big map · J targets · N connection ·
+  Tab scoreboard · Esc menu.
+- **Features:** hiding (hedges, crouch-sneaking, dumpsters — hidden players are never sent to other
+  clients), shared day / night cycle, shield walls and domes, hunt-by-code bounties, the golden
+  tracker (live route to any player), an aerial minimap, invite links, auto-reconnect and a
+  connection monitor. Rated 15+ (one international age gate).
 - **Server-authoritative:** the browser sends only inputs. The server decides movement, hits, ammo,
   pickups, points and every database write.
 - **Stack:** TypeScript everywhere, with Vite + Three.js on the client, Colyseus 0.16 + Express on the server, and Prisma +
@@ -56,6 +65,8 @@ Generate a JWT secret with `node -e "console.log(require('crypto').randomBytes(4
 | `npm run smoke [url]` | Headless end-to-end test: auth, prediction, a full fight, guns, anti-cheat. Run it against a server started with `DISABLE_BOTS=true` so bots don't interfere. |
 | `npm run smoke:bots [url]` | Checks that bots fill the room, move and score |
 | `npm run smoke:browser [dir]` | Two headless Chrome tabs play the game, take screenshots and fail on console errors |
+| `npm run smoke:mobile [dir]` | Phone + tablet (touch) in headless Chrome; checks the landscape prompt and touch controls |
+| `npm run db:clean-test [-- --yes]` | Lists (or deletes) the accounts created by the automated tests from a local database |
 
 Example deterministic smoke run:
 

@@ -43,7 +43,7 @@ async function boot(): Promise<void> {
   let game: Game | null = null;
 
   const applySettings = (s: Settings): void => {
-    ctx.applySettings({ shadows: s.shadows, pixelRatio: s.pixelRatio });
+    ctx.applySettings({ shadows: s.shadows, pixelRatio: s.pixelRatio, postFx: s.postFx });
     audio.setVolumes({ master: s.masterVolume, sfx: s.sfxVolume });
     game?.setCameraShake(s.cameraShake);
   };

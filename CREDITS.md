@@ -15,9 +15,10 @@ All files live in `apps/client/public/assets/models/`. Each pack's license file 
 | `weapons/bat.glb`, `axe.glb`, `street/hydrant.glb`, `street/trash-bags.glb` | Post-Apocalypse Pack | Quaternius | poly.pizza/bundle/Post-Apocolypse-Pack-jg0We8Clu0 |
 | `cars/` | Car Kit | Kenney | kenney.nl/assets/car-kit |
 | `buildings/`, `buildings-low/` | City Kit (Commercial) | Kenney | kenney.nl/assets/city-kit-commercial |
-| `street/dumpster.glb`, `light-curved.glb`, `construction-barrier.glb`, `construction-cone.glb` | City Kit (Roads) | Kenney | kenney.nl/assets/city-kit-roads |
+| `street/dumpster.glb`, `light-curved.glb`, `traffic-light.glb`, `road-sign-warning.glb`, `construction-barrier.glb`, `construction-cone.glb` | City Kit (Roads) | Kenney | kenney.nl/assets/city-kit-roads |
 | `crates/` | Survival Kit | Kenney | kenney.nl/assets/survival-kit |
 | `nature/` | City Kit (Suburban) | Kenney | kenney.nl/assets/city-kit-suburban |
+| `textures/ground/` (road, lot, sidewalk, plaza, alley: colour + normal + roughness, resized to 512 px) | Asphalt033, Asphalt031, PavingStones128, Tiles143, Concrete049 | ambientCG (Lennart Demes) | ambientcg.com (CC0 1.0) |
 
 Only the CC0 models of these bundles are used (models listed as CC-BY on poly.pizza were
 deliberately left out). Character files were optimised for the web: animations stripped from each
@@ -28,7 +29,7 @@ model and shared in one file, skin weights/joints stored as bytes — geometry i
 | Asset | Notes |
 |---|---|
 | Procedural fallbacks for every model (characters, buildings, cars, props, weapons) | `apps/client/src/render/*`, used when a model file is missing |
-| Ground/road/plaza textures, armor vest, fountain, benches | Generated in code |
+| Ground fallback textures, armor vest, fountain, benches, shield walls / domes, golden tracker | Generated in code |
 | Sound effects + ambient loop | Synthesised with WebAudio (`apps/client/src/audio/audio.ts`) |
 | Share image `og-image.png`, favicon | Rendered from the game / hand-written SVG |
 

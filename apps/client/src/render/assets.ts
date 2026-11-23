@@ -16,6 +16,8 @@ export type PropRole =
   | 'barrel'
   | 'dumpster'
   | 'lamp'
+  | 'trafficLight'
+  | 'sign'
   | 'barrier'
   | 'cone'
   | 'tree'
@@ -31,6 +33,8 @@ const PROP_FILES: Record<PropRole, string> = {
   barrel: 'models/crates/barrel.glb',
   dumpster: 'models/street/dumpster.glb',
   lamp: 'models/street/light-curved.glb',
+  trafficLight: 'models/street/traffic-light.glb',
+  sign: 'models/street/road-sign-warning.glb',
   barrier: 'models/street/construction-barrier.glb',
   cone: 'models/street/construction-cone.glb',
   tree: 'models/nature/tree-large.glb',

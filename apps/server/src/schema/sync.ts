@@ -1,5 +1,5 @@
 /** Mirrors simulation entities into the Colyseus schema (only changed fields are sent). */
-import { BARRIER_HP, RESPAWN_DELAY } from '@street-arena/shared';
+import { BARRIER_HP, DOME_HP, RESPAWN_DELAY } from '@street-arena/shared';
 import type { World } from '../sim/World.js';
 import { stealthLevel } from '../systems/hiding.js';
 import { isSlowed } from '../systems/movement.js';
@@ -42,10 +42,11 @@ export function syncState(world: World, state: ArenaState): void {
       s.x = w.x;
       s.z = w.z;
       s.alongX = w.alongX;
+      s.dome = w.dome;
       s.expiresAt = w.expiresAt;
       state.barriers.set(id, s);
     }
-    s.health = Math.round((w.hp / BARRIER_HP) * 100) / 100;
+    s.health = Math.round((w.hp / (w.dome ? DOME_HP : BARRIER_HP)) * 100) / 100;
   }
   for (const id of [...state.barriers.keys()]) if (!world.barriers.has(id)) state.barriers.delete(id);
 

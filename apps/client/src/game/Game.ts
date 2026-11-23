@@ -528,6 +528,7 @@ export class Game {
       sprint: s.sprint,
       crouch: s.crouch,
       barrier: s.barrier,
+      dome: s.dome,
       hunt: this.pendingHunt,
       track: this.pendingTrack,
       throw: s.throw,

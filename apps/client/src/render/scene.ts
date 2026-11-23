@@ -1,12 +1,50 @@
 /** Renderer, scene, lights and fog. Only the directional light casts shadows. */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { WORLD_HALF } from '@street-arena/shared';
 
 export interface GraphicsSettings {
   shadows: boolean;
   pixelRatio: number;
+  /** Bloom + vignette / colour grade (desktop default; off on phones for smoothness). */
+  postFx: boolean;
 }
+
+/** Vignette + gentle contrast / saturation lift, applied after tone mapping. */
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    vignette: { value: 0.32 },
+    saturation: { value: 1.08 },
+    contrast: { value: 1.05 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float vignette;
+    uniform float saturation;
+    uniform float contrast;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      vec3 col = mix(vec3(l), c.rgb, saturation);
+      col = (col - 0.5) * contrast + 0.5;
+      vec2 d = vUv - 0.5;
+      col *= 1.0 - vignette * smoothstep(0.35, 0.85, length(d * vec2(1.25, 1.0)));
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
+    }`,
+};
 
 export class SceneContext {
   readonly renderer: THREE.WebGLRenderer;
@@ -14,6 +52,9 @@ export class SceneContext {
   readonly camera: THREE.PerspectiveCamera;
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
+  private composer: EffectComposer | null = null;
+  /** Bloom pass (strength driven by the day / night cycle), when post effects are on. */
+  bloom: UnrealBloomPass | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -60,6 +101,7 @@ export class SceneContext {
   }
 
   applySettings(g: GraphicsSettings): void {
+    this.setPostFx(g.postFx);
     this.renderer.shadowMap.enabled = g.shadows;
     this.sun.castShadow = g.shadows;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, g.pixelRatio));
@@ -72,10 +114,31 @@ export class SceneContext {
     this.resize();
   }
 
+  private setPostFx(on: boolean): void {
+    if (on === (this.composer !== null)) return;
+    if (!on) {
+      this.composer?.dispose();
+      this.composer = null;
+      this.bloom = null;
+      return;
+    }
+    const composer = new EffectComposer(this.renderer);
+    composer.addPass(new RenderPass(this.scene, this.camera));
+    // Only really bright things bloom: lamps, lit windows, shields, the golden tracker, muzzle flashes.
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.55, 0.82);
+    composer.addPass(this.bloom);
+    composer.addPass(new OutputPass());
+    composer.addPass(new ShaderPass(GradeShader));
+    this.composer = composer;
+    this.resize();
+  }
+
   readonly resize = (): void => {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
     // Near-square landscape screens (tablets) get a slightly wider field of view.
     this.camera.fov = w / h < 1.4 ? 50 : 45;
@@ -88,7 +151,11 @@ export class SceneContext {
   readonly stats = { fps: 0, calls: 0, triangles: 0, cam: [0, 0, 0] as number[] };
 
   render(): void {
-    this.renderer.render(this.scene, this.camera);
+    // Count every pass of a frame in the stats (post effects render several times).
+    this.renderer.info.autoReset = false;
+    this.renderer.info.reset();
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
     if (import.meta.env.DEV) {
       this.frames += 1;
       const now = performance.now();

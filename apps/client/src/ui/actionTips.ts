@@ -66,7 +66,7 @@ const TIPS: Tip[] = [
   {
     id: 'barrier',
     action: 'barrier',
-    text: 'Shield wall',
+    text: 'Shield (hold: 360° dome)',
     when: (c) => c.enemyNear && c.barrierReady && c.stealth !== 3,
     learnAfter: 2,
   },

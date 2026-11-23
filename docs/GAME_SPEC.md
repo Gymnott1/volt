@@ -357,3 +357,59 @@ All of it is simulated by the server from inputs (`jump`, `roll` and `sprint` in
 ### 12.3 Presentation
 - Characters: 9 CC0 Quaternius "Ultimate Modular" street characters with layered animation (legs and upper body). The body faces the run direction and turns to the aim while attacking or standing with a gun.
 - Cars are 4.0 × 2.3 m (matching the CC0 car models). Fire hydrants and trash bags are low props that don't stop bullets.
+
+## 13. v1.2 additions ("Volt District")
+Requested after v1.1. Numbers live in `packages/shared/src/constants.ts` as before; everything below
+is decided by the server from intents in the `input` message (still the only gameplay message).
+
+### 13.1 Product
+- Name **Volt District** (codename `street-arena`). Landscape only on every screen.
+- Age gate: one international rating, **15+** (date of birth, checked by the server; only an
+  "age verified" flag is kept in the token).
+- Any controls: keyboard & mouse, gamepad (standard mapping) and touch (twin sticks + buttons).
+  One bindings table (`apps/client/src/input/bindings.ts`) drives the controls panel (H), the menu
+  list and the context key prompts.
+- UI is built from reusable components (`ui/components`): no native selects, checkboxes, ranges or
+  date inputs.
+
+### 13.2 New intents (`input` fields)
+| Field | Meaning |
+|---|---|
+| `crouch` (held) | Crouch-walk 3.2 m/s; sprint stands you up |
+| `barrier` + `dome` (press) | Shield wall (tap) or 360° dome (hold 350 ms) |
+| `hunt` | A player code to hunt (`-` stops) |
+| `track` | Player id to use a golden tracker on |
+
+### 13.3 Stealth and visibility
+- Hedges (walk-through): seen from 2.2 m when crouched / still, 5.5 m when walking upright; players
+  in the same hedge see each other. Crouched in the open: only seen within 15 m with line of sight.
+  Night shrinks the sneak / rustle ranges by up to 35 %.
+- Dumpsters: E climbs in (20 s max, 5 s cooldown, not right after attacking); E / jump / attack
+  climbs out; another player's E flushes you out; grenades reach inside.
+- Attacking, throwing, deploying a shield or getting hit reveals you for 1.5 s.
+- The server filters `players` per client (Colyseus StateView); a public `roster` carries names and
+  scores. Events that give away a position only go to clients that can see the actor.
+
+### 13.4 Shields
+- Wall: 2.6 × 0.35 × 1.25 m across your aim, 1.3 m ahead, 160 HP, 10 s. Dome: 1.9 m radius around
+  you, 220 HP, 7 s. One shared 14 s cooldown. They stop bullets and grenade blasts (shots fired from
+  inside ignore them); players and melee pass through.
+
+### 13.5 Targets
+- Every player has a private 5-character code. Hunting a code pings the target's position to the
+  hunter every 3 s (last known position while they hide in a dumpster), warns the target and pays
+  a +15 bounty on the kill.
+- Golden tracker: one pad, 60 s respawn, carry 1. Using it on any player shows them live for 30 s;
+  the client draws an A* route on the minimap and the ground.
+
+### 13.6 World and presentation
+- Shared day / night cycle (20-minute day from the wall clock; server syncs the time of day).
+- Realistic CC0 PBR ground (ambientCG), lit windows and street lamps at night, bloom + colour
+  grading (setting), traffic lights, zebra crossings, aerial zoomable minimap.
+- Rotatable / tiltable camera (right-drag, Z/X, PgUp/PgDn, touch drag, gamepad).
+
+### 13.7 Networking
+- Dropped connections keep the player's spot for 20 s (`allowReconnection`); the client reconnects
+  automatically. Heartbeat tolerance ~15 s.
+- Invite links (`?room=…`) join a friend's running match. A connection panel shows ping, jitter,
+  update rate, stalls and frame rate.

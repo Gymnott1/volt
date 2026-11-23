@@ -63,6 +63,8 @@ export const InputMessageSchema = z
     crouch: z.boolean().default(false),
     /** Press: deploy a shield wall in front of you. */
     barrier: z.boolean().default(false),
+    /** With `barrier`: a 360° dome around you instead of a wall (the key was held). */
+    dome: z.boolean().default(false),
     /** Set your hunt target by their player code ('-' clears it, '' = no change). */
     hunt: z
       .string()
@@ -101,6 +103,7 @@ export function neutralInput(seq: number, aim = 0): InputMessage {
     sprint: false,
     crouch: false,
     barrier: false,
+    dome: false,
     hunt: '',
     track: '',
     throw: false,

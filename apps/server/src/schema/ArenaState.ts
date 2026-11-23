@@ -195,6 +195,8 @@ export class BarrierState extends Schema {
   declare x: number;
   declare z: number;
   declare alongX: boolean;
+  /** 360° dome around (x, z) instead of a wall. */
+  declare dome: boolean;
   /** 0..1 of full strength. */
   declare health: number;
   /** Sim time when it fades. */
@@ -205,6 +207,7 @@ export class BarrierState extends Schema {
     this.x = 0;
     this.z = 0;
     this.alongX = true;
+    this.dome = false;
     this.health = 1;
     this.expiresAt = 0;
   }
@@ -213,6 +216,7 @@ defineTypes(BarrierState, {
   x: 'float32',
   z: 'float32',
   alongX: 'boolean',
+  dome: 'boolean',
   health: 'float32',
   expiresAt: 'float64',
 });

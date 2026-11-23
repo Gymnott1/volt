@@ -80,3 +80,8 @@ client boot errors) and make them pass.
 - v1.1 (see spec §12): jump / sprint / roll live in shared `mover.ts` (server + prediction);
   loadout = fists + melee + gun + grenades; grenades are server entities (landing + blast decided
   server-side). Characters share one animation file (`models/animations/humanoid.glb`).
+- v1.2 (see spec §13): extra intents `crouch`, `barrier`/`dome`, `hunt`, `track` (still inside the one
+  `input` message). `players` is filtered per client with a StateView — apply the tag with
+  `view()(ArenaState.prototype, 'players')` (`defineTypes` ignores `view: true`). Private server events
+  (`you`, `hunt`, `huntPing`) carry a `to` field and go to that client only. UI controls come from
+  `apps/client/src/ui/components` (no native select / checkbox / range / date inputs).

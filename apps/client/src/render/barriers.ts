@@ -3,7 +3,7 @@
  * They rise when deployed, flicker when hit, dim as they weaken and fade out at the end.
  */
 import * as THREE from 'three';
-import { BARRIER_HEIGHT, BARRIER_LENGTH, BARRIER_THICKNESS } from '@street-arena/shared';
+import { BARRIER_HEIGHT, BARRIER_LENGTH, BARRIER_THICKNESS, DOME_RADIUS } from '@street-arena/shared';
 import type { BarrierView, SchemaMap } from '../net/stateTypes';
 
 function energyTexture(): THREE.Texture {
@@ -66,6 +66,19 @@ export class BarrierRenderer {
   private readonly texture = energyTexture();
   private readonly geometry = new THREE.BoxGeometry(BARRIER_LENGTH, BARRIER_HEIGHT, BARRIER_THICKNESS);
   private readonly edgeGeometry = new THREE.EdgesGeometry(this.geometry);
+  /** 360° dome: a hemisphere with a bright rim on the ground. */
+  private readonly domeGeometry = new THREE.SphereGeometry(
+    DOME_RADIUS,
+    32,
+    14,
+    0,
+    Math.PI * 2,
+    0,
+    Math.PI / 2,
+  );
+  private readonly rimGeometry = new THREE.EdgesGeometry(
+    new THREE.CircleGeometry(DOME_RADIUS, 48).rotateX(-Math.PI / 2),
+  );
 
   /** `serverTime` = estimated current server sim time (seconds); `t` = wall clock (s). */
   update(barriers: SchemaMap<BarrierView>, serverTime: number, t: number, dt: number): void {
@@ -85,9 +98,16 @@ export class BarrierRenderer {
         });
         const edges = new THREE.LineBasicMaterial({ color: 0x7ff3ff, transparent: true, opacity: 0 });
         const group = new THREE.Group();
-        group.add(new THREE.Mesh(this.geometry, panel), new THREE.LineSegments(this.edgeGeometry, edges));
+        if (b.dome) {
+          group.add(
+            new THREE.Mesh(this.domeGeometry, panel),
+            new THREE.LineSegments(this.rimGeometry, edges),
+          );
+        } else {
+          group.add(new THREE.Mesh(this.geometry, panel), new THREE.LineSegments(this.edgeGeometry, edges));
+          group.rotation.y = b.alongX ? 0 : Math.PI / 2;
+        }
         group.position.set(b.x, 0, b.z);
-        group.rotation.y = b.alongX ? 0 : Math.PI / 2;
         this.group.add(group);
         w = { group, panel, edges, born: t, lastHealth: b.health, flash: 0 };
         this.walls.set(id, w);
@@ -101,9 +121,13 @@ export class BarrierRenderer {
       const fade = Math.max(0, Math.min(1, left / 1.5));
       const flicker = left < 1.5 ? 0.75 + 0.25 * Math.sin(t * 40) : 1;
       const strength = (0.35 + 0.65 * b.health) * fade * flicker;
-      w.group.scale.set(1, Math.max(0.01, rise), 1);
-      w.group.position.y = (BARRIER_HEIGHT / 2) * rise;
-      w.panel.opacity = Math.min(0.85, (0.5 * strength + w.flash * 2) * rise);
+      if (b.dome) {
+        w.group.scale.setScalar(Math.max(0.01, rise)); // grows out from you
+      } else {
+        w.group.scale.set(1, Math.max(0.01, rise), 1);
+        w.group.position.y = (BARRIER_HEIGHT / 2) * rise;
+      }
+      w.panel.opacity = Math.min(0.85, ((b.dome ? 0.32 : 0.5) * strength + w.flash * 2) * rise);
       w.panel.color.copy(BASE_TINT).lerp(FLASH_TINT, Math.min(1, w.flash * 6));
       w.edges.opacity = Math.min(1, 0.9 * strength + w.flash * 4);
       this.texture.offset.x = (t * 0.05) % 1; // slow shimmer

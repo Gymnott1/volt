@@ -10,6 +10,8 @@ export interface Settings {
   shadows: boolean;
   pixelRatio: number;
   cameraShake: boolean;
+  /** Bloom + colour grade. */
+  postFx: boolean;
 }
 
 const KEY = 'street-arena.settings';
@@ -19,7 +21,13 @@ const DEFAULTS: Settings = {
   shadows: true,
   pixelRatio: 1.5,
   cameraShake: true,
+  postFx: defaultPostFx(),
 };
+
+/** Post effects default on for mouse devices (desktops / laptops), off for phones and tablets. */
+function defaultPostFx(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches;
+}
 
 function clamp01(v: unknown, fallback: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
@@ -42,6 +50,7 @@ export function loadSettings(): Settings {
       shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULTS.shadows,
       pixelRatio: pr,
       cameraShake: typeof o.cameraShake === 'boolean' ? o.cameraShake : DEFAULTS.cameraShake,
+      postFx: typeof o.postFx === 'boolean' ? o.postFx : DEFAULTS.postFx,
     };
   } catch {
     return { ...DEFAULTS };
@@ -68,6 +77,7 @@ export class SettingsPanel {
   private readonly quality: Select<'1' | '1.5' | '2'>;
   private readonly shadows: Toggle;
   private readonly shake: Toggle;
+  private readonly postFx: Toggle;
   onChange: (s: Settings) => void = () => {};
   onClose: () => void = () => {};
 
@@ -114,6 +124,11 @@ export class SettingsPanel {
       label: 'Camera shake',
       onChange: update,
     });
+    this.postFx = Toggle.mount(byId('set-postfx'), {
+      checked: s.postFx,
+      label: 'Bloom & colour grading',
+      onChange: update,
+    });
     byId<HTMLButtonElement>('settings-close').addEventListener('click', () => this.close());
   }
 
@@ -124,6 +139,7 @@ export class SettingsPanel {
       shadows: this.shadows.checked,
       pixelRatio: Number(this.quality.value),
       cameraShake: this.shake.checked,
+      postFx: this.postFx.checked,
     };
     saveSettings(this.settings);
     this.onChange(this.settings);
@@ -143,6 +159,7 @@ export class SettingsPanel {
     this.shadows.checked = this.settings.shadows;
     this.quality.value = qualityKey(this.settings.pixelRatio);
     this.shake.checked = this.settings.cameraShake;
+    this.postFx.checked = this.settings.postFx;
   }
 
   open(): void {

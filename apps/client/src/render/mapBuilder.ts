@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BOX_PROPS,
+  CROSSINGS,
   DECOR,
   GROUND_ZONES,
   HEDGES,
@@ -134,7 +135,7 @@ export function buildMap(models: ModelLibrary): BuiltMap {
   const lampHeads = [...props.lampHeads];
   if (!props.handled.has('lamp')) {
     root.add(buildLamps());
-    for (const l of DECOR) {
+    for (const l of DECOR.filter((d) => d.kind === 'lamp')) {
       lampHeads.push(new THREE.Vector3(l.x + Math.cos(l.rot) * 0.6, 3.4, l.z + Math.sin(l.rot) * 0.6));
     }
   }
@@ -176,14 +177,77 @@ function buildHedges(): THREE.Group {
   return g;
 }
 
+const textureLoader = new THREE.TextureLoader();
+/** Colour multipliers for the photographed surfaces (darker fresh asphalt on the road, etc.). */
+const GROUND_TINT: Record<GroundKind, number> = {
+  road: 0x6d6f74,
+  lot: 0xb4b5b8,
+  sidewalk: 0xe6e6e6,
+  plaza: 0xf2f2f2,
+  alley: 0xa8a6a2,
+};
+const groundLoads: Promise<void>[] = [];
+
+/** Resolves when every ground texture has loaded (or failed and kept its fallback). */
+export function groundTexturesReady(): Promise<void> {
+  return Promise.all(groundLoads).then(() => undefined);
+}
+
+function loadGroundMap(url: string, apply: (t: THREE.Texture) => void): void {
+  groundLoads.push(
+    new Promise<void>((resolve) => {
+      textureLoader.load(
+        url,
+        (t) => {
+          apply(t);
+          resolve();
+        },
+        undefined,
+        () => resolve(), // keep the procedural map
+      );
+    }),
+  );
+}
+
+/**
+ * Loads colour / normal / roughness maps for a ground surface (public/assets/textures/ground) and
+ * swaps them into the material when ready. Missing files keep the procedural texture.
+ */
+function applyGroundPbr(mat: THREE.MeshStandardMaterial, kind: GroundKind, repeat = 1): void {
+  const base = `/assets/textures/ground/${kind}`;
+  const prep = (t: THREE.Texture, color: boolean): THREE.Texture => {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat, repeat);
+    t.anisotropy = 8;
+    if (color) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  loadGroundMap(`${base}_color.jpg`, (t) => {
+    mat.map = prep(t, true);
+    mat.color.set(GROUND_TINT[kind]);
+    mat.needsUpdate = true;
+  });
+  loadGroundMap(`${base}_normal.jpg`, (t) => {
+    mat.normalMap = prep(t, false);
+    mat.normalScale.set(0.9, 0.9);
+    mat.needsUpdate = true;
+  });
+  loadGroundMap(`${base}_rough.jpg`, (t) => {
+    mat.roughnessMap = prep(t, false);
+    mat.roughness = 1;
+    mat.needsUpdate = true;
+  });
+}
+
 function buildGround(): THREE.Group {
   const g = new THREE.Group();
   const concrete = tileTexture('#a9a59d', '#8f8b83', 2);
   concrete.repeat.set(WORLD_HALF, WORLD_HALF);
-  const base = new THREE.Mesh(
-    new THREE.PlaneGeometry(WORLD_HALF * 5, WORLD_HALF * 5),
-    new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.95 }),
-  );
+  const baseMat = new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.95 });
+  // Courtyards and everything outside the marked zones: the same paving stones as the sidewalks.
+  applyGroundPbr(baseMat, 'sidewalk', (WORLD_HALF * 5) / 2.4);
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF * 5, WORLD_HALF * 5), baseMat);
   base.rotation.x = -Math.PI / 2;
   base.receiveShadow = true;
   g.add(base);
@@ -195,6 +259,8 @@ function buildGround(): THREE.Group {
     lot: new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.92, color: 0xbfbfbf }),
     alley: new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.95, color: 0x9a948c }),
   };
+  // Realistic CC0 PBR surfaces (ambientCG) replace the procedural placeholders once loaded.
+  for (const kind of Object.keys(mats) as GroundKind[]) applyGroundPbr(mats[kind], kind);
   const heights: Record<GroundKind, number> = {
     road: 0.01,
     sidewalk: 0.04,
@@ -202,7 +268,8 @@ function buildGround(): THREE.Group {
     lot: 0.02,
     alley: 0.02,
   };
-  const scales: Record<GroundKind, number> = { road: 8, sidewalk: 2, plaza: 3, lot: 8, alley: 8 };
+  // Meters per texture repeat (matches the real-world size of the photographed surfaces).
+  const scales: Record<GroundKind, number> = { road: 5, sidewalk: 2.4, plaza: 5, lot: 5, alley: 3.5 };
   // The main street visually continues past the barriers into the fog.
   const extraZones: { kind: GroundKind; minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
   for (const [minX, maxX] of [
@@ -231,6 +298,10 @@ function buildGround(): THREE.Group {
   for (let x = -86; x <= 86; x += 4) lines.push(trs(x, 0.02, 0, 0, 2, 1, 0.18));
   for (const z of [-3.85, 3.85])
     for (let x = -87; x <= 87; x += 2) lines.push(trs(x, 0.02, z, 0, 2, 1, 0.12));
+  // Zebra crossings: stripes along the street, stacked across it.
+  for (const cx of CROSSINGS) {
+    for (let z = -3.3; z <= 3.31; z += 0.9) lines.push(trs(cx, 0.025, z, 0, 3, 1, 0.45));
+  }
   // Parking bays in the lot.
   for (const z of [12, 24])
     for (let x = -13.5; x <= 5.5; x += 2.5) lines.push(trs(x, 0.03, z, 0, 0.1, 1, 4.6));
@@ -465,7 +536,7 @@ function buildLamps(): THREE.Group {
   const g = new THREE.Group();
   const poles: THREE.Matrix4[] = [];
   const heads: THREE.Matrix4[] = [];
-  for (const l of DECOR) {
+  for (const l of DECOR.filter((d) => d.kind === 'lamp')) {
     poles.push(trs(l.x, 1.7, l.z, 0, 1, 1, 1));
     const hx = l.x + Math.cos(l.rot) * 0.6;
     const hz = l.z + Math.sin(l.rot) * 0.6;

@@ -24,7 +24,7 @@ export interface PadState {
   pause: boolean;
   /** R3: reset the camera view. */
   resetView: boolean;
-  /** D-pad down: deploy a shield wall. */
+  /** D-pad down held: shield (tap = wall, hold = 360° dome). */
   barrier: boolean;
   /** D-pad up: step the camera zoom (near → default → far). */
   zoomStep: boolean;
@@ -109,7 +109,7 @@ export class GamepadInput {
       crouch: pressed(10),
       pause: pressed(9),
       resetView: pressed(11),
-      barrier: pressed(13),
+      barrier: held(13),
       zoomStep: pressed(12),
       scoreboard: held(8),
       camYaw: (held(15) ? 1 : 0) - (held(14) ? 1 : 0),

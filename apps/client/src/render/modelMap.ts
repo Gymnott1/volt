@@ -252,7 +252,7 @@ export function buildModelProps(models: ModelLibrary): {
 
   const lamp = t('lamp');
   if (lamp) {
-    for (const l of DECOR) {
+    for (const l of DECOR.filter((d) => d.kind === 'lamp')) {
       const f = footprintForHeight(lamp, 4.2);
       const matrix = fitMatrix(lamp, { cx: l.x, cz: l.z, ...f, rotY: Math.PI / 2 - l.rot });
       placements.push({ template: lamp, matrix });
@@ -265,6 +265,19 @@ export function buildModelProps(models: ModelLibrary): {
       );
     }
     handled.add('lamp');
+  }
+
+  // Traffic lights + warning signs (decor, no collision).
+  const traffic = t('trafficLight');
+  const sign = t('sign');
+  for (const d of DECOR) {
+    const template = d.kind === 'trafficLight' ? traffic : d.kind === 'sign' ? sign : null;
+    if (!template) continue;
+    const f = footprintForHeight(template, d.kind === 'trafficLight' ? 3.6 : 2.3);
+    placements.push({
+      template,
+      matrix: fitMatrix(template, { cx: d.x, cz: d.z, ...f, rotY: Math.PI / 2 - d.rot }),
+    });
   }
 
   // Street ends: a row of construction barriers + cones (the collision block stays in map.ts).

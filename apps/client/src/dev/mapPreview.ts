@@ -8,7 +8,7 @@ import { CAMERA_DISTANCE, CAMERA_PITCH_DEG } from '@street-arena/shared';
 import { loadAssets } from '../render/assets';
 import { updateCutaway } from '../render/cutaway';
 import { DayNightLighting } from '../render/dayNight';
-import { buildMap } from '../render/mapBuilder';
+import { buildMap, groundTexturesReady } from '../render/mapBuilder';
 import { SceneContext } from '../render/scene';
 
 const DEFAULT_POINTS: [number, number][] = [
@@ -30,10 +30,11 @@ export async function mapPreview(): Promise<void> {
   const canvas = document.createElement('canvas');
   document.body.appendChild(canvas);
   const ctx = new SceneContext(canvas);
-  ctx.applySettings({ shadows: true, pixelRatio: 1 });
+  ctx.applySettings({ shadows: true, pixelRatio: 1, postFx: false });
   const models = await loadAssets(() => undefined);
   const built = buildMap(models);
   ctx.scene.add(built.group);
+  await groundTexturesReady();
   const lighting = new DayNightLighting(ctx, built.group, built.lampHeads);
   const times = (new URLSearchParams(location.search).get('times') ?? '')
     .split(',')

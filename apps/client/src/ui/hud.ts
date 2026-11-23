@@ -227,7 +227,7 @@ export class Hud {
 
   /** Shield wall cooldown under the weapon panel. */
   setBarrier(cooldown: number, alive: boolean): void {
-    const text = !alive ? '' : cooldown > 0 ? `Shield wall ${cooldown}s` : 'Shield wall ready';
+    const text = !alive ? '' : cooldown > 0 ? `Shield ${cooldown}s` : 'Shield ready · hold for 360°';
     if (this.barrierStatus.textContent === text) return;
     this.barrierStatus.textContent = text;
     this.barrierStatus.classList.toggle('ready', cooldown === 0);

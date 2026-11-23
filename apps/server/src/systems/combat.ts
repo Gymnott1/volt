@@ -31,7 +31,7 @@ import {
 } from '@street-arena/shared';
 import type { GameEvent } from '../sim/events.js';
 import type { SimBarrier, SimGrenade, SimPlayer } from '../sim/types.js';
-import { barrierHit, damageBarrier } from './barriers.js';
+import { barrierHit, damageBarrier, distToShield } from './barriers.js';
 import { addPoints, computeDeathDrop, type CoinDrop } from './coins.js';
 import { exitDumpster, reveal } from './hiding.js';
 import { onHuntKill } from './hunting.js';
@@ -389,9 +389,7 @@ export function updateGrenades(world: GrenadeWorld, now: number): void {
     const owner = world.players.get(g.ownerId);
     // Walls in the blast take damage.
     for (const w of world.barriers.values()) {
-      const cx = Math.max(w.box.minX, Math.min(at.x, w.box.maxX));
-      const cz = Math.max(w.box.minZ, Math.min(at.z, w.box.maxZ));
-      if (Math.hypot(at.x - cx, at.z - cz) <= def.radius) damageBarrier(world.barriers, w.id, def.damage);
+      if (distToShield(w, at) <= def.radius) damageBarrier(world.barriers, w.id, def.damage);
     }
     for (const target of [...world.players.values()]) {
       if (!canBeHit(target, now, true)) continue;

@@ -106,6 +106,8 @@ export interface BarrierView {
   x: number;
   z: number;
   alongX: boolean;
+  /** 360° dome around (x, z) instead of a wall. */
+  dome: boolean;
   /** 0..1 of full strength. */
   health: number;
   /** Server sim time when it fades. */

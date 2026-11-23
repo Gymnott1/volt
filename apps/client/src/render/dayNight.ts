@@ -180,12 +180,18 @@ export class DayNightLighting {
     renderer.toneMappingExposure = 1.05;
 
     // Night lights.
-    this.poolMat.opacity = 0.8 * night;
+    this.poolMat.opacity = 0.62 * night;
     this.headMat.opacity = 0.95 * night;
     this.heads.visible = night > 0.02;
     this.pools.visible = night > 0.02;
     for (const mat of this.windowMats) mat.emissiveIntensity = 1.15 * night;
     this.torch.intensity = 7 * night;
+    // Bloom (if post effects are on): subtle by day, lamps / windows / neon glow at night.
+    const bloom = this.ctx.bloom;
+    if (bloom) {
+      bloom.strength = 0.22 + 0.45 * night;
+      bloom.threshold = 0.86 - 0.08 * night; // only lamp heads / windows, not the ground pools
+    }
     this.torch.position.set(x, 2.6, z);
   }
 }

@@ -171,6 +171,9 @@ export interface SimBarrier {
   x: number;
   z: number;
   alongX: boolean;
+  /** 360° dome (circle of DOME_RADIUS around x, z) instead of a wall. */
+  dome: boolean;
+  /** Footprint (the dome's bounding square for domes). */
   box: Aabb;
   hp: number;
   expiresAt: number;

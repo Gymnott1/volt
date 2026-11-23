@@ -2,6 +2,7 @@
  * Input from every device → one intent snapshot. Keyboard + mouse, gamepad and touch can be
  * mixed; whichever was used last drives HUD hints. Produces intents only — never positions.
  */
+import { DOME_HOLD_MS } from '@street-arena/shared';
 import { GamepadInput } from './gamepad';
 import { TouchControls, type TouchAction } from './touch';
 
@@ -18,8 +19,9 @@ export interface InputSnapshot {
   roll: boolean;
   sprint: boolean;
   crouch: boolean;
-  /** Press: deploy a shield wall. */
+  /** Press: deploy a shield (wall, or a 360° dome when `dome`). */
   barrier: boolean;
+  dome: boolean;
   throw: boolean;
   drop: boolean;
   /** 0 = none, 1 fists, 2 melee, 3 gun, 4 next. */
@@ -125,6 +127,7 @@ export class InputController {
   private touchAction(a: TouchAction, down: boolean): void {
     if (down) this.touchHeld.add(a);
     else this.touchHeld.delete(a);
+    if (!down && a === 'barrier') this.shieldUp();
     if (!down || !this.enabled) {
       if (a === 'scores') this.onScoreboard(down);
       return;
@@ -136,7 +139,7 @@ export class InputController {
     else if (a === 'reload') this.latched.add('reload');
     else if (a === 'swap') this.slotLatched = 4;
     else if (a === 'crouch') this.crouchToggle = !this.crouchToggle;
-    else if (a === 'barrier') this.latched.add('barrier');
+    else if (a === 'barrier') this.shieldDown();
     else if (a === 'pause') this.onEscape();
     else if (a === 'scores') this.onScoreboard(true);
   }
@@ -176,7 +179,7 @@ export class InputController {
     if (e.code === 'KeyC') this.crouchToggle = !this.crouchToggle;
     if (e.code === 'KeyF') this.latched.add('throw');
     if (e.code === 'KeyG') this.latched.add('drop');
-    if (e.code === 'KeyB') this.latched.add('barrier');
+    if (e.code === 'KeyB') this.shieldDown();
     if (e.code === 'Digit1') this.slotLatched = 1;
     if (e.code === 'Digit2') this.slotLatched = 2;
     if (e.code === 'Digit3') this.slotLatched = 3;
@@ -184,7 +187,33 @@ export class InputController {
     if (e.code === 'Home') this.resetView = true;
   };
 
+  /** Shield key: a tap deploys a wall (on release), holding DOME_HOLD_MS deploys a 360° dome. */
+  private shieldAt: number | null = null;
+  private shieldDome = false;
+  private padShield = false;
+
+  private shieldDown(): void {
+    if (this.shieldAt === null) this.shieldAt = performance.now();
+  }
+
+  private shieldUp(): void {
+    if (this.shieldAt !== null && this.enabled) this.latched.add('barrier'); // tap → wall
+    this.shieldAt = null;
+  }
+
+  /** Fires the dome as soon as the key has been held long enough. */
+  private checkShieldHold(): void {
+    if (this.shieldAt !== null && performance.now() - this.shieldAt >= DOME_HOLD_MS) {
+      this.shieldAt = null;
+      if (this.enabled) {
+        this.latched.add('barrier');
+        this.shieldDome = true;
+      }
+    }
+  }
+
   private handleKeyUp = (e: KeyboardEvent): void => {
+    if (e.code === 'KeyB') this.shieldUp();
     if (e.code === 'Tab') {
       e.preventDefault();
       this.onScoreboard(false);
@@ -300,6 +329,7 @@ export class InputController {
 
   /** Samples the current intent from every device (consuming latched taps). */
   sample(): InputSnapshot {
+    this.checkShieldHold();
     const enabled = this.enabled;
     const pad = this.pad.poll();
     this.lastPad = pad.connected ? pad : null;
@@ -321,7 +351,9 @@ export class InputController {
       if (pad.swap) this.slotLatched = 4;
       if (pad.crouch) this.crouchToggle = !this.crouchToggle;
       if (pad.resetView) this.resetView = true;
-      if (pad.barrier) this.latched.add('barrier');
+      if (pad.barrier && !this.padShield) this.shieldDown();
+      if (!pad.barrier && this.padShield) this.shieldUp();
+      this.padShield = pad.barrier;
       if (pad.zoomStep) this.zoomStepPending = true;
       if (pad.scoreboard !== this.padScoreboard) this.onScoreboard(pad.scoreboard);
       this.padScoreboard = pad.scoreboard;
@@ -363,6 +395,7 @@ export class InputController {
           touch.sprint),
       crouch: enabled && this.crouchToggle,
       barrier: enabled && this.latched.has('barrier'),
+      dome: enabled && this.latched.has('barrier') && this.shieldDome,
       throw: enabled && this.latched.has('throw'),
       drop: enabled && this.latched.has('drop'),
       slot: enabled ? this.slotLatched : 0,
@@ -372,6 +405,7 @@ export class InputController {
       device: this.device,
     };
     this.latched.clear();
+    this.shieldDome = false;
     this.slotLatched = 0;
     if (snap.sprint && this.crouchToggle) this.crouchToggle = false; // sprinting stands you up
     return snap;

@@ -1,4 +1,11 @@
-import { BARRIER_COOLDOWN, BARRIER_DURATION, BARRIER_HP, WEAPONS, slotOf } from '@street-arena/shared';
+import {
+  BARRIER_COOLDOWN,
+  BARRIER_DURATION,
+  BARRIER_HP,
+  DOME_HP,
+  WEAPONS,
+  slotOf,
+} from '@street-arena/shared';
 import { describe, expect, it } from 'vitest';
 import { World } from '../sim/World.js';
 import type { SimPlayer } from '../sim/types.js';
@@ -92,5 +99,38 @@ describe('shield walls', () => {
     b.alive = true;
     deployBarrier(w, b, w.time);
     expect(b.revealUntil).toBeGreaterThan(w.time);
+  });
+
+  it('a 360° dome blocks shots from every side, but you can shoot out of it', () => {
+    const { w, a, b } = setup();
+    const dome = deployBarrier(w, b, w.time, true);
+    expect(dome?.dome).toBe(true);
+    arm(a);
+    // From the west…
+    tryAttack(w, a, w.time);
+    expect(b.hp).toBe(100);
+    // …and from the north.
+    a.pos = { x: b.pos.x, z: b.pos.z - 6 };
+    a.aim = Math.PI / 2;
+    a.weapon.mag = 12;
+    tryAttack(w, a, w.time + 1);
+    expect(b.hp).toBe(100);
+    expect(dome?.hp).toBeLessThan(DOME_HP);
+    // B shoots out of the dome and hits A.
+    arm(b);
+    b.aim = -Math.PI / 2;
+    tryAttack(w, b, w.time + 2);
+    expect(a.hp).toBeLessThan(100);
+  });
+
+  it('a dome keeps grenade blasts out', () => {
+    const { w, a, b } = setup();
+    deployBarrier(w, b, w.time, true);
+    a.grenades = 1;
+    expect(throwGrenade(w, a, 3.5, w.time)).toBe(true);
+    const def = WEAPONS.grenade;
+    if (def.kind !== 'throwable') throw new Error('grenade');
+    updateGrenades(w, w.time + def.fuse + 0.01);
+    expect(b.hp).toBe(100);
   });
 });

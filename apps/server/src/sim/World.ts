@@ -243,7 +243,7 @@ export class World {
         }
         const barrierPressed = input.barrier && !p.prevBarrier;
         p.prevBarrier = input.barrier;
-        if (barrierPressed) deployBarrier(this, p, now);
+        if (barrierPressed) deployBarrier(this, p, now, input.dome);
         const throwPressed = input.throw && !p.prevThrow;
         const dropPressed = input.drop && !p.prevDrop;
         p.prevThrow = input.throw;
