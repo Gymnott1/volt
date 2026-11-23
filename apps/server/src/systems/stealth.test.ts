@@ -19,8 +19,12 @@ import { throwGrenade, tryAttack, updateGrenades } from './combat.js';
 import { Stealth, stealthLevel, updateHiding, useDumpster } from './hiding.js';
 import { canSee, computeVisibility } from './visibility.js';
 
-function setup(): { w: World; a: SimPlayer; b: SimPlayer } {
-  const w = new World({ rand: () => 0.5 });
+/** Wall-clock times (ms) for noon and midnight in the shared day cycle (see shared/dayNight.ts). */
+const NOON_MS = 240_000;
+const MIDNIGHT_MS = 840_000;
+
+function setup(clockMs = NOON_MS): { w: World; a: SimPlayer; b: SimPlayer } {
+  const w = new World({ rand: () => 0.5, clock: () => clockMs });
   const a = w.addPlayer({ id: 'a', accountId: null, name: 'Seeker', isBot: false });
   const b = w.addPlayer({ id: 'b', accountId: null, name: 'Hider', isBot: false });
   a.protectedUntil = 0;
@@ -136,6 +140,26 @@ describe('visibility: crouching in the open (off the radar)', () => {
   });
 });
 
+describe('visibility: night', () => {
+  it('the world clock drives the shared time of day', () => {
+    expect(setup(NOON_MS).w.dayTime).toBeCloseTo(0.5);
+    expect(setup(MIDNIGHT_MS).w.dayTime).toBeCloseTo(0);
+  });
+  it('sneaking players are noticed from closer at night', () => {
+    for (const [clock, seen] of [
+      [NOON_MS, true],
+      [MIDNIGHT_MS, false],
+    ] as const) {
+      const { w, a, b } = setup(clock);
+      a.pos = { x: -12, z: 0 };
+      b.pos = { x: 0, z: 0 }; // 12 m down the open street
+      b.crouching = true;
+      w.step();
+      expect(w.canSee('a', 'b'), `clock ${clock}`).toBe(seen);
+    }
+  });
+});
+
 describe('dumpsters', () => {
   it('E next to a dumpster climbs in: hidden, frozen, safe from bullets and blades', () => {
     const { w, a, b } = setup();
@@ -215,7 +239,7 @@ describe('dumpsters', () => {
 
 describe('bots and hiding', () => {
   it('bots ignore a player hidden in a hedge but attack them once revealed', () => {
-    const w = new World({ rand: () => 0.5 });
+    const w = new World({ rand: () => 0.5, clock: () => NOON_MS });
     const bot = w.addPlayer({ id: 'bot', accountId: null, name: '[BOT] T', isBot: true });
     const h = w.addPlayer({ id: 'h', accountId: null, name: 'Hider', isBot: false });
     bot.protectedUntil = 0;

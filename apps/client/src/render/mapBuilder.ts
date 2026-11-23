@@ -113,7 +113,13 @@ function trs(x: number, y: number, z: number, rotY = 0, sx = 1, sy = 1, sz = 1):
   return tmpObj.matrix.clone();
 }
 
-export function buildMap(models: ModelLibrary): THREE.Group {
+export interface BuiltMap {
+  group: THREE.Group;
+  /** Street-lamp head positions (lit at night). */
+  lampHeads: THREE.Vector3[];
+}
+
+export function buildMap(models: ModelLibrary): BuiltMap {
   const root = new THREE.Group();
   root.name = 'map';
   root.add(buildGround());
@@ -125,9 +131,15 @@ export function buildMap(models: ModelLibrary): THREE.Group {
   root.add(models.cars.length > 0 ? buildModelCars(models) : buildCars());
   root.add(buildSmallProps(props.handled));
   root.add(buildRoundProps(props.handled));
-  if (!props.handled.has('lamp')) root.add(buildLamps());
+  const lampHeads = [...props.lampHeads];
+  if (!props.handled.has('lamp')) {
+    root.add(buildLamps());
+    for (const l of DECOR) {
+      lampHeads.push(new THREE.Vector3(l.x + Math.cos(l.rot) * 0.6, 3.4, l.z + Math.sin(l.rot) * 0.6));
+    }
+  }
   root.add(buildHedges());
-  return root;
+  return { group: root, lampHeads };
 }
 
 /** Hedges (hide spots): dense clumps of leafy blobs on a low planter box (2 draw calls). */

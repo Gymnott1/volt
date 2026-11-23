@@ -11,6 +11,8 @@ import {
   TICK_DT,
   distSq,
   isPositionFree,
+  nightRangeScale,
+  timeOfDay,
   prepareCollision,
   prepareNavGrid,
   type InputMessage,
@@ -48,6 +50,8 @@ import type { SimCoin, SimGrenade, SimItem, SimPlayer } from './types.js';
 
 export interface WorldOptions {
   rand?: () => number;
+  /** Wall clock in ms (the shared day / night cycle); injectable for tests. */
+  clock?: () => number;
 }
 
 export interface NewPlayer {
@@ -69,11 +73,16 @@ export class World {
   /** Events produced during the last step(); drained by the room. */
   events: GameEvent[] = [];
   readonly rand: () => number;
+  private readonly clock: () => number;
+  /** Shared time of day (0..1), see shared/dayNight.ts. */
+  dayTime = 0.5;
   readonly coinSystem = new CoinSystem();
   private idSeq = 0;
 
   constructor(opts: WorldOptions = {}) {
     this.rand = opts.rand ?? Math.random;
+    this.clock = opts.clock ?? Date.now;
+    this.dayTime = timeOfDay(this.clock());
   }
 
   /** Spawns pads and initial coins. Call once when the room starts. */
@@ -181,6 +190,7 @@ export class World {
   step(): void {
     this.time += TICK_DT;
     const now = this.time;
+    this.dayTime = timeOfDay(this.clock());
     for (const p of this.players.values()) {
       if (respawnIfReady(this, p, now)) p.inputQueue = [];
       updateReload(p, now);
@@ -243,7 +253,12 @@ export class World {
     updateItems(this);
     updateGrenades(this, now);
     updateHiding(this, now);
-    this.visibility = computeVisibility(this.players.values(), now, this.visibility);
+    this.visibility = computeVisibility(
+      this.players.values(),
+      now,
+      this.visibility,
+      nightRangeScale(this.dayTime),
+    );
   }
 
   /** Whether `viewerId` could see `targetId` after the last step. */

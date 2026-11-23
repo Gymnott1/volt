@@ -118,4 +118,6 @@ export interface ArenaStateView {
   items: SchemaMap<ItemView>;
   grenades: SchemaMap<GrenadeView>;
   time: number;
+  /** Shared time of day, 0..1 (0 = midnight, 0.5 = noon). */
+  dayTime: number;
 }

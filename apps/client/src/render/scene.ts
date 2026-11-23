@@ -13,6 +13,7 @@ export class SceneContext {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly sun: THREE.DirectionalLight;
+  readonly hemi: THREE.HemisphereLight;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -34,8 +35,8 @@ export class SceneContext {
     this.scene.environmentIntensity = 0.45;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xdfefff, 0x4a4036, 0.9);
-    this.scene.add(hemi);
+    this.hemi = new THREE.HemisphereLight(0xdfefff, 0x4a4036, 0.9);
+    this.scene.add(this.hemi);
 
     this.sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
     this.sun.position.set(-30, 55, -20);

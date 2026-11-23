@@ -11,6 +11,8 @@ const q = (v: number): number => Math.round(v * 100) / 100;
 export function syncState(world: World, state: ArenaState): void {
   const now = world.time;
   state.time = now;
+  // ~0.6 s steps of the 20-minute day: smooth enough for lighting, few patches.
+  state.dayTime = Math.round(world.dayTime * 2000) / 2000;
   for (const [id, g] of world.grenades) {
     if (state.grenades.has(id)) continue;
     const s = new GrenadeState();

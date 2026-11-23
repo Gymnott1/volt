@@ -1,5 +1,13 @@
 /** In-game HUD: HP/armor, weapon + ammo, points, kill feed, live top-5, ping, scoreboard. */
-import { MAX_ARMOR, MAX_HP, WEAPONS, isWeaponId, type KillEvent } from '@street-arena/shared';
+import {
+  MAX_ARMOR,
+  MAX_HP,
+  WEAPONS,
+  clockLabel,
+  isWeaponId,
+  nightAmount,
+  type KillEvent,
+} from '@street-arena/shared';
 import { StealthLevel, type PlayerView, type ScoreRow } from '../net/stateTypes';
 import { byId, clear, el, show } from './dom';
 
@@ -36,6 +44,8 @@ export class Hud {
   private scoreboardVisible = false;
   private readonly stealthBadge = byId<HTMLDivElement>('stealth-badge');
   private lastStealthKey = '';
+  private readonly clock = byId<HTMLDivElement>('clock');
+  private lastClock = '';
 
   setVisible(v: boolean): void {
     show(this.root, v);
@@ -134,6 +144,16 @@ export class Hud {
       ]);
       this.scoreboardBody.appendChild(row);
     });
+  }
+
+  /** In-game time of day (shared by everyone), with a sun / moon mark. */
+  setClock(dayTime: number): void {
+    const label = clockLabel(dayTime);
+    if (label === this.lastClock) return;
+    this.lastClock = label;
+    const night = nightAmount(dayTime) > 0.5;
+    this.clock.textContent = `${night ? '☾' : '☀'} ${label}`;
+    this.clock.classList.toggle('night', night);
   }
 
   /** "Hidden" / "Sneaking" / "In a dumpster" badge (what the server says about you). */

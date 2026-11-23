@@ -1,12 +1,13 @@
 /**
  * Dev-only map QA: renders the real map with the in-game camera at several player positions
  * (grid of viewports in one frame) so occlusion/cutaway glitches are easy to spot.
- * /asset-preview.html?mode=map[&points=x,z;x,z...]
+ * /asset-preview.html?mode=map[&points=x,z;x,z...][&times=0.5,0.8,0 (time of day per viewport)]
  */
 import * as THREE from 'three';
 import { CAMERA_DISTANCE, CAMERA_PITCH_DEG } from '@street-arena/shared';
 import { loadAssets } from '../render/assets';
 import { updateCutaway } from '../render/cutaway';
+import { DayNightLighting } from '../render/dayNight';
 import { buildMap } from '../render/mapBuilder';
 import { SceneContext } from '../render/scene';
 
@@ -31,7 +32,13 @@ export async function mapPreview(): Promise<void> {
   const ctx = new SceneContext(canvas);
   ctx.applySettings({ shadows: true, pixelRatio: 1 });
   const models = await loadAssets(() => undefined);
-  ctx.scene.add(buildMap(models));
+  const built = buildMap(models);
+  ctx.scene.add(built.group);
+  const lighting = new DayNightLighting(ctx, built.group, built.lampHeads);
+  const times = (new URLSearchParams(location.search).get('times') ?? '')
+    .split(',')
+    .filter((v) => v !== '')
+    .map(Number);
   const marker = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.45, 1.1, 4, 12),
     new THREE.MeshStandardMaterial({ color: 0x3d8bff, emissive: 0x112244 }),
@@ -59,6 +66,7 @@ export async function mapPreview(): Promise<void> {
     const cx = (i % cols) * vw;
     const cy = H - (Math.floor(i / cols) + 1) * vh;
     marker.position.set(x, 1, z);
+    lighting.update(times[i % Math.max(1, times.length)] ?? 0.5, x, z);
     const horiz = Math.cos(pitch) * CAMERA_DISTANCE;
     ctx.camera.position.set(
       x + Math.sin(yaw) * horiz,

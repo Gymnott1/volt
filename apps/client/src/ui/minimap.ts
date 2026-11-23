@@ -33,6 +33,7 @@ export class Minimap {
   private large = false;
   private smallZoom = 2;
   private largeZoom = 0;
+  private night = 0;
 
   constructor() {
     const ctx = this.canvas.getContext('2d');
@@ -65,6 +66,11 @@ export class Minimap {
       else if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.zoom(-1);
     });
     this.fitResolution();
+  }
+
+  /** 0 day … 1 night: the map image darkens at night like the street. */
+  setNight(n: number): void {
+    this.night = n;
   }
 
   /** Uses the aerial image of the district (north up, covering the whole world square). */
@@ -185,7 +191,7 @@ export class Minimap {
     g.drawImage(this.base, -(cx + WORLD_HALF) * this.basePx, -(cz + WORLD_HALF) * this.basePx);
     g.restore();
     // Slight tint so the markers pop over the photo-like image.
-    g.fillStyle = 'rgba(6, 14, 26, 0.18)';
+    g.fillStyle = `rgba(6, 14, 30, ${(0.18 + 0.42 * this.night).toFixed(3)})`;
     g.fillRect(0, 0, size, size);
 
     const c = Math.cos(rot);

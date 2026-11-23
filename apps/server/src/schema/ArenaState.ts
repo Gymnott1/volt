@@ -243,6 +243,8 @@ export class ArenaState extends Schema {
   declare grenades: MapSchema<GrenadeState>;
   /** Simulation time (seconds) — lets clients place grenades along their arc. */
   declare time: number;
+  /** Shared time of day, 0..1 (day / night lighting). */
+  declare dayTime: number;
 
   constructor() {
     super();
@@ -252,6 +254,7 @@ export class ArenaState extends Schema {
     this.items = new MapSchema<ItemState>();
     this.grenades = new MapSchema<GrenadeState>();
     this.time = 0;
+    this.dayTime = 0.5;
   }
 }
 defineTypes(ArenaState, {
@@ -261,6 +264,7 @@ defineTypes(ArenaState, {
   items: { map: ItemState },
   grenades: { map: GrenadeState },
   time: 'float64',
+  dayTime: 'float32',
 });
 // Per-client filtering of `players` (StateView). Note: `defineTypes` ignores a `view: true` key,
 // so the tag must be applied with the decorator function. Covered by schema/view.test.ts.

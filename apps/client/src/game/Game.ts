@@ -48,6 +48,7 @@ import { moverFromView, StealthLevel, type PlayerView, type ScoreRow } from '../
 import type { ModelLibrary } from '../render/assets';
 import { cameraRelative, FollowCamera } from '../render/camera';
 import { CharacterView } from '../render/character';
+import type { DayNightLighting } from '../render/dayNight';
 import { CoinRenderer } from '../render/coins';
 import { updateCutaway } from '../render/cutaway';
 import { Effects } from '../render/effects';
@@ -106,6 +107,7 @@ export class Game {
   private device: InputDevice = 'kbm';
   private readonly minimap = new Minimap();
   private readonly tips = new ActionTips();
+  private lighting: DayNightLighting | null = null;
   private startedAt = 0;
   private prevSprint = false;
   private prevCrouch = false;
@@ -170,6 +172,11 @@ export class Game {
   /** Aerial image of the district for the minimap (rendered once from the 3D scene). */
   setMapImage(image: HTMLCanvasElement): void {
     this.minimap.setAerial(image);
+  }
+
+  /** Day / night lighting, driven by the server's time of day. */
+  setLighting(lighting: DayNightLighting): void {
+    this.lighting = lighting;
   }
 
   /** The controls panel was opened (retires the "All controls" prompt). */
@@ -665,6 +672,11 @@ export class Game {
       const p = state.players.get(id);
       if (p) dots.push({ x: r.lastX, z: r.lastZ, isBot: p.isBot, alive: p.alive });
     }
+    // Shared time of day from the server (also drives stealth ranges there).
+    const dayTime = state.dayTime;
+    this.lighting?.update(dayTime, this.localRender.x, this.localRender.z);
+    this.hud.setClock(dayTime);
+    this.minimap.setNight(this.lighting?.night ?? 0);
     this.minimap.draw(this.localRender.x, this.localRender.z, this.cameraRig.yaw, this.aim, dots);
     this.hud.updatePlayers(all, this.localId);
     this.hud.setPing(this.pingMs);

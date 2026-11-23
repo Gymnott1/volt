@@ -3,12 +3,13 @@ import './styles.css';
 import { AudioEngine } from './audio/audio';
 import { Game } from './game/Game';
 import { InputController } from './input/input';
-import { GuestErrorCode } from '@street-arena/shared';
+import { GuestErrorCode, timeOfDay } from '@street-arena/shared';
 import { ApiError, loginGuest } from './net/api';
 import { AgeGate } from './ui/ageGate';
 import { ControlsPanel, renderControls } from './ui/controlsPanel';
 import { joinArena } from './net/connection';
 import { loadAssets } from './render/assets';
+import { DayNightLighting } from './render/dayNight';
 import { buildMap } from './render/mapBuilder';
 import { renderMapSnapshot } from './render/mapSnapshot';
 import { SceneContext } from './render/scene';
@@ -49,7 +50,10 @@ async function boot(): Promise<void> {
     loading.setProgress(0.05 + f * 0.8, `Loading assets… ${Math.round(f * 100)}%`),
   );
   loading.setProgress(0.9, 'Building the block…');
-  ctx.scene.add(buildMap(models));
+  const map = buildMap(models);
+  ctx.scene.add(map.group);
+  const lighting = new DayNightLighting(ctx, map.group, map.lampHeads);
+  lighting.update(0.5, 0, 0); // the aerial minimap image is always taken at noon
   // Aerial photo of the district for the minimap (only the map is in the scene right now).
   const aerial = renderMapSnapshot(ctx);
   ctx.camera.position.set(0, 40, 40);
@@ -148,6 +152,8 @@ async function boot(): Promise<void> {
     menuAngle += 0.0015;
     ctx.camera.position.set(Math.cos(menuAngle) * 48, 34, Math.sin(menuAngle) * 48);
     ctx.camera.lookAt(0, 0, 0);
+    // The menu shows the district at the current (shared) time of day.
+    lighting.update(timeOfDay(Date.now()), 0, 0);
     ctx.render();
     menuRaf = requestAnimationFrame(menuLoop);
   };
@@ -199,6 +205,7 @@ async function boot(): Promise<void> {
         });
         game.setCameraShake(settingsPanel.current.cameraShake);
         game.setMapImage(aerial);
+        game.setLighting(lighting);
         game.start();
         applyDevice(input.device);
       } catch (err) {

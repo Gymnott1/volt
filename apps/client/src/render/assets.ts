@@ -403,6 +403,16 @@ export async function loadAssets(onProgress: (fraction: number) => void): Promis
     prepare(g.scene);
     return g.scene;
   };
+  /** Building models share the city colour atlas; tag it so night lighting can light windows. */
+  const building = (path: string): THREE.Object3D | null => {
+    const s = scene(path);
+    s?.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const mats: THREE.Material[] = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) m.userData.buildingAtlas = true;
+    });
+    return s;
+  };
 
   const characters: CharacterAsset[] = [];
   const animGltf = loaded.get(animationFile);
@@ -443,8 +453,8 @@ export async function loadAssets(onProgress: (fraction: number) => void): Promis
   return {
     characters,
     cars: carFiles.map(scene).filter((s): s is THREE.Object3D => s !== null),
-    buildings: buildingFiles.map(scene).filter((s): s is THREE.Object3D => s !== null),
-    buildingsLow: buildingLowFiles.map(scene).filter((s): s is THREE.Object3D => s !== null),
+    buildings: buildingFiles.map(building).filter((s): s is THREE.Object3D => s !== null),
+    buildingsLow: buildingLowFiles.map(building).filter((s): s is THREE.Object3D => s !== null),
     prop: (role) => props.get(role) ?? null,
     weapon: (id) => weapons.get(id)?.clone() ?? null,
     loadedCount: loaded.size,

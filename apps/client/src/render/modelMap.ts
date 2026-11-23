@@ -190,9 +190,15 @@ function footprintForHeight(t: THREE.Object3D, height: number): { w: number; d: 
  * barriers that close the street. Returns the roles that were rendered from models so the
  * procedural builder can skip them.
  */
-export function buildModelProps(models: ModelLibrary): { group: THREE.Group; handled: Set<string> } {
+export function buildModelProps(models: ModelLibrary): {
+  group: THREE.Group;
+  handled: Set<string>;
+  /** World positions of the street-lamp heads (night lighting). */
+  lampHeads: THREE.Vector3[];
+} {
   const placements: Placement[] = [];
   const handled = new Set<string>();
+  const lampHeads: THREE.Vector3[] = [];
   const t = (role: PropRole): THREE.Object3D | null => models.prop(role);
 
   const crate = t('crate');
@@ -248,10 +254,15 @@ export function buildModelProps(models: ModelLibrary): { group: THREE.Group; han
   if (lamp) {
     for (const l of DECOR) {
       const f = footprintForHeight(lamp, 4.2);
-      placements.push({
-        template: lamp,
-        matrix: fitMatrix(lamp, { cx: l.x, cz: l.z, ...f, rotY: Math.PI / 2 - l.rot }),
-      });
+      const matrix = fitMatrix(lamp, { cx: l.x, cz: l.z, ...f, rotY: Math.PI / 2 - l.rot });
+      placements.push({ template: lamp, matrix });
+      // The lamp head sits at the top of the curved arm (the model's -Z end).
+      const b = templateBounds(lamp);
+      lampHeads.push(
+        new THREE.Vector3(b.center.x, b.minY + b.size.y * 0.96, b.center.z - b.size.z * 0.42).applyMatrix4(
+          matrix,
+        ),
+      );
     }
     handled.add('lamp');
   }
@@ -293,5 +304,5 @@ export function buildModelProps(models: ModelLibrary): { group: THREE.Group; han
   }
 
   const group = renderPlacements(placements);
-  return { group, handled };
+  return { group, handled, lampHeads };
 }
