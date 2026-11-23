@@ -27,6 +27,13 @@ const SidecarSchema = z
      * original title names a real brand (the model may still be used under CREDITS.md's policy).
      */
     brandFree: z.boolean().default(false),
+    /**
+     * Simplify the full-detail level to about this many triangles first (e.g. raw 3D scans with
+     * millions of triangles). LOD 1 / 2 are then 50 % / 15 % of that.
+     */
+    targetTriangles: z.number().int().min(500).max(200_000).optional(),
+    /** Max texture edge (px) for this asset, if lower than its kind's default (many textures). */
+    textureMax: z.number().int().min(128).max(2048).optional(),
     forward: z.enum(['+z', '-z', '+x', '-x']).optional(),
     scale: z.number().positive().max(1000).optional(),
   })

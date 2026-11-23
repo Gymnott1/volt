@@ -27,7 +27,7 @@ import {
 import { assetOverBudget, TEXTURE_MAX, type AssetKind } from '../../apps/client/src/render/budget.js';
 import { fbxToGlb, findModelFile, hasCommand, listRawIds } from './convert.js';
 import { normalize, renameBones, scrubBrands } from './normalize.js';
-import { buildLod, type TextureMode } from './optimize.js';
+import { buildLod, countTriangles, type TextureMode } from './optimize.js';
 import { addClip, dropOwnAnimations, isClipName } from './retarget.js';
 import { readSidecar, type RawKind, type Sidecar } from './sidecar.js';
 
@@ -144,8 +144,12 @@ async function processAsset(
       kind === 'vehicles' ? (sidecar.hero ? 'heroVehicle' : 'vehicle') : kind === 'characters' ? 'character' : 'prop';
     const dir = kind;
     const lods: ManifestAsset['lods'] = [];
+    const sourceTris = countTriangles(doc);
+    const baseRatio = sidecar.targetTriangles ? Math.min(1, sidecar.targetTriangles / Math.max(1, sourceTris)) : 1;
+    if (baseRatio < 1) warn(`simplified from ${sourceTris.toLocaleString('en')} triangles (targetTriangles)`);
     for (const level of [0, 1, 2] as const) {
-      const res = await buildLod(io, doc, level, TEXTURE_MAX[budgetKind][level], mode);
+      const maxTex = Math.min(TEXTURE_MAX[budgetKind][level], sidecar.textureMax ?? Infinity);
+      const res = await buildLod(io, doc, level, maxTex, mode, baseRatio);
       const rel = `${dir}/${id}.lod${level}.glb`;
       if (!DRY) {
         mkdirSync(join(OUT, dir), { recursive: true });

@@ -1,8 +1,131 @@
 {
   "version": 1,
-  "generated": "2026-11-23T12:25:54.981Z",
+  "generated": "2026-11-23T19:22:00.129Z",
   "textures": "webp",
   "assets": [
+    {
+      "id": "pickup-a",
+      "kind": "vehicle",
+      "role": "pickup",
+      "name": "Ridge Hauler",
+      "lods": [
+        {
+          "file": "vehicles/pickup-a.lod0.glb",
+          "triangles": 5047,
+          "textureBytes": 5592405,
+          "bytes": 177896,
+          "maxTexture": 1024
+        },
+        {
+          "file": "vehicles/pickup-a.lod1.glb",
+          "triangles": 2508,
+          "textureBytes": 5592405,
+          "bytes": 148988,
+          "maxTexture": 1024
+        },
+        {
+          "file": "vehicles/pickup-a.lod2.glb",
+          "triangles": 2038,
+          "textureBytes": 1398101,
+          "bytes": 81416,
+          "maxTexture": 512
+        }
+      ],
+      "size": [
+        2.175,
+        2.615,
+        6.012
+      ],
+      "clips": [],
+      "credit": {
+        "title": "Pickup Truck",
+        "author": "00amza",
+        "license": "CC-BY-4.0",
+        "url": "https://sketchfab.com/3d-models/pickup-truck-047615f53e2d45b9a1a2a4dd203d459c"
+      }
+    },
+    {
+      "id": "taxi-a",
+      "kind": "vehicle",
+      "role": "taxi",
+      "name": "Metro Cab",
+      "lods": [
+        {
+          "file": "vehicles/taxi-a.lod0.glb",
+          "triangles": 27993,
+          "textureBytes": 29360121,
+          "bytes": 780304,
+          "maxTexture": 512
+        },
+        {
+          "file": "vehicles/taxi-a.lod1.glb",
+          "triangles": 13990,
+          "textureBytes": 29360121,
+          "bytes": 601108,
+          "maxTexture": 512
+        },
+        {
+          "file": "vehicles/taxi-a.lod2.glb",
+          "triangles": 4359,
+          "textureBytes": 29360121,
+          "bytes": 452400,
+          "maxTexture": 512
+        }
+      ],
+      "size": [
+        2.64,
+        2.009,
+        6.517
+      ],
+      "clips": [],
+      "credit": {
+        "title": "Taxi game prop",
+        "author": "8sianDude",
+        "license": "CC-BY-4.0",
+        "url": "https://sketchfab.com/3d-models/2001-crown-victoria-taxi-game-prop-2429a825ff1646568e8e6e1453f9c501"
+      }
+    },
+    {
+      "id": "van-a",
+      "kind": "vehicle",
+      "role": "van",
+      "name": "Dray Courier Van",
+      "lods": [
+        {
+          "file": "vehicles/van-a.lod0.glb",
+          "triangles": 2818,
+          "textureBytes": 16777215,
+          "bytes": 448084,
+          "maxTexture": 1024
+        },
+        {
+          "file": "vehicles/van-a.lod1.glb",
+          "triangles": 1408,
+          "textureBytes": 16777215,
+          "bytes": 430188,
+          "maxTexture": 1024
+        },
+        {
+          "file": "vehicles/van-a.lod2.glb",
+          "triangles": 422,
+          "textureBytes": 4194303,
+          "bytes": 139120,
+          "maxTexture": 512
+        }
+      ],
+      "size": [
+        0.651,
+        0.611,
+        1.514
+      ],
+      "clips": [],
+      "credit": {
+        "title": "Graffiti Van Template",
+        "author": "Renafox",
+        "license": "CC-BY-4.0",
+        "url": "https://sketchfab.com/3d-models/graffiti-van-template-4173eae412ce49d68edaa543dd92b0c2"
+      }
+    },
     {
       "id": "wreck-sedan",
       "kind": "vehicle",

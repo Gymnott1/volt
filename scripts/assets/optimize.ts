@@ -99,6 +99,28 @@ function encodeKtx2(png: Uint8Array, color: boolean, normal: boolean): Uint8Arra
   }
 }
 
+/**
+ * Topology-ignoring simplification (meshopt "sloppy") for drastic reductions — raw 3D scans made
+ * of thousands of fragments, where the regular simplifier can't merge across pieces.
+ */
+async function sloppySimplify(doc: Document, ratio: number): Promise<void> {
+  await MeshoptSimplifier.ready;
+  for (const mesh of doc.getRoot().listMeshes()) {
+    for (const prim of mesh.listPrimitives()) {
+      const pos = prim.getAttribute('POSITION');
+      const idx = prim.getIndices();
+      const posArr = pos?.getArray();
+      const idxArr = idx?.getArray();
+      if (!pos || !idx || !(posArr instanceof Float32Array) || !idxArr) continue;
+      const indices = idxArr instanceof Uint32Array ? idxArr : new Uint32Array(idxArr);
+      const target = Math.max(3, Math.floor((indices.length * ratio) / 3) * 3);
+      const [out] = MeshoptSimplifier.simplifySloppy(indices, posArr, 3, null, target, 0.05);
+      idx.setArray(new Uint32Array(out));
+    }
+  }
+  await doc.transform(prune(), weld());
+}
+
 /** Largest power of two ≤ n (KTX / mipmaps like power-of-two sizes). */
 function floorPow2(n: number): number {
   return 2 ** Math.floor(Math.log2(Math.max(1, n)));
@@ -132,15 +154,20 @@ export async function buildLod(
   level: 0 | 1 | 2,
   textureMax: number,
   mode: TextureMode,
+  /** Share of the source's triangles kept at LOD 0 (≤ 1; sidecar `targetTriangles`). */
+  baseRatio = 1,
 ): Promise<LodResult> {
   const doc = cloneDocument(source).setLogger(source.getLogger());
   await MeshoptEncoder.ready;
   await MeshoptSimplifier.ready;
   await doc.transform(dedup(), prune({ keepAttributes: false }), resample(), weld());
-  const ratio = LOD_RATIOS[level];
-  if (ratio < 1) {
-    // Error bound grows with the level so the ratio can actually be reached.
-    await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio, error: level === 1 ? 0.02 : 0.06 }));
+  const ratio = LOD_RATIOS[level] * baseRatio;
+  if (ratio < 0.05) {
+    await sloppySimplify(doc, ratio);
+  } else if (ratio < 1) {
+    // Error bound grows with the reduction so the ratio can actually be reached.
+    const error = ratio < 0.05 ? 0.12 : level === 0 ? 0.03 : level === 1 ? 0.02 : 0.06;
+    await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio, error }));
   }
   await compressTextures(doc, textureMax, mode);
   await doc.transform(prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
