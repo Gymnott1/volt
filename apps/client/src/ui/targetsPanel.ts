@@ -212,19 +212,34 @@ export class TargetsPanel {
     this.lastListKey = key;
     clear(this.list);
     for (const p of rows) {
+      // "[BOT] Officer Dozer" → name "Officer Dozer" + BOT / POLICE tags.
+      const display = p.name.replace(/^\[BOT\]\s*/, '');
+      const cop = p.isBot && /^Officer\b/.test(display);
       const btn = el('button', {
-        class: 'btn ghost small',
-        text: 'Track',
-        attrs: { type: 'button' },
+        class: 'golden-track',
+        text: info.trackers > 0 ? 'Track' : 'Need tracker',
+        attrs: {
+          type: 'button',
+          title: info.trackers > 0 ? `Track ${display}` : 'Pick up the golden tracker first',
+        },
       });
       btn.disabled = info.trackers <= 0;
       btn.addEventListener('click', () => {
         this.onTrack(p.id);
         this.close();
       });
+      const sub = el('span', { class: 'golden-sub' });
+      if (p.isBot) sub.appendChild(el('span', { class: 'tag', text: 'BOT' }));
+      if (cop) sub.appendChild(el('span', { class: 'tag cop', text: 'POLICE' }));
+      if (!p.isBot) sub.appendChild(el('span', { text: 'Player' }));
       this.list.appendChild(
         el('li', { class: 'golden-row' }, [
-          el('span', { class: p.isBot ? 'golden-name bot' : 'golden-name', text: p.name }),
+          el('span', {
+            class: `golden-avatar${cop ? ' cop' : p.isBot ? ' bot' : ''}`,
+            text: (display.replace(/^Officer\s+/, '')[0] ?? '?').toUpperCase(),
+            attrs: { 'aria-hidden': 'true' },
+          }),
+          el('span', { class: 'golden-who' }, [el('span', { class: 'golden-name', text: display }), sub]),
           btn,
         ]),
       );

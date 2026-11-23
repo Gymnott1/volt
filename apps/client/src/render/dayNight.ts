@@ -10,6 +10,8 @@
 import * as THREE from 'three';
 import { nightAmount, sunElevation } from '@street-arena/shared';
 import type { CarRenderer } from './cars';
+import type { StreetDetails } from './details';
+import { districtColor } from './mapBuilder';
 import type { SceneContext } from './scene';
 
 const SKY_DAY = new THREE.Color(0x9fc4e8);
@@ -82,6 +84,8 @@ export class DayNightLighting {
   night = 0;
   /** Parked cars: head / tail lights and reflections follow the light. */
   cars: CarRenderer | null = null;
+  /** Street details: billboards glow at night in the district colour. */
+  details: StreetDetails | null = null;
   private lastUpdate = performance.now();
 
   constructor(
@@ -201,5 +205,6 @@ export class DayNightLighting {
     const dt = Math.min(0.1, (now - this.lastUpdate) / 1000);
     this.lastUpdate = now;
     this.cars?.update(dt, night, renderer, scene);
+    this.details?.update(districtColor(), night);
   }
 }

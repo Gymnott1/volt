@@ -245,6 +245,18 @@ export interface MeResponse {
   totalDeaths: number;
   totalCoins: number;
   bestScore: number;
+  /** ISO dates. */
+  createdAt: string;
+  lastSeenAt: string;
+  /** Matches played. */
+  matches: number;
+  /** Leaderboard position by best score (1 = top) and how many players there are. */
+  rank: number;
+  players: number;
+  /** Weapon with the most kills, if any. */
+  favoriteWeapon: string | null;
+  /** Latest matches, newest first. */
+  recent: { startedAt: string; peakScore: number; kills: number; deaths: number }[];
 }
 
 export interface ApiError {
@@ -261,6 +273,8 @@ export interface HitEvent {
   x: number;
   z: number;
   weapon: WeaponId;
+  /** Precision hit through the target's core (bonus damage). */
+  headshot?: boolean;
 }
 
 export interface KillEvent {

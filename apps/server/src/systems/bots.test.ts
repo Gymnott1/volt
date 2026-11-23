@@ -129,3 +129,29 @@ describe('bots and high ground (v1.5)', () => {
     expect(top).toBeGreaterThanOrEqual(4.9); // on the 5 m tower
   });
 });
+
+describe('bots shoot from high ground (v1.7)', () => {
+  it('a sniper bot on a watchtower hits a player in the street below', () => {
+    const { w, brain } = botWorld();
+    const bot = w.players.get('bot');
+    if (!bot) throw new Error('bot');
+    const human = w.addPlayer({ id: 'h', accountId: null, name: 'Walker', isBot: false });
+    w.coins.clear();
+    bot.pos = { x: 50, z: -50 }; // NE tower deck (5 m)
+    bot.mv.y = 5;
+    bot.protectedUntil = 0;
+    const gun = freshWeapon('sniper');
+    bot.gun = gun;
+    bot.slot = 'gun';
+    bot.weapon = gun;
+    human.pos = { x: 30, z: -44 };
+    human.protectedUntil = 0;
+    let hurt = false;
+    for (let i = 0; i < 20 * 6 && !hurt; i += 1) {
+      run(w, brain, 1);
+      human.pos = { x: 30, z: -44 }; // keep the target still
+      hurt = human.hp < 100 || !human.alive;
+    }
+    expect(hurt).toBe(true);
+  });
+});

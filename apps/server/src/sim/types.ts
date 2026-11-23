@@ -89,6 +89,9 @@ export interface SimPlayer {
   trackUntil: number;
   /** Sim time when the next shield wall may be deployed. */
   nextBarrierAt: number;
+  /** Last player who damaged this one, and when (bots shoot back even beyond their sight range). */
+  lastAttackerId: string | null;
+  lastHitAt: number;
   /** Sim time when the next weapon grab (E on an armed enemy) may be tried. */
   nextGrabAt: number;
   prevBarrier: boolean;

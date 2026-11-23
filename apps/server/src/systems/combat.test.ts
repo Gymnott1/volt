@@ -257,7 +257,7 @@ describe('hitscan guns', () => {
   it('pistol hits at range with line of sight and uses ammo', () => {
     const { w, a, b } = arena();
     arm(a, 'pistol');
-    b.pos = { x: 8, z: 0 }; // 20 m down the open lane
+    b.pos = { x: 8, z: 0.2 }; // 20 m down the open lane (off-centre: a body shot)
     tryAttack(w, a, 10);
     expect(b.hp).toBe(MAX_HP - 18);
     expect(a.weapon.mag).toBe(11);
@@ -422,5 +422,42 @@ describe('lag compensation', () => {
     }
     expect(positionAt(b, 0.525).x).toBeCloseTo(10.5);
     expect(positionAt(b, 99).x).toBe(20); // outside history → current
+  });
+});
+
+describe('headshots (precision hits, v1.7)', () => {
+  it('a bullet through the centre is a headshot with bonus damage; off-centre is a body shot', async () => {
+    const { World } = await import('../sim/World.js');
+    const { freshWeapon } = await import('./pickups.js');
+    const { tryAttack } = await import('./combat.js');
+    const { WEAPONS } = await import('@street-arena/shared');
+    const mk = (offset: number): { hs: boolean | undefined; dmg: number } => {
+      const w = new World({ rand: () => 0.5, clock: () => 240_000 });
+      const a = w.addPlayer({ id: 'a', accountId: null, name: 'A', isBot: false });
+      const b = w.addPlayer({ id: 'b', accountId: null, name: 'B', isBot: false });
+      a.pos = { x: -20, z: 0 };
+      b.pos = { x: -10, z: offset };
+      a.aim = 0;
+      a.protectedUntil = 0;
+      b.protectedUntil = 0;
+      w.time = 10;
+      const gun = freshWeapon('pistol');
+      a.gun = gun;
+      a.slot = 'gun';
+      a.weapon = gun;
+      tryAttack(w, a, w.time);
+      const hit = w.drainEvents().find((e) => e.type === 'hit');
+      return hit && hit.type === 'hit'
+        ? { hs: hit.data.headshot, dmg: hit.data.damage }
+        : { hs: undefined, dmg: 0 };
+    };
+    const def = WEAPONS.pistol;
+    if (def.kind !== 'hitscan') throw new Error('pistol');
+    const centre = mk(0);
+    expect(centre.hs).toBe(true);
+    expect(centre.dmg).toBeCloseTo(def.damage * def.headshot, 1);
+    const body = mk(0.3);
+    expect(body.hs).toBeUndefined();
+    expect(body.dmg).toBeCloseTo(def.damage, 1);
   });
 });

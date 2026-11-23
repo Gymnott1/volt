@@ -100,6 +100,24 @@ export function authRouter(prisma: PrismaClient, tokens: TokenService): Router {
       res.status(401).json({ error: 'Unauthorized.' });
       return;
     }
+    const [matches, better, players, weapons, recent] = await Promise.all([
+      prisma.session.count({ where: { playerId: p.id } }),
+      prisma.player.count({ where: { bestScore: { gt: p.bestScore }, isBanned: false } }),
+      prisma.player.count({ where: { isBanned: false } }),
+      prisma.killEvent.groupBy({
+        by: ['weapon'],
+        where: { killerId: p.id },
+        _count: { _all: true },
+        orderBy: { _count: { weapon: 'desc' } },
+        take: 1,
+      }),
+      prisma.session.findMany({
+        where: { playerId: p.id },
+        orderBy: { startedAt: 'desc' },
+        take: 5,
+        select: { startedAt: true, peakScore: true, kills: true, deaths: true },
+      }),
+    ]);
     const out: MeResponse = {
       playerId: p.id,
       name: p.displayName,
@@ -107,6 +125,13 @@ export function authRouter(prisma: PrismaClient, tokens: TokenService): Router {
       totalDeaths: p.totalDeaths,
       totalCoins: p.totalCoins,
       bestScore: p.bestScore,
+      createdAt: p.createdAt.toISOString(),
+      lastSeenAt: p.lastSeenAt.toISOString(),
+      matches,
+      rank: better + 1,
+      players,
+      favoriteWeapon: weapons[0]?.weapon ?? null,
+      recent: recent.map((r) => ({ ...r, startedAt: r.startedAt.toISOString() })),
     };
     res.json(out);
   });

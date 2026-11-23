@@ -26,6 +26,7 @@ import {
   isInvulnerable,
   isInArc,
   segmentCircle,
+  HEADSHOT_RADIUS,
   type HitEvent,
   type HitscanWeapon,
   type MeleeWeapon,
@@ -112,11 +113,14 @@ function hit(
   raw: number,
   weapon: WeaponId,
   now: number,
+  headshot = false,
 ): void {
   if (isInvulnerable(moverOf(target))) return; // dodge-roll i-frames
   // Getting hit gives you away (and blasts you out of a dumpster).
   exitDumpster(target, now, true);
   reveal(target, now);
+  target.lastAttackerId = attacker.id;
+  target.lastHitAt = now;
   const res = applyDamage(target, raw);
   const evt: HitEvent = {
     targetId: target.id,
@@ -126,6 +130,7 @@ function hit(
     x: target.pos.x,
     z: target.pos.z,
     weapon,
+    ...(headshot ? { headshot: true } : {}),
   };
   world.emit({ type: 'hit', data: evt });
   if (target.hp <= 0) killPlayer(world, target, attacker, weapon, now);
@@ -307,6 +312,7 @@ function hitscanAttack(world: CombatWorld, p: SimPlayer, def: HitscanWeapon, now
     .map((t) => ({ t, at: positionAt(t, rewindTo) }));
 
   const damageBy = new Map<string, number>();
+  const headshots = new Set<string>();
   const ends: number[] = [];
   // Deterministic recoil for automatic weapons (fixed pattern → fair and testable).
   const deviation = degToRad(def.inaccuracyDeg / 2) * (RECOIL_PATTERN[p.shots % RECOIL_PATTERN.length] ?? 0);
@@ -320,12 +326,14 @@ function hitscanAttack(world: CombatWorld, p: SimPlayer, def: HitscanWeapon, now
     const shield = barrierHit(world.barriers, p.pos, to);
     const shieldT = shield ? shield.t : 1;
     const wallT = Math.min(staticT, shieldT);
-    let best: { id: string; t: number } | null = null;
+    let best: { id: string; t: number; core: boolean } | null = null;
     for (const { t, at } of targets) {
       const ht = segmentCircle(p.pos, to, { x: at.x, z: at.z, r: PLAYER_RADIUS });
       if (ht === null || ht >= shieldT || (best && ht >= best.t)) continue;
       if (blockedBetween(p.pos, eye, at, t.mv.y + CHEST_HEIGHT)) continue;
-      best = { id: t.id, t: ht };
+      // How close the bullet's line passes to the target's centre (precision → headshot).
+      const miss = Math.abs(dir.x * (at.z - p.pos.z) - dir.z * (at.x - p.pos.x));
+      best = { id: t.id, t: ht, core: miss <= HEADSHOT_RADIUS };
     }
     const endT = best ? best.t : wallT;
     ends.push(
@@ -334,7 +342,9 @@ function hitscanAttack(world: CombatWorld, p: SimPlayer, def: HitscanWeapon, now
     );
     if (best) {
       const d = def.range * best.t;
-      damageBy.set(best.id, (damageBy.get(best.id) ?? 0) + def.damage * falloffMultiplier(def, d));
+      const mult = best.core ? def.headshot : 1;
+      if (best.core) headshots.add(best.id);
+      damageBy.set(best.id, (damageBy.get(best.id) ?? 0) + def.damage * falloffMultiplier(def, d) * mult);
     } else if (shield && shieldT < staticT) {
       // The shield wall takes the bullet.
       damageBarrier(world.barriers, shield.id, def.damage * falloffMultiplier(def, def.range * shield.t));
@@ -347,7 +357,7 @@ function hitscanAttack(world: CombatWorld, p: SimPlayer, def: HitscanWeapon, now
   });
   for (const [id, dmg] of damageBy) {
     const t = world.players.get(id);
-    if (t && t.alive) hit(world, p, t, dmg, def.id, now);
+    if (t && t.alive) hit(world, p, t, dmg, def.id, now, headshots.has(id));
   }
 
   if (p.weapon.mag <= 0) {

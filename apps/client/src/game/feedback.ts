@@ -74,7 +74,8 @@ export class Feedback {
     target?.flash();
     const mine = e.targetId === localId;
     this.ctx.effects.burst(e.x, 1.2, e.z, e.absorbed > 0 ? 0x7fc4ff : 0xff3b3b, 10, 3.5, 0.4);
-    this.ctx.effects.damageNumber(e.x, e.z, e.damage, mine);
+    this.ctx.effects.damageNumber(e.x, e.z, e.damage, mine, e.headshot === true);
+    if (e.headshot && e.attackerId === localId) this.ctx.audio.play('kill_confirm', 0);
     const dist = this.distanceToListener(e.x, e.z);
     this.ctx.audio.play(e.weapon === 'pistol' || e.weapon === 'shotgun' ? 'impact' : 'punch', dist);
     if (mine) {

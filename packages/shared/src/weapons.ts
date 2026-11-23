@@ -61,6 +61,8 @@ export interface HitscanWeapon extends WeaponBase {
   /** Damage is full up to this distance, then falls off linearly to `minFalloffMultiplier` at `range`. */
   falloffStart: number | null;
   minFalloffMultiplier: number;
+  /** Damage multiplier when the bullet's line passes through the target's core (HEADSHOT_RADIUS). */
+  headshot: number;
   magazine: number;
   reserve: number;
   reloadTime: number;
@@ -137,12 +139,13 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     kind: 'hitscan',
     displayName: 'Pistol',
     damage: 18,
-    range: 30,
+    range: 38,
     cooldown: 0.3,
     pellets: 1,
     spreadDeg: 0,
     inaccuracyDeg: 0,
     falloffStart: null,
+    headshot: 1.5,
     minFalloffMultiplier: 1,
     magazine: 12,
     reserve: 36,
@@ -153,12 +156,13 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     kind: 'hitscan',
     displayName: 'SMG',
     damage: 9,
-    range: 22,
+    range: 28,
     cooldown: 0.085,
     pellets: 1,
     spreadDeg: 0,
     inaccuracyDeg: 6,
     falloffStart: 12,
+    headshot: 1.3,
     minFalloffMultiplier: 0.6,
     magazine: 30,
     reserve: 90,
@@ -169,12 +173,13 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     kind: 'hitscan',
     displayName: 'Assault Rifle',
     damage: 15,
-    range: 32,
+    range: 60,
     cooldown: 0.13,
     pellets: 1,
     spreadDeg: 0,
     inaccuracyDeg: 2.5,
     falloffStart: null,
+    headshot: 1.6,
     minFalloffMultiplier: 1,
     magazine: 25,
     reserve: 75,
@@ -191,6 +196,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     spreadDeg: 12,
     inaccuracyDeg: 0,
     falloffStart: 6,
+    headshot: 1, // pellets: no precision bonus
     minFalloffMultiplier: 0.4,
     magazine: 6,
     reserve: 12,
@@ -201,12 +207,13 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     kind: 'hitscan',
     displayName: 'Sniper Rifle',
     damage: 85,
-    range: 50,
+    range: 110,
     cooldown: 1.35,
     pellets: 1,
     spreadDeg: 0,
     inaccuracyDeg: 0,
     falloffStart: null,
+    headshot: 2.0,
     minFalloffMultiplier: 1,
     magazine: 5,
     reserve: 10,

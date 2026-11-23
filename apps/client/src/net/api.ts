@@ -92,3 +92,13 @@ export function fetchMe(): Promise<MeResponse> {
 export function sendReport(report: ReportRequest): Promise<ReportResponse> {
   return request<ReportResponse>('/api/reports', { method: 'POST', body: JSON.stringify(report) });
 }
+
+/** Forgets this device's account (the next Play creates a new guest). */
+export function signOutDevice(): void {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(NAME_KEY);
+  } catch {
+    // storage unavailable — nothing stored anyway
+  }
+}

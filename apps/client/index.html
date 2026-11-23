@@ -132,6 +132,7 @@
         </div>
         <p class="menu-footer">
           <span class="rating-badge">Rated 15+</span>
+          <button id="menu-profile-btn" type="button" class="link-btn">Profile</button>
           <button id="menu-report-btn" type="button" class="link-btn">Report a problem</button>
           <button id="menu-credits-btn" type="button" class="link-btn">Credits</button>
         </p>
@@ -168,6 +169,7 @@
         <button id="pause-share" type="button" class="btn wide">Invite friends to this match</button>
         <button id="pause-targets" type="button" class="btn wide">Targets &amp; golden search</button>
         <button id="pause-controls" type="button" class="btn wide">Controls</button>
+        <button id="pause-profile" type="button" class="btn wide">Your profile</button>
         <button id="pause-settings" type="button" class="btn wide">Settings</button>
         <button id="pause-report" type="button" class="btn wide">Report a bug, cheater or idea</button>
         <button id="pause-leave" type="button" class="btn danger wide">Leave match</button>
@@ -306,7 +308,7 @@
           <button id="hunt-clear" type="button" class="btn ghost wide hidden">Stop hunting</button>
         </div>
         <div id="targets-golden" class="targets-tab hidden">
-          <p id="golden-status" class="dialog-note"></p>
+          <p id="golden-status" class="golden-status"></p>
           <input
             id="golden-search"
             class="ui-input"
@@ -316,6 +318,23 @@
           />
           <ul id="golden-list" class="golden-list"></ul>
         </div>
+      </div>
+    </div>
+
+    <!-- Profile: your account, lifetime stats, this match, history and account actions (P) -->
+    <div id="profile-panel" class="screen overlay hidden">
+      <div class="dialog profile-dialog" role="dialog" aria-label="Your profile">
+        <div class="profile-head">
+          <div id="profile-portrait" class="profile-portrait"></div>
+          <div class="profile-id">
+            <div id="profile-name" class="profile-name">…</div>
+            <div id="profile-meta" class="profile-meta"></div>
+            <div id="profile-badges" class="profile-badges"></div>
+          </div>
+          <button id="profile-close" type="button" class="btn ghost profile-close">Close</button>
+        </div>
+        <div id="profile-tabs"></div>
+        <div id="profile-body" class="profile-body"></div>
       </div>
     </div>
 

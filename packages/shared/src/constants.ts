@@ -120,6 +120,10 @@ export const TRACKER_RESPAWN = 60;
 /** Golden trackers you can carry. */
 export const TRACKER_MAX = 1;
 
+// --- Precision hits (v1.7) ----------------------------------------------------------------
+/** A bullet whose line passes this close (m) to the target's centre is a headshot. */
+export const HEADSHOT_RADIUS = 0.13;
+
 // --- Grab: take the weapon out of an enemy's hands (E, v1.6) --------------------------------
 /** Reach (m) and half-angle of the cone in front of you (radians). */
 export const GRAB_RANGE = 1.6;

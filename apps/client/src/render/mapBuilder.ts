@@ -20,6 +20,7 @@ import {
 import type { ModelLibrary } from './assets';
 import { applyCutaway } from './cutaway';
 import { CarRenderer } from './cars';
+import { StreetDetails } from './details';
 import { buildModelBuildings, buildModelProps, skylineBoxes } from './modelMap';
 import { asphaltTexture, crateTexture, facadeTexture, roofTexture, tileTexture } from './textures';
 
@@ -122,13 +123,22 @@ export interface BuiltMap {
   lampHeads: THREE.Vector3[];
   /** Parked cars from models (PBR, lights, reflections), or null for the procedural fallback. */
   cars: CarRenderer | null;
+  /** Curbs, manholes, bay lines, puddles, billboards. */
+  details: StreetDetails;
 }
 
 /** Neon edge of every roof deck / watchtower, in the match's district colour. */
 const DECK_NEON = new THREE.LineBasicMaterial({ color: 0xf5c451 });
+let accent = '#f5c451';
 
 export function setDistrictColor(hex: string): void {
   DECK_NEON.color.set(hex);
+  accent = hex;
+}
+
+/** The current district colour (billboards, neon). */
+export function districtColor(): string {
+  return accent;
 }
 
 export function buildMap(models: ModelLibrary): BuiltMap {
@@ -154,7 +164,9 @@ export function buildMap(models: ModelLibrary): BuiltMap {
   root.add(buildHedges());
   root.add(buildDecksAndStairs());
   root.add(buildPassages());
-  return { group: root, lampHeads, cars };
+  const details = new StreetDetails();
+  root.add(details.group);
+  return { group: root, lampHeads, cars, details };
 }
 
 /**

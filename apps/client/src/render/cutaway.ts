@@ -54,7 +54,12 @@ uniform float uCutEnabled;`,
     vec3 seg = uCutTarget - uCutCamera;
     float t = clamp(dot(vCutWorld - uCutCamera, seg) / max(dot(seg, seg), 1e-4), 0.0, 1.0);
     float d = length(vCutWorld - (uCutCamera + seg * t));
-    float radius = mix(2.0, 4.2, t);
+    // Narrow at the player (passages are 3 m wide) …
+    float radius = mix(2.0, 2.6, t);
+    // … and near the player only what is above head height is cut: the walls beside you stay
+    // solid (no holes at street level in narrow passages); roofs / bridges over you still open.
+    float nearPlayer = smoothstep(0.7, 0.95, t);
+    float keepBelow = mix(-1000.0, uCutTarget.y + 1.2, nearPlayer);
     // Ordered 4x4 Bayer dither: a clean, deliberate-looking fade instead of noise.
     int bx = int(mod(gl_FragCoord.x, 4.0));
     int by = int(mod(gl_FragCoord.y, 4.0));
@@ -65,7 +70,7 @@ uniform float uCutEnabled;`,
       idx == 8 ? 3 : idx == 9 ? 11 : idx == 10 ? 1 : idx == 11 ? 9 :
       idx == 12 ? 15 : idx == 13 ? 7 : idx == 14 ? 13 : 5) / 16.0;
     float fade = smoothstep(radius - 1.4, radius, d); // 0 = fully cut, 1 = solid
-    if (t < 0.96 && fade < bayer) discard;
+    if (t < 0.96 && vCutWorld.y > keepBelow && fade < bayer) discard;
   }`,
       );
   };

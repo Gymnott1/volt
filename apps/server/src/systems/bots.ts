@@ -13,7 +13,9 @@ import {
   WEAPONS,
   distSq,
   findPath,
-  hasLineOfSight,
+  blockedBetween,
+  CHEST_HEIGHT,
+  EYE_HEIGHT,
   neutralInput,
   slotOf,
   walkableLine,
@@ -59,7 +61,11 @@ const WEAPON_RANGE = 12;
 const GUN_ENGAGE_RANGE = 9;
 /** Bots with a long gun spot targets from further away and hold raised vantage points. */
 const LONG_GUNS: ReadonlySet<string> = new Set(['sniper', 'rifle']);
-const SIGHT_RANGE_LONG = 28;
+const SIGHT_RANGE_LONG = 40;
+/** A bot that was just shot turns on its attacker for this long, wherever they are. */
+const RETALIATE_SECONDS = 4;
+/** Aim error of a perched long gun, in meters at the target. */
+const PERCH_AIM_ERROR_M = 0.6;
 const DECKS = BOX_PROPS.filter((b) => b.kind === 'deck');
 /** Standing on a roof deck / watchtower (not just somewhere up its stairs). */
 function onPerch(bot: SimPlayer): boolean {
@@ -168,7 +174,9 @@ export class BotBrain {
       if (def.kind === 'hitscan') {
         // Sniping from a perch: hold position (no strafing off the roof) and shoot.
         if (onPerch(bot) && LONG_GUNS.has(bot.weapon.id) && d <= def.range) {
-          return { ...idle, aim, attack: ready, slot };
+          // Steady from a perch: a fresh error every shot, about ±0.6 m at the target.
+          const err = (world.rand() * 2 - 1) * Math.min(AIM_ERROR, PERCH_AIM_ERROR_M / Math.max(1, d));
+          return { ...idle, aim: Math.atan2(dz, dx) + err, attack: ready, slot };
         }
         if (d <= GUN_ENGAGE_RANGE) {
           if (now > this.strafeUntil) {
@@ -254,12 +262,25 @@ export class BotBrain {
       const d = distSq(bot.pos, p.pos);
       const revealed = world.time < p.revealUntil;
       if (p.crouching && !revealed && d > SIGHT_RANGE_CROUCHED * SIGHT_RANGE_CROUCHED) continue;
-      if (d < bestD && hasLineOfSight(bot.pos, p.pos)) {
+      // Height-aware: from a tower / roof you see (and are seen) over the props below.
+      if (d < bestD && !blockedBetween(bot.pos, bot.mv.y + EYE_HEIGHT, p.pos, p.mv.y + CHEST_HEIGHT)) {
         bestD = d;
         best = p;
       }
     }
-    return best;
+    if (best) return best;
+    // Shot from beyond sight range (a sniper on a tower, a long street): turn on the attacker.
+    const a = bot.lastAttackerId ? world.players.get(bot.lastAttackerId) : undefined;
+    if (
+      a &&
+      a.alive &&
+      world.time - bot.lastHitAt < RETALIATE_SECONDS &&
+      world.canSee(bot.id, a.id) &&
+      !blockedBetween(bot.pos, bot.mv.y + EYE_HEIGHT, a.pos, a.mv.y + CHEST_HEIGHT)
+    ) {
+      return a;
+    }
+    return null;
   }
 
   private nearestCoin(world: BotWorld, bot: SimPlayer): SimCoin | null {

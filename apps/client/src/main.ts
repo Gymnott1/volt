@@ -4,7 +4,7 @@ import { AudioEngine } from './audio/audio';
 import { Game } from './game/Game';
 import { InputController } from './input/input';
 import { GuestErrorCode, timeOfDay } from '@street-arena/shared';
-import { ApiError, loginGuest } from './net/api';
+import { ApiError, loginGuest, signOutDevice } from './net/api';
 import { AgeGate } from './ui/ageGate';
 import { ControlsPanel, renderControls } from './ui/controlsPanel';
 import { NetStatusUi, measureServer } from './ui/netPanel';
@@ -21,6 +21,7 @@ import { TargetsPanel } from './ui/targetsPanel';
 import { SERVER_HTTP_URL } from './config';
 import { joinArena } from './net/connection';
 import { loadAssets } from './render/assets';
+import { updateCutaway } from './render/cutaway';
 import type { CarRenderer } from './render/cars';
 import { QUALITY } from './render/quality';
 import { DayNightLighting } from './render/dayNight';
@@ -29,6 +30,7 @@ import { renderMapSnapshot } from './render/mapSnapshot';
 import { renderCharacterPreview, renderCharacterThumbs } from './render/characterThumbs';
 import { CreditsPanel } from './ui/creditsPanel';
 import { ReportPanel } from './ui/reportPanel';
+import { ProfilePanel } from './ui/profilePanel';
 import { applyTheme, DEFAULT_THEME } from './ui/themes';
 import { version as CLIENT_VERSION } from '../package.json';
 import { CharacterPanel } from './ui/characterPanel';
@@ -106,6 +108,7 @@ async function boot(): Promise<void> {
     toast('Running slowly — graphics set to Low. You can change it in Settings.', 6000);
   };
   lighting.cars = map.cars;
+  lighting.details = map.details;
   applySettings(settingsPanel.current); // again, now that the map's textures / cars exist
   lighting.update(0.5, 0, 0); // the aerial minimap image is always taken at noon
   // Aerial photo of the district for the minimap (only the map is in the scene right now).
@@ -120,13 +123,13 @@ async function boot(): Promise<void> {
   loading.setProgress(1, 'Ready');
 
   /** Dev only: a fixed menu camera + time of day for repeatable screenshots (scripts/ui-shots). */
-  let devView: { pos: number[]; target: number[]; time: number } | null = null;
+  let devView: { pos: number[]; target: number[]; time: number; cut?: number[] } | null = null;
   if (import.meta.env.DEV) {
     // Exposed for the automated browser smoke test only; stripped from production builds.
     Object.assign(window, {
       __streetArenaStats: () => ({ ...ctx.stats }),
       __streetArenaCtx: ctx, // profiling scripts only
-      __streetArenaView: (v: { pos: number[]; target: number[]; time: number } | null) => {
+      __streetArenaView: (v: { pos: number[]; target: number[]; time: number; cut?: number[] } | null) => {
         devView = v;
       },
     });
@@ -223,6 +226,8 @@ async function boot(): Promise<void> {
       ctx.camera.position.set(px, py, pz);
       ctx.camera.lookAt(tx, ty, tz);
       lighting.update(devView.time, 0, 0);
+      const [cx, cz] = devView.cut ?? [];
+      updateCutaway(ctx.camera, cx !== undefined && cz !== undefined ? { x: cx, z: cz } : null);
     } else {
       ctx.camera.position.set(Math.cos(menuAngle) * 48, 34, Math.sin(menuAngle) * 48);
       ctx.camera.lookAt(0, 0, 0);
@@ -418,6 +423,33 @@ async function boot(): Promise<void> {
     setPaused(false);
     reports.open();
   });
+  const profile = new ProfilePanel({
+    me: () => game?.localPlayer() ?? null,
+    portrait: () => renderCharacterPreview(ctx, models, character.look),
+    rename: async (name) => {
+      const out = await loginGuest(name, undefined, character.look);
+      byId<HTMLInputElement>('name-input').value = out.name;
+    },
+    customize: () => {
+      if (game) setPaused(false);
+      character.open();
+    },
+    report: () => reports.open(),
+    signOut: () => {
+      signOutDevice();
+      location.reload();
+    },
+  });
+  profile.onToggle = (open) => {
+    input.enabled = !open && !pause.isOpen && game !== null;
+    if (open) input.clear();
+  };
+  input.onProfile = () => profile.toggle();
+  byId<HTMLButtonElement>('menu-profile-btn').addEventListener('click', () => profile.open());
+  byId<HTMLButtonElement>('pause-profile').addEventListener('click', () => {
+    setPaused(false);
+    profile.open();
+  });
   const credits = new CreditsPanel(models.credits);
   byId<HTMLButtonElement>('menu-credits-btn').addEventListener('click', () => credits.open());
   credits.onClose = () => audio.play('click');
@@ -430,6 +462,10 @@ async function boot(): Promise<void> {
   settingsPanel.onClose = () => audio.play('click');
 
   input.onEscape = () => {
+    if (profile.isOpen) {
+      profile.close();
+      return;
+    }
     if (reports.isOpen) {
       reports.close();
       return;

@@ -152,6 +152,8 @@ export class World {
       revealUntil: 0,
       nextBarrierAt: 0,
       nextGrabAt: 0,
+      lastAttackerId: null,
+      lastHitAt: -Infinity,
       prevBarrier: false,
       code: '', // closed until the player opens it
       codeUntil: 0,

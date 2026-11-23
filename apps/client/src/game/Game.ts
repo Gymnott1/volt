@@ -346,6 +346,11 @@ export class Game {
     this.onHuntMessage(text[e.kind]);
   }
 
+  /** Your live player state (profile screen), or null before the first update. */
+  localPlayer(): PlayerView | null {
+    return this.localState() ?? null;
+  }
+
   /** For bug reports: current frame rate and ping. */
   diagnostics(): { fps: number; pingMs: number } {
     const s = this.net.snapshot(performance.now());

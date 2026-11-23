@@ -91,6 +91,7 @@ export class InputController {
   onNetPanel: () => void = () => {};
   /** J: targets panel (hunt by code / golden search). */
   onTargets: () => void = () => {};
+  onProfile: () => void = () => {};
   onDeviceChange: (d: InputDevice) => void = () => {};
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -177,6 +178,7 @@ export class InputController {
       this.onNetPanel();
       return;
     }
+    if (e.code === 'KeyP' && !e.repeat && this.enabled) this.onProfile();
     if (e.code === 'KeyJ' && !e.repeat && this.enabled) {
       this.onTargets();
       return;

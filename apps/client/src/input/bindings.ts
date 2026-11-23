@@ -32,6 +32,7 @@ export type Action =
   | 'help'
   | 'network'
   | 'targets'
+  | 'profile'
   | 'pause';
 
 export type ControlGroup = 'Move' | 'Fight' | 'Stealth & items' | 'Camera' | 'Game';
@@ -129,6 +130,13 @@ export const BINDINGS: Record<Action, Binding> = {
     touch: ['+ / − on the map'],
   },
   scores: { label: 'Scoreboard', group: 'Game', kbm: ['Tab'], gamepad: ['Back'], touch: ['SCORES'] },
+  profile: {
+    label: 'Your profile & stats',
+    group: 'Game',
+    kbm: ['P'],
+    gamepad: ['Start → Your profile'],
+    touch: ['II → Your profile'],
+  },
   targets: {
     label: 'Targets · golden search',
     group: 'Game',

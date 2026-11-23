@@ -510,3 +510,20 @@ No server, netcode, anti-cheat or gameplay changes; collision boxes in `map.ts` 
   wide, with a covered bridge drawn over each (`PASSAGES`, visual only).
 - **Women's animations**: the shared clips are retargeted at load to the women's rig (different
   bone rest orientations), so their arms hang naturally.
+
+## 18. v1.7 — long shots, headshots, high-ground bots, profile, detail
+
+- **Ranges** for the 112 m district: pistol 38 m, SMG 28 m, rifle 60 m, sniper 110 m.
+- **Headshots** (precision hits): a bullet whose line passes within `HEADSHOT_RADIUS` 0.13 m of the
+  target's centre deals `headshot` × damage (pistol 1.5, SMG 1.3, rifle 1.6, sniper 2.0; shotgun
+  pellets 1). Server-decided from the aim angle; `HitEvent.headshot`; "HEADSHOT" callout.
+- **Bots** see with the height-aware line of sight (towers no longer block their own view), shoot
+  back at an attacker for 4 s even beyond sight range, and aim steadily from a perch.
+- **Passages**: the building cutaway stays narrow near you and only cuts above head height, so
+  walls beside you in a passage no longer get holes.
+- **Profile** (P, menu, pause): account (rank, member since, favourite weapon from `GET /api/me`),
+  this match (points, health / armour, weapons, grenades, trackers), recent matches, rename,
+  customise, report, copy player id, sign out of this device.
+- **UI**: dropdown popups take the district theme; Golden search rows redesigned.
+- **Street detail** (visual only, instanced): curbs, manholes, storm drains, parking-bay lines,
+  wet patches, lit billboards in the outer belt (district colour, glowing at night).

@@ -211,7 +211,7 @@ export class Effects {
     this.flashes.push({ x, y: 1.25, z, life: FLASH_LIFE });
   }
 
-  damageNumber(x: number, z: number, amount: number, mine: boolean): void {
+  damageNumber(x: number, z: number, amount: number, mine: boolean, headshot = false): void {
     let n = this.numbers.length >= MAX_NUMBERS ? this.numbers.shift() : undefined;
     if (!n) {
       const node = document.createElement('div');
@@ -222,8 +222,9 @@ export class Effects {
     n.x = x + (Math.random() - 0.5) * 0.6;
     n.z = z;
     n.life = NUMBER_LIFE;
-    n.node.textContent = `${Math.round(amount)}`;
+    n.node.textContent = headshot ? `HEADSHOT ${Math.round(amount)}` : `${Math.round(amount)}`;
     n.node.classList.toggle('mine', mine);
+    n.node.classList.toggle('headshot', headshot);
     n.node.style.display = '';
     this.numbers.push(n);
   }
