@@ -1,4 +1,7 @@
 /** Settings panel: volume, graphics quality (shadows, pixel ratio), camera shake. Saved locally. */
+import { Select } from './components/select';
+import { Slider } from './components/slider';
+import { Toggle } from './components/toggle';
 import { byId, show } from './dom';
 
 export interface Settings {
@@ -53,36 +56,77 @@ function saveSettings(s: Settings): void {
   }
 }
 
+function qualityKey(pr: number): '1' | '1.5' | '2' {
+  return pr <= 1 ? '1' : pr >= 2 ? '2' : '1.5';
+}
+
 export class SettingsPanel {
   private readonly root = byId<HTMLDivElement>('settings');
-  private readonly master = byId<HTMLInputElement>('set-master');
-  private readonly sfx = byId<HTMLInputElement>('set-sfx');
-  private readonly shadows = byId<HTMLInputElement>('set-shadows');
-  private readonly quality = byId<HTMLSelectElement>('set-quality');
-  private readonly shake = byId<HTMLInputElement>('set-shake');
   private settings: Settings;
+  private readonly master: Slider;
+  private readonly sfx: Slider;
+  private readonly quality: Select<'1' | '1.5' | '2'>;
+  private readonly shadows: Toggle;
+  private readonly shake: Toggle;
   onChange: (s: Settings) => void = () => {};
   onClose: () => void = () => {};
 
   constructor() {
     this.settings = loadSettings();
-    this.render();
-    const update = (): void => {
-      this.settings = {
-        masterVolume: Number(this.master.value) / 100,
-        sfxVolume: Number(this.sfx.value) / 100,
-        shadows: this.shadows.checked,
-        pixelRatio: Number(this.quality.value),
-        cameraShake: this.shake.checked,
-      };
-      saveSettings(this.settings);
-      this.onChange(this.settings);
-    };
-    for (const input of [this.master, this.sfx, this.shadows, this.quality, this.shake]) {
-      input.addEventListener('input', update);
-      input.addEventListener('change', update);
-    }
+    const s = this.settings;
+    const pct = (v: number): string => `${v}%`;
+    const update = (): void => this.update();
+    this.master = Slider.mount(byId('set-master'), {
+      min: 0,
+      max: 100,
+      step: 1,
+      value: Math.round(s.masterVolume * 100),
+      label: 'Master volume',
+      format: pct,
+      onChange: update,
+    });
+    this.sfx = Slider.mount(byId('set-sfx'), {
+      min: 0,
+      max: 100,
+      step: 1,
+      value: Math.round(s.sfxVolume * 100),
+      label: 'Effects volume',
+      format: pct,
+      onChange: update,
+    });
+    this.quality = Select.mount(byId('set-quality'), {
+      options: [
+        { value: '1', label: 'Performance (1×)' },
+        { value: '1.5', label: 'Balanced (1.5×)' },
+        { value: '2', label: 'Sharp (2×)' },
+      ],
+      value: qualityKey(s.pixelRatio),
+      label: 'Graphics quality',
+      onChange: update,
+    });
+    this.shadows = Toggle.mount(byId('set-shadows'), {
+      checked: s.shadows,
+      label: 'Shadows',
+      onChange: update,
+    });
+    this.shake = Toggle.mount(byId('set-shake'), {
+      checked: s.cameraShake,
+      label: 'Camera shake',
+      onChange: update,
+    });
     byId<HTMLButtonElement>('settings-close').addEventListener('click', () => this.close());
+  }
+
+  private update(): void {
+    this.settings = {
+      masterVolume: this.master.value / 100,
+      sfxVolume: this.sfx.value / 100,
+      shadows: this.shadows.checked,
+      pixelRatio: Number(this.quality.value),
+      cameraShake: this.shake.checked,
+    };
+    saveSettings(this.settings);
+    this.onChange(this.settings);
   }
 
   get current(): Settings {
@@ -94,10 +138,10 @@ export class SettingsPanel {
   }
 
   private render(): void {
-    this.master.value = `${Math.round(this.settings.masterVolume * 100)}`;
-    this.sfx.value = `${Math.round(this.settings.sfxVolume * 100)}`;
+    this.master.value = Math.round(this.settings.masterVolume * 100);
+    this.sfx.value = Math.round(this.settings.sfxVolume * 100);
     this.shadows.checked = this.settings.shadows;
-    this.quality.value = `${this.settings.pixelRatio}`;
+    this.quality.value = qualityKey(this.settings.pixelRatio);
     this.shake.checked = this.settings.cameraShake;
   }
 

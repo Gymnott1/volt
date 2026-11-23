@@ -1,14 +1,21 @@
 /**
- * Minimap: rotates with the camera (up = where the camera looks), shows you, other humans and AI.
+ * Minimap: an aerial image of the real district (rendered from the 3D scene, see
+ * render/mapSnapshot.ts) that rotates with the camera, showing you, other humans and AI.
  * Only players the server sends you are drawn — hidden players stay hidden here too.
- * Click / tap (or press M) to toggle the large, north-up map of the whole district.
+ *
+ * Click / tap (or M) toggles the large north-up map. Zoom: mouse wheel over the map, the + / −
+ * buttons, or the + / − keys.
  */
 import { BOX_PROPS, GROUND_ZONES, HEDGES, INTERIOR, ROUND_PROPS, WORLD_HALF } from '@street-arena/shared';
 import { byId } from './dom';
 
-const PX_PER_M = 4;
 const WORLD = WORLD_HALF * 2;
-const VIEW_RADIUS_M = 30;
+/** Fallback vector map resolution (px per meter) until the aerial image is ready. */
+const VECTOR_PX_PER_M = 4;
+/** Small map: meters from the center to the edge, per zoom step. */
+const SMALL_RADII = [12, 18, 26, 36, 50] as const;
+/** Large map: zoom factors (1 = whole district). */
+const LARGE_ZOOMS = [1, 1.6, 2.5] as const;
 
 export interface MinimapPlayer {
   x: number;
@@ -21,42 +28,93 @@ export class Minimap {
   private readonly canvas = byId<HTMLCanvasElement>('minimap');
   private readonly wrap = byId<HTMLDivElement>('minimap-wrap');
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly base: HTMLCanvasElement;
+  private base: HTMLCanvasElement;
+  private basePx: number;
   private large = false;
+  private smallZoom = 2;
+  private largeZoom = 0;
 
   constructor() {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('2D canvas not supported');
     this.ctx = ctx;
-    this.base = this.renderBase();
-    this.wrap.addEventListener('click', () => this.toggle());
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement)) this.toggle();
+    this.base = this.renderVectorBase();
+    this.basePx = VECTOR_PX_PER_M;
+    this.canvas.addEventListener('click', () => this.toggle());
+    this.wrap.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.zoom(e.deltaY < 0 ? 1 : -1);
+      },
+      { passive: false },
+    );
+    byId<HTMLButtonElement>('minimap-zoom-in').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.zoom(1);
     });
+    byId<HTMLButtonElement>('minimap-zoom-out').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.zoom(-1);
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.code === 'KeyM') this.toggle();
+      else if (e.code === 'Equal' || e.code === 'NumpadAdd') this.zoom(1);
+      else if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.zoom(-1);
+    });
+    this.fitResolution();
+  }
+
+  /** Uses the aerial image of the district (north up, covering the whole world square). */
+  setAerial(image: HTMLCanvasElement): void {
+    this.base = image;
+    this.basePx = image.width / WORLD;
   }
 
   toggle(force?: boolean): void {
     this.large = force ?? !this.large;
     this.wrap.classList.toggle('large', this.large);
+    this.fitResolution();
   }
 
-  /** Static layer: ground, roads, buildings, cars (drawn once). */
-  private renderBase(): HTMLCanvasElement {
+  /** +1 = zoom in, -1 = zoom out. */
+  zoom(dir: number): void {
+    if (this.large) {
+      this.largeZoom = Math.max(0, Math.min(LARGE_ZOOMS.length - 1, this.largeZoom + dir));
+    } else {
+      this.smallZoom = Math.max(0, Math.min(SMALL_RADII.length - 1, this.smallZoom - dir));
+    }
+  }
+
+  /** Canvas pixels follow its on-screen size so the big map stays sharp. */
+  private fitResolution(): void {
+    requestAnimationFrame(() => {
+      const css = this.canvas.getBoundingClientRect().width || 170;
+      const px = Math.round(Math.min(1100, Math.max(200, css * Math.min(2, window.devicePixelRatio || 1))));
+      if (this.canvas.width !== px) {
+        this.canvas.width = px;
+        this.canvas.height = px;
+      }
+    });
+  }
+
+  /** Simple vector map (used until the aerial image is ready). */
+  private renderVectorBase(): HTMLCanvasElement {
+    const P = VECTOR_PX_PER_M;
     const c = document.createElement('canvas');
-    c.width = WORLD * PX_PER_M;
-    c.height = WORLD * PX_PER_M;
+    c.width = WORLD * P;
+    c.height = WORLD * P;
     const g = c.getContext('2d');
     if (!g) return c;
-    const tx = (x: number): number => (x + WORLD_HALF) * PX_PER_M;
+    const tx = (x: number): number => (x + WORLD_HALF) * P;
+    const rect = (b: { minX: number; minZ: number; maxX: number; maxZ: number }): void =>
+      g.fillRect(tx(b.minX), tx(b.minZ), (b.maxX - b.minX) * P, (b.maxZ - b.minZ) * P);
     g.fillStyle = '#1b2030';
     g.fillRect(0, 0, c.width, c.height);
     g.fillStyle = '#2b3246';
-    g.fillRect(
-      tx(INTERIOR.minX),
-      tx(INTERIOR.minZ),
-      (INTERIOR.maxX - INTERIOR.minX) * PX_PER_M,
-      (INTERIOR.maxZ - INTERIOR.minZ) * PX_PER_M,
-    );
+    rect(INTERIOR);
     const zoneColor: Record<string, string> = {
       road: '#3b4257',
       sidewalk: '#4a5268',
@@ -66,52 +124,39 @@ export class Minimap {
     };
     for (const z of GROUND_ZONES) {
       g.fillStyle = zoneColor[z.kind] ?? '#333';
-      g.fillRect(tx(z.minX), tx(z.minZ), (z.maxX - z.minX) * PX_PER_M, (z.maxZ - z.minZ) * PX_PER_M);
+      rect(z);
     }
     for (const b of BOX_PROPS) {
       g.fillStyle =
         b.kind === 'building'
           ? '#0d1019'
-          : b.kind === 'barrier'
-            ? '#6b5a2e'
-            : b.kind === 'car'
-              ? '#5d6b86'
-              : b.kind === 'dumpster'
-                ? '#3f8a5a'
-                : '#4d5670';
-      g.fillRect(tx(b.minX), tx(b.minZ), (b.maxX - b.minX) * PX_PER_M, (b.maxZ - b.minZ) * PX_PER_M);
-      if (b.kind === 'building') {
-        g.strokeStyle = 'rgba(47, 228, 255, 0.18)';
-        g.strokeRect(
-          tx(b.minX) + 0.5,
-          tx(b.minZ) + 0.5,
-          (b.maxX - b.minX) * PX_PER_M - 1,
-          (b.maxZ - b.minZ) * PX_PER_M - 1,
-        );
-      }
+          : b.kind === 'car'
+            ? '#5d6b86'
+            : b.kind === 'dumpster'
+              ? '#3f8a5a'
+              : '#4d5670';
+      rect(b);
     }
-    // Hedges: hide spots.
     g.fillStyle = '#2f7d4a';
-    for (const h of HEDGES) {
-      g.fillRect(tx(h.minX), tx(h.minZ), (h.maxX - h.minX) * PX_PER_M, (h.maxZ - h.minZ) * PX_PER_M);
-    }
+    for (const h of HEDGES) rect(h);
     for (const p of ROUND_PROPS) {
       g.fillStyle = p.kind === 'tree' ? '#2f6b4a' : '#55607a';
       g.beginPath();
-      g.arc(tx(p.x), tx(p.z), Math.max(2, p.r * PX_PER_M), 0, Math.PI * 2);
+      g.arc(tx(p.x), tx(p.z), Math.max(2, p.r * P), 0, Math.PI * 2);
       g.fill();
     }
     return c;
   }
 
   /**
-   * Draws the map around (x, z). `yaw` = camera yaw (map rotates so the view direction is up);
-   * `aim` = your aim angle (x/z convention).
+   * Draws the map around (x, z). `yaw` = camera yaw (the small map rotates so the view direction
+   * is up); `aim` = your aim angle (x/z convention).
    */
   draw(x: number, z: number, yaw: number, aim: number, others: MinimapPlayer[]): void {
     const g = this.ctx;
     const size = this.canvas.width;
     const half = size / 2;
+    const u = size / 300; // marker scale (canvas resolution follows the on-screen size)
     g.clearRect(0, 0, size, size);
     g.save();
     if (!this.large) {
@@ -119,63 +164,97 @@ export class Minimap {
       g.arc(half, half, half, 0, Math.PI * 2);
       g.clip();
     }
-    // Large map: whole district, north-up. Small map: around you, rotated with the camera.
-    const scale = this.large ? size / WORLD : half / VIEW_RADIUS_M;
+    // Large map: north up, whole district (or zoomed around you). Small map: rotates with the camera.
+    const lz = LARGE_ZOOMS[this.largeZoom] ?? 1;
+    const radius = SMALL_RADII[this.smallZoom] ?? 26;
+    const scale = this.large ? (size / WORLD) * lz : half / radius;
     const rot = this.large ? 0 : yaw;
-    const cx = this.large ? 0 : x;
-    const cz = this.large ? 0 : z;
+    let cx = x;
+    let cz = z;
+    if (this.large) {
+      const lim = WORLD_HALF - WORLD_HALF / lz;
+      cx = Math.max(-lim, Math.min(lim, x));
+      cz = Math.max(-lim, Math.min(lim, z));
+    }
+    g.fillStyle = '#0b0e14';
+    g.fillRect(0, 0, size, size);
     g.translate(half, half);
     g.rotate(rot);
-    g.scale(scale / PX_PER_M, scale / PX_PER_M);
-    g.drawImage(this.base, -(cx + WORLD_HALF) * PX_PER_M, -(cz + WORLD_HALF) * PX_PER_M);
+    g.scale(scale / this.basePx, scale / this.basePx);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(this.base, -(cx + WORLD_HALF) * this.basePx, -(cz + WORLD_HALF) * this.basePx);
     g.restore();
+    // Slight tint so the markers pop over the photo-like image.
+    g.fillStyle = 'rgba(6, 14, 26, 0.18)';
+    g.fillRect(0, 0, size, size);
 
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
     const toScreen = (wx: number, wz: number): [number, number] => {
       const dx = wx - cx;
       const dz = wz - cz;
-      const c = Math.cos(rot);
-      const s = Math.sin(rot);
       return [half + (dx * c - dz * s) * scale, half + (dx * s + dz * c) * scale];
     };
 
+    g.lineWidth = 1.5 * u;
+    g.strokeStyle = 'rgba(255, 255, 255, 0.9)';
     for (const p of others) {
       const [sx, sy] = toScreen(p.x, p.z);
-      if (!this.large && Math.hypot(sx - half, sy - half) > half - 4) continue;
+      if (!this.large && Math.hypot(sx - half, sy - half) > half - 6 * u) continue;
       g.globalAlpha = p.alive ? 1 : 0.35;
+      const r = 5.5 * u;
+      g.beginPath();
       if (p.isBot) {
-        g.fillStyle = '#a7afbd';
-        g.beginPath();
-        g.moveTo(sx, sy - 5);
-        g.lineTo(sx + 5, sy);
-        g.lineTo(sx, sy + 5);
-        g.lineTo(sx - 5, sy);
+        g.fillStyle = '#b9c1cf';
+        g.moveTo(sx, sy - r);
+        g.lineTo(sx + r, sy);
+        g.lineTo(sx, sy + r);
+        g.lineTo(sx - r, sy);
         g.closePath();
-        g.fill();
       } else {
         g.fillStyle = '#ffb02e';
-        g.beginPath();
-        g.arc(sx, sy, 5, 0, Math.PI * 2);
-        g.fill();
+        g.arc(sx, sy, r, 0, Math.PI * 2);
       }
+      g.fill();
+      g.stroke();
     }
     g.globalAlpha = 1;
 
     // You: an arrow pointing where you aim.
     const [mx, my] = toScreen(x, z);
-    const a = aim + rot;
     g.save();
     g.translate(mx, my);
-    g.rotate(a);
+    g.rotate(aim + rot);
+    g.scale(u, u);
     g.fillStyle = '#2fe4ff';
     g.shadowColor = '#2fe4ff';
     g.shadowBlur = 8;
     g.beginPath();
-    g.moveTo(9, 0);
-    g.lineTo(-6, 6);
+    g.moveTo(10, 0);
+    g.lineTo(-6, 7);
     g.lineTo(-3, 0);
-    g.lineTo(-6, -6);
+    g.lineTo(-6, -7);
     g.closePath();
     g.fill();
+    g.shadowBlur = 0;
+    g.lineWidth = 1.5;
+    g.strokeStyle = '#ffffff';
+    g.stroke();
     g.restore();
+
+    // North marker on the rim of the rotating map.
+    if (!this.large) {
+      const nx = half + Math.sin(rot) * (half - 11 * u);
+      const ny = half - Math.cos(rot) * (half - 11 * u);
+      g.fillStyle = 'rgba(8, 10, 16, 0.85)';
+      g.beginPath();
+      g.arc(nx, ny, 8 * u, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#ff5d5d';
+      g.font = `800 ${11 * u}px system-ui, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('N', nx, ny + 0.5 * u);
+    }
   }
 }

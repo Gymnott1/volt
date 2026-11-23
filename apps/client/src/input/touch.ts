@@ -39,6 +39,7 @@ export class TouchControls {
   private readonly cam = new Map<number, { x: number; y: number }>();
   private camYaw = 0;
   private camZoom = 0;
+  private camTilt = 0;
   private pinchDist = 0;
   private visible = false;
   onAction: (a: TouchAction, down: boolean) => void = () => {};
@@ -145,6 +146,7 @@ export class TouchControls {
     if (!c) return;
     if (this.cam.size === 1) {
       this.camYaw -= (e.clientX - c.x) * 0.008;
+      this.camTilt += (e.clientY - c.y) * 0.25;
     }
     c.x = e.clientX;
     c.y = e.clientY;
@@ -181,10 +183,11 @@ export class TouchControls {
     };
   }
 
-  takeCamera(): { yaw: number; zoom: number } {
-    const out = { yaw: this.camYaw, zoom: this.camZoom };
+  takeCamera(): { yaw: number; zoom: number; tilt: number } {
+    const out = { yaw: this.camYaw, zoom: this.camZoom, tilt: this.camTilt };
     this.camYaw = 0;
     this.camZoom = 0;
+    this.camTilt = 0;
     return out;
   }
 }

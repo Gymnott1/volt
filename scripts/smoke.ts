@@ -214,7 +214,7 @@ async function main(): Promise<void> {
 
   const ta = await guest('Smoke_A');
   const tb = await guest('Smoke_B');
-  const a = await join(ta);
+  let a = await join(ta);
   const b = await join(tb);
   await wait(400);
   check(a.state.players.get(b.sessionId) !== undefined, 'A sees B in the room');
@@ -426,6 +426,51 @@ async function main(): Promise<void> {
     await wait(400);
     check(a.state.players.get(b.sessionId) !== undefined, 'E climbs out and A sees B again');
     seq = seqN.v;
+  }
+
+  console.log('Armor & medkits');
+  {
+    const seqN = { v: seq };
+    const self = b.state.players.get(b.sessionId);
+    const pads = PICKUP_PADS.filter((p) => p.kind === 'armor');
+    pads.sort(
+      (p1, p2) =>
+        Math.hypot(p1.x - (self?.x ?? 0), p1.z - (self?.z ?? 0)) -
+        Math.hypot(p2.x - (self?.x ?? 0), p2.z - (self?.z ?? 0)),
+    );
+    const pad = pads[0];
+    if (!pad) throw new Error('no armor pad');
+    const armorBefore =
+      (b.state.players.get(b.sessionId) as unknown as { armor: number } | undefined)?.armor ?? 0;
+    await walkTo(b, pad, 0.4, seqN, 40_000);
+    await wait(400);
+    const armorAfter =
+      (b.state.players.get(b.sessionId) as unknown as { armor: number } | undefined)?.armor ?? 0;
+    check(
+      armorAfter > armorBefore || armorBefore >= 50,
+      `walking over a vest puts it on (armor ${armorBefore} → ${armorAfter})`,
+    );
+    seq = seqN.v;
+  }
+
+  console.log('Reconnect after a dropped connection');
+  {
+    const token = a.reconnectionToken;
+    const sid = a.sessionId;
+    // Simulate a network drop (not a deliberate leave): close the socket with an app code.
+    a.connection.close(4100, 'network drop');
+    await wait(800);
+    check(b.state.players.get(sid) !== undefined, 'the dropped player keeps their spot for a while');
+    const rc = new Client(WS);
+    a = await rc.reconnect<S>(token);
+    a.onMessage('*', () => undefined);
+    await wait(500);
+    check(a.sessionId === sid, 'reconnected into the same session');
+    const before = a.state.players.get(sid)?.ack ?? 0;
+    seq += 1;
+    a.send('input', input(seq, 0, 0));
+    await wait(400);
+    check((a.state.players.get(sid)?.ack ?? 0) > before, 'inputs are processed again after reconnecting');
   }
 
   console.log('Anti-cheat');

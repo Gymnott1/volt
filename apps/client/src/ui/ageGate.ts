@@ -4,7 +4,9 @@
  */
 import { DEFAULT_MIN_AGE, MIN_AGE_BY_COUNTRY, minAgeFor } from '@street-arena/shared';
 import { COUNTRY_CODES, countryName, guessCountry } from './countries';
-import { byId, clear, el, show } from './dom';
+import { DateOfBirth } from './components/dateOfBirth';
+import { Select } from './components/select';
+import { byId, show } from './dom';
 
 export interface AgeAnswer {
   birthDate: string;
@@ -13,8 +15,8 @@ export interface AgeAnswer {
 
 export class AgeGate {
   private readonly root = byId<HTMLDivElement>('age-gate');
-  private readonly country = byId<HTMLSelectElement>('age-country');
-  private readonly birth = byId<HTMLInputElement>('age-birth');
+  private readonly country: Select<string>;
+  private readonly birth = DateOfBirth.mount(byId('age-birth'));
   private readonly note = byId<HTMLParagraphElement>('age-note');
   private readonly error = byId<HTMLDivElement>('age-error');
   private resolve: ((a: AgeAnswer | null) => void) | null = null;
@@ -23,20 +25,25 @@ export class AgeGate {
     const options = COUNTRY_CODES.map((code) => ({ code, name: countryName(code) })).sort((a, b) =>
       a.name.localeCompare(b.name),
     );
-    clear(this.country);
-    for (const o of options)
-      this.country.appendChild(el('option', { text: o.name, attrs: { value: o.code } }));
-    this.country.value = guessCountry();
-    this.birth.max = new Date().toISOString().slice(0, 10);
+    this.country = Select.mount(byId('age-country'), {
+      options: options.map((o) => ({ value: o.code, label: o.name })),
+      value: guessCountry(),
+      label: 'Country',
+      searchable: true,
+      onChange: () => this.updateNote(),
+    });
+    this.birth.onChange = () => {
+      this.error.textContent = '';
+    };
     this.updateNote();
-    this.country.addEventListener('change', () => this.updateNote());
     byId<HTMLFormElement>('age-form').addEventListener('submit', (e) => {
       e.preventDefault();
-      if (!this.birth.value) {
-        this.error.textContent = 'Please enter your date of birth.';
+      const birthDate = this.birth.value;
+      if (!birthDate) {
+        this.error.textContent = 'Please choose your day, month and year of birth.';
         return;
       }
-      this.finish({ birthDate: this.birth.value, country: this.country.value });
+      this.finish({ birthDate, country: this.country.value });
     });
     byId<HTMLButtonElement>('age-cancel').addEventListener('click', () => this.finish(null));
   }

@@ -46,7 +46,13 @@ async function main(): Promise<void> {
     botsEnabled: !config.DISABLE_BOTS,
   });
   const gameServer = new Server({
-    transport: new WebSocketTransport({ server: httpServer, maxPayload: 4 * 1024 }),
+    transport: new WebSocketTransport({
+      server: httpServer,
+      maxPayload: 4 * 1024,
+      // Heartbeat: drop a client after ~15 s without a pong (default 6-9 s is harsh on mobile data).
+      pingInterval: 5000,
+      pingMaxRetries: 3,
+    }),
     greet: false,
   });
   gameServer.define(ROOM_NAME, ArenaRoom);

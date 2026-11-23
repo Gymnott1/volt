@@ -2,7 +2,7 @@
  * Gamepad support (Standard Gamepad layout: Xbox / PlayStation / most Bluetooth pads).
  * Left stick move · right stick aim · RT attack · LT sprint · A jump · B roll · X use ·
  * Y swap weapon · RB grenade · LB reload · D-pad ←/→ rotate camera, ↑/↓ zoom ·
- * Start pause · Back scoreboard.
+ * Start pause · Back scoreboard · R3 reset camera.
  */
 export interface PadState {
   connected: boolean;
@@ -22,6 +22,8 @@ export interface PadState {
   reload: boolean;
   crouch: boolean;
   pause: boolean;
+  /** R3: reset the camera view. */
+  resetView: boolean;
   scoreboard: boolean;
   /** Held camera controls. */
   camYaw: number;
@@ -52,6 +54,7 @@ const EMPTY: PadState = {
   reload: false,
   crouch: false,
   pause: false,
+  resetView: false,
   scoreboard: false,
   camYaw: 0,
   camZoom: 0,
@@ -99,6 +102,7 @@ export class GamepadInput {
       reload: pressed(4),
       crouch: pressed(10),
       pause: pressed(9),
+      resetView: pressed(11),
       scoreboard: held(8),
       camYaw: (held(15) ? 1 : 0) - (held(14) ? 1 : 0),
       camZoom: (held(13) ? 1 : 0) - (held(12) ? 1 : 0),

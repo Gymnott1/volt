@@ -6,9 +6,11 @@ import { InputController } from './input/input';
 import { GuestErrorCode } from '@street-arena/shared';
 import { ApiError, loginGuest } from './net/api';
 import { AgeGate } from './ui/ageGate';
+import { ControlsPanel, renderControls } from './ui/controlsPanel';
 import { joinArena } from './net/connection';
 import { loadAssets } from './render/assets';
 import { buildMap } from './render/mapBuilder';
+import { renderMapSnapshot } from './render/mapSnapshot';
 import { SceneContext } from './render/scene';
 import { byId, show } from './ui/dom';
 import { Hud } from './ui/hud';
@@ -17,6 +19,9 @@ import { MainMenu } from './ui/menu';
 import { NameTags } from './ui/nameTags';
 import { PauseMenu } from './ui/pauseMenu';
 import { SettingsPanel, type Settings } from './ui/settings';
+
+/** Controls listed on the main menu (the panel shows all of them). */
+const MENU_CONTROLS = ['move', 'attack', 'sprint', 'jump', 'roll', 'crouch', 'interact', 'look'] as const;
 
 function isTouchDevice(): boolean {
   return window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(pointer: fine)').matches;
@@ -45,6 +50,8 @@ async function boot(): Promise<void> {
   );
   loading.setProgress(0.9, 'Building the block…');
   ctx.scene.add(buildMap(models));
+  // Aerial photo of the district for the minimap (only the map is in the scene right now).
+  const aerial = renderMapSnapshot(ctx);
   ctx.camera.position.set(0, 40, 40);
   ctx.camera.lookAt(0, 0, 0);
   ctx.render();
@@ -78,11 +85,8 @@ async function boot(): Promise<void> {
     const touchOn = d === 'touch';
     document.body.classList.toggle('touch-on', touchOn);
     input.touch.setVisible(touchOn && game !== null);
-    const hint = byId<HTMLDivElement>('device-hint');
-    hint.textContent =
-      d === 'gamepad'
-        ? 'Gamepad: LS move · RS aim · RT attack · LT sprint · A jump · B roll · L3 crouch · X use · Y swap · RB grenade · D-pad camera'
-        : 'Shift sprint · Space jump · V roll · C crouch · F grenade · Q swap · Z/X rotate · wheel zoom · M map';
+    // Menu: the essentials for the device you're using (full list under "All controls").
+    renderControls(byId<HTMLUListElement>('menu-controls'), input.device, MENU_CONTROLS);
   };
   input.onDeviceChange = applyDevice;
   if (touchDevice) input.device = 'touch';
@@ -194,6 +198,7 @@ async function boot(): Promise<void> {
           },
         });
         game.setCameraShake(settingsPanel.current.cameraShake);
+        game.setMapImage(aerial);
         game.start();
         applyDevice(input.device);
       } catch (err) {
@@ -214,12 +219,32 @@ async function boot(): Promise<void> {
     audio.play('click');
     settingsPanel.open();
   };
+  const controls = new ControlsPanel();
+  /** The controls panel pauses your inputs while it's open (the match keeps running). */
+  const toggleControls = (): void => {
+    audio.play('click');
+    controls.toggle(input.device);
+    if (controls.isOpen) game?.noteHelpOpened();
+    input.enabled = !controls.isOpen && !pause.isOpen && game !== null;
+    if (controls.isOpen) input.clear();
+  };
+  controls.onClose = () => {
+    input.enabled = !pause.isOpen && game !== null;
+  };
+  input.onHelp = toggleControls;
+  byId<HTMLButtonElement>('help-btn').addEventListener('click', toggleControls);
+  byId<HTMLButtonElement>('menu-controls-btn').addEventListener('click', toggleControls);
+  pause.onControls = toggleControls;
   pause.onResume = () => setPaused(false);
   pause.onSettings = () => settingsPanel.open();
   pause.onLeave = leaveGame;
   settingsPanel.onClose = () => audio.play('click');
 
   input.onEscape = () => {
+    if (controls.isOpen) {
+      controls.close();
+      return;
+    }
     if (settingsPanel.isOpen) {
       settingsPanel.close();
       return;

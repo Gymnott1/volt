@@ -11,3 +11,9 @@ export async function joinArena(token: string): Promise<ArenaRoom> {
   client.auth.token = token;
   return client.joinOrCreate<ArenaStateView>(ROOM_NAME);
 }
+
+/** Rejoins the same match after a dropped connection (the server keeps the spot for a while). */
+export async function reconnectArena(reconnectionToken: string): Promise<ArenaRoom> {
+  const client = new Client(SERVER_WS_URL);
+  return client.reconnect<ArenaStateView>(reconnectionToken);
+}

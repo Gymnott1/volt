@@ -6,6 +6,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
+import { fillAgeGate } from './ui-helpers';
 
 const URL = process.env.CLIENT_URL ?? 'http://localhost:5173';
 const OUT = process.argv[2] ?? 'smoke-output/mobile';
@@ -61,10 +62,7 @@ async function main(): Promise<void> {
     await page.screenshot({ path: join(OUT, `${label}-menu.png`), timeout: 180_000 });
     await page.fill('#name-input', `Phone_${label}`);
     await page.tap('#play-btn');
-    await page.waitForSelector('#age-gate:not(.hidden)');
-    await page.selectOption('#age-country', 'DE');
-    await page.fill('#age-birth', '1995-05-05');
-    await page.tap('#age-form button[type=submit]');
+    await fillAgeGate(page);
     await page.waitForSelector('#hud:not(.hidden)');
     await page.touchscreen.tap(w * 0.25, h * 0.75); // first touch → touch controls
     await page.waitForTimeout(1500);

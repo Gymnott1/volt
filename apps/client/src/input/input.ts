@@ -48,9 +48,18 @@ export class InputController {
   private crouchToggle = false;
   private yawAccum = 0;
   private zoomAccum = 0;
-  private dragging = false;
+  private tiltAccum = 0;
+  /** Mouse button orbiting the camera (1 = middle, 2 = right), or -1. */
+  private dragButton = -1;
   private lastDragX = 0;
+  private lastDragY = 0;
+  private dragDist = 0;
+  private dragStart = 0;
+  /** Fires once when the player first rotates the camera (for the "look around" tip). */
+  onCameraUsed: () => void = () => {};
+  private cameraUsed = false;
   private padScoreboard = false;
+  private resetView = false;
   private padSprint = false;
   private touchHeld = new Set<TouchAction>();
   private readonly pad = new GamepadInput();
@@ -59,9 +68,25 @@ export class InputController {
   enabled = false;
   onScoreboard: (visible: boolean) => void = () => {};
   onEscape: () => void = () => {};
+  /** H: show / hide the controls panel. */
+  onHelp: () => void = () => {};
   onDeviceChange: (d: InputDevice) => void = () => {};
 
   constructor(private readonly canvas: HTMLCanvasElement) {
+    // The device in use is decided by real pointer types (a tap also fires emulated mouse events,
+    // which must not flip a touch player back to keyboard & mouse).
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          this.lastTouchAt = performance.now();
+          this.setDevice('touch');
+        } else if (e.pointerType === 'mouse' && !this.recentTouch()) {
+          this.setDevice('kbm');
+        }
+      },
+      { capture: true },
+    );
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.clear);
@@ -75,6 +100,13 @@ export class InputController {
     this.pad.onConnect = (name) => {
       if (name) this.setDevice('gamepad');
     };
+  }
+
+  private lastTouchAt = -1e9;
+
+  /** Mouse events within a second of a touch are the browser's emulated ones. */
+  private recentTouch(): boolean {
+    return performance.now() - this.lastTouchAt < 1000;
   }
 
   private setDevice(d: InputDevice): void {
@@ -112,6 +144,10 @@ export class InputController {
       this.onEscape();
       return;
     }
+    if (e.code === 'KeyH' && !e.repeat && !(e.target instanceof HTMLInputElement)) {
+      this.onHelp();
+      return;
+    }
     if (!this.enabled) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (e.code === 'Space') e.preventDefault(); // don't scroll the page
@@ -128,6 +164,7 @@ export class InputController {
     if (e.code === 'Digit2') this.slotLatched = 2;
     if (e.code === 'Digit3') this.slotLatched = 3;
     if (e.code === 'KeyQ') this.slotLatched = 4;
+    if (e.code === 'Home') this.resetView = true;
   };
 
   private handleKeyUp = (e: KeyboardEvent): void => {
@@ -140,16 +177,17 @@ export class InputController {
   };
 
   private handleMouseDown = (e: MouseEvent): void => {
+    if (this.recentTouch()) return; // emulated from a tap
     this.setDevice('kbm');
     if (!this.enabled) return;
-    if (e.button === 1) {
-      e.preventDefault(); // middle mouse: drag to rotate the camera
-      this.dragging = true;
+    if (e.button === 1 || e.button === 2) {
+      // Right / middle drag: orbit + tilt the camera. A quick right click (no drag) = dodge roll.
+      e.preventDefault();
+      this.dragButton = e.button;
       this.lastDragX = e.clientX;
-      return;
-    }
-    if (e.button === 2) {
-      this.latched.add('roll'); // right click = dodge roll
+      this.lastDragY = e.clientY;
+      this.dragDist = 0;
+      this.dragStart = performance.now();
       return;
     }
     if (e.button !== 0) return;
@@ -159,18 +197,30 @@ export class InputController {
 
   private handleMouseUp = (e: MouseEvent): void => {
     if (e.button === 0) this.mouseDown = false;
-    if (e.button === 1) this.dragging = false;
+    if (e.button === this.dragButton) {
+      const click = this.dragDist < 6 && performance.now() - this.dragStart < 350;
+      if (e.button === 2 && click && this.enabled) this.latched.add('roll');
+      this.dragButton = -1;
+    }
   };
 
   private handleMouseMove = (e: MouseEvent): void => {
-    if (this.dragging) {
-      this.yawAccum -= (e.clientX - this.lastDragX) * 0.008;
+    if (this.dragButton >= 0) {
+      const dx = e.clientX - this.lastDragX;
+      const dy = e.clientY - this.lastDragY;
+      this.dragDist += Math.abs(dx) + Math.abs(dy);
+      if (this.dragDist >= 6) {
+        this.yawAccum -= dx * 0.008;
+        this.tiltAccum += dy * 0.2;
+        this.markCameraUsed();
+      }
       this.lastDragX = e.clientX;
+      this.lastDragY = e.clientY;
     }
     const rect = this.canvas.getBoundingClientRect();
     this.mouseNdcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouseNdcY = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
-    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.setDevice('kbm');
+    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2 && !this.recentTouch()) this.setDevice('kbm');
   };
 
   private handleWheel = (e: WheelEvent): void => {
@@ -186,10 +236,19 @@ export class InputController {
     this.touchHeld.clear();
   };
 
-  /** Camera input accumulated since the last call (yaw radians, zoom meters). */
-  takeCamera(dt: number): { yaw: number; zoom: number } {
+  private markCameraUsed(): void {
+    if (this.cameraUsed) return;
+    this.cameraUsed = true;
+    this.onCameraUsed();
+  }
+
+  /** Camera input accumulated since the last call (yaw radians, zoom meters, tilt degrees). */
+  takeCamera(dt: number): { yaw: number; zoom: number; tilt: number; reset: boolean } {
     let yaw = this.yawAccum;
     let zoom = this.zoomAccum;
+    let tilt = this.tiltAccum;
+    const reset = this.resetView;
+    this.resetView = false;
     if (this.enabled) {
       if (this.keys.has('KeyZ')) yaw -= 2.2 * dt;
       if (this.keys.has('KeyX')) yaw += 2.2 * dt;
@@ -201,10 +260,16 @@ export class InputController {
       const t = this.touch.takeCamera();
       yaw += t.yaw;
       zoom += t.zoom;
+      tilt += t.tilt;
+      if (t.yaw !== 0 || (pad && pad.camYaw !== 0)) this.markCameraUsed();
+      if (this.keys.has('PageUp')) tilt -= 40 * dt;
+      if (this.keys.has('PageDown')) tilt += 40 * dt;
     }
+    if (yaw !== 0 && (this.keys.has('KeyZ') || this.keys.has('KeyX'))) this.markCameraUsed();
     this.yawAccum = 0;
     this.zoomAccum = 0;
-    return { yaw, zoom };
+    this.tiltAccum = 0;
+    return { yaw, zoom, tilt, reset };
   }
 
   private lastPad: ReturnType<GamepadInput['poll']> | null = null;
@@ -236,6 +301,7 @@ export class InputController {
       if (pad.grenade) this.latched.add('throw');
       if (pad.swap) this.slotLatched = 4;
       if (pad.crouch) this.crouchToggle = !this.crouchToggle;
+      if (pad.resetView) this.resetView = true;
       if (pad.scoreboard !== this.padScoreboard) this.onScoreboard(pad.scoreboard);
       this.padScoreboard = pad.scoreboard;
       this.padSprint = pad.sprint;

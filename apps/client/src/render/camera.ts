@@ -10,6 +10,9 @@ const YAW_RATE = 12;
 const ZOOM_RATE = 10;
 export const MIN_DISTANCE = 9;
 export const MAX_DISTANCE = 24;
+/** Tilt range around the default pitch (degrees): flatter to look around, steeper for overview. */
+export const MIN_TILT = -27;
+export const MAX_TILT = 22;
 
 export class FollowCamera {
   private readonly target = new THREE.Vector3();
@@ -22,6 +25,8 @@ export class FollowCamera {
   private distance = CAMERA_DISTANCE;
   private targetDistance = CAMERA_DISTANCE;
   private height = 0;
+  private tiltDeg = 0;
+  private targetTiltDeg = 0;
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
@@ -30,8 +35,15 @@ export class FollowCamera {
     this.targetYaw += delta;
   }
 
-  resetYaw(): void {
+  /** Tilts the view (degrees, negative = flatter / more horizon). */
+  tilt(deltaDeg: number): void {
+    this.targetTiltDeg = THREE.MathUtils.clamp(this.targetTiltDeg + deltaDeg, MIN_TILT, MAX_TILT);
+  }
+
+  /** Back to the default view (nearest north-facing yaw, default tilt). */
+  resetView(): void {
     this.targetYaw = Math.round(this.targetYaw / (Math.PI * 2)) * Math.PI * 2;
+    this.targetTiltDeg = 0;
   }
 
   /** Zooms in (negative) / out (positive), in meters. */
@@ -49,6 +61,7 @@ export class FollowCamera {
     this.height = y;
     this.yaw = this.targetYaw;
     this.distance = this.targetDistance;
+    this.tiltDeg = this.targetTiltDeg;
     this.apply(0);
   }
 
@@ -66,12 +79,15 @@ export class FollowCamera {
     this.height += (y - this.height) * k;
     this.yaw += (this.targetYaw - this.yaw) * (1 - Math.exp(-YAW_RATE * dt));
     this.distance += (this.targetDistance - this.distance) * (1 - Math.exp(-ZOOM_RATE * dt));
+    this.tiltDeg += (this.targetTiltDeg - this.tiltDeg) * (1 - Math.exp(-YAW_RATE * dt));
     this.apply(dt);
   }
 
   private apply(dt: number): void {
     // Slightly flatter pitch when zoomed out for a more "3D" view of the street.
-    const pitch = THREE.MathUtils.degToRad(CAMERA_PITCH_DEG + (CAMERA_DISTANCE - this.distance) * 0.6);
+    const pitch = THREE.MathUtils.degToRad(
+      CAMERA_PITCH_DEG + this.tiltDeg + (CAMERA_DISTANCE - this.distance) * 0.6,
+    );
     const horiz = Math.cos(pitch) * this.distance;
     this.camera.position.set(
       this.target.x + Math.sin(this.yaw) * horiz,

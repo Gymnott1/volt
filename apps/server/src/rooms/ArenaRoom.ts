@@ -77,6 +77,9 @@ export function eventActor(e: GameEvent): string | null {
   }
 }
 
+/** How long a dropped player's spot is kept for a reconnect (seconds). */
+const RECONNECT_SECONDS = 20;
+
 /** WebSocket close codes (4000-4999 are application-defined). */
 const CLOSE_KICKED = 4001;
 
@@ -157,7 +160,34 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     this.syncViews();
   }
 
-  override onLeave(client: Client<ClientData, ArenaAuth>): void {
+  override async onLeave(client: Client<ClientData, ArenaAuth>, consented?: boolean): Promise<void> {
+    log.info('player left', {
+      roomId: this.roomId,
+      sessionId: client.sessionId,
+      consented: consented === true,
+    });
+    // Dropped connection (not a deliberate leave): keep the player in the match for a while so
+    // the client can reconnect (mobile data hiccups, a laptop lid, a busy device).
+    const p = this.world.players.get(client.sessionId);
+    if (!consented && p) {
+      p.inputQueue = [];
+      try {
+        await this.allowReconnection(client, RECONNECT_SECONDS);
+        const data = client.userData;
+        if (data) {
+          data.rtt.dispose();
+          data.rtt = new RttTracker(client.ref); // `client.ref` is the new socket now
+        }
+        log.info('player reconnected', { roomId: this.roomId, sessionId: client.sessionId });
+        return;
+      } catch {
+        // timed out — remove the player below
+      }
+    }
+    this.removeClient(client);
+  }
+
+  private removeClient(client: Client<ClientData, ArenaAuth>): void {
     client.userData?.rtt.dispose();
     const auth = client.auth;
     if (auth) ipConnections.release(auth.ip);

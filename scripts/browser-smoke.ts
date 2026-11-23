@@ -6,6 +6,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
+import { fillAgeGate } from './ui-helpers';
 
 const URL = process.env.CLIENT_URL ?? 'http://localhost:5173';
 const OUT = process.argv[2] ?? 'smoke-output';
@@ -37,6 +38,19 @@ async function main(): Promise<void> {
       if (m.type() === 'error') errors.push(`[tab${i}] ${m.text()}`);
     });
     page.on('pageerror', (e) => errors.push(`[tab${i}] ${e.message}`));
+    // Diagnostics: reloads, renderer crashes and dropped game connections, with timestamps.
+    const t0 = Date.now();
+    const note = (m: string): void =>
+      console.log(`  · [tab${i} +${((Date.now() - t0) / 1000).toFixed(0)}s] ${m}`);
+    page.on('framenavigated', (f) => {
+      if (f === page.mainFrame()) note(`navigated ${f.url()}`);
+    });
+    page.on('crash', () => note('renderer CRASHED'));
+    page.on('websocket', (ws) => {
+      if (ws.url().includes('5173')) return; // Vite HMR socket
+      note('game socket open');
+      ws.on('close', () => note('game socket closed'));
+    });
     await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await page.waitForSelector('#menu:not(.hidden)', { timeout: 90_000 });
     pages.push(page);
@@ -49,16 +63,17 @@ async function main(): Promise<void> {
   await a.screenshot({ path: join(OUT, '1b-settings.png'), timeout: 180_000 });
   await a.click('#settings-close');
 
-  for (const [i, p] of pages.entries()) {
-    await p.fill('#name-input', `Browser_${i}`);
-    await p.click('#play-btn');
-    // First visit: confirm age (country pre-selected from the browser; pick a fixed one here).
-    await p.waitForSelector('#age-gate:not(.hidden)');
-    await p.selectOption('#age-country', 'DE');
-    await p.fill('#age-birth', '1995-05-05');
-    await p.click('#age-form button[type=submit]');
-    await p.waitForSelector('#hud:not(.hidden)', { timeout: 60_000 });
-  }
+  // Both tabs join in parallel (software WebGL is slow; a tab idling for minutes while the other
+  // fills the age gate is needlessly fragile on a busy machine).
+  await Promise.all(
+    pages.map(async (p, i) => {
+      await p.fill('#name-input', `Browser_${i}`);
+      await p.click('#play-btn');
+      // First visit: confirm age (country pre-selected from the browser; pick a fixed one here).
+      await fillAgeGate(p);
+      await p.waitForSelector('#hud:not(.hidden)', { timeout: 60_000 });
+    }),
+  );
   await a.waitForTimeout(800);
   await a.mouse.move(700, 250);
   await hold(a, 'KeyD', 700);

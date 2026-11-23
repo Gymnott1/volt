@@ -14,6 +14,9 @@ import {
   WEAPONS,
   angleDiff,
   angleFromDir,
+  hedgeAt,
+  MAX_ARMOR,
+  MAX_HP,
   dumpsterNear,
   isCrouching,
   jumpHeight,
@@ -34,8 +37,11 @@ import type { AudioEngine } from '../audio/audio';
 import { DeathScreen } from '../ui/deathScreen';
 import { Feedback } from './feedback';
 import type { InputController, InputDevice } from '../input/input';
+import { promptFor } from '../input/bindings';
+import { ActionTips } from '../ui/actionTips';
+import { byId, show } from '../ui/dom';
 import { Minimap, type MinimapPlayer } from '../ui/minimap';
-import type { ArenaRoom } from '../net/connection';
+import { reconnectArena, type ArenaRoom } from '../net/connection';
 import { SnapshotBuffer } from '../net/interpolation';
 import { Predictor } from '../net/prediction';
 import { moverFromView, StealthLevel, type PlayerView, type ScoreRow } from '../net/stateTypes';
@@ -52,6 +58,11 @@ import type { Hud } from '../ui/hud';
 import type { NameTags } from '../ui/nameTags';
 
 const STEP_MS = 1000 / INPUT_SEND_RATE;
+const RECONNECT_WINDOW_MS = 18_000;
+const RECONNECT_RETRY_MS = 1500;
+/** Close codes for a deliberate leave (Colyseus) and a server kick (ArenaRoom). */
+const CLOSE_CONSENTED = 4000;
+const CLOSE_KICKED = 4001;
 const MAX_STEPS_PER_FRAME = 4;
 /** Assumed server-side holding time (queue wait + patch interval) subtracted from ack RTT. */
 const SERVER_HOLD_MS = TICK_MS / 2;
@@ -89,10 +100,15 @@ export class Game {
   private readonly aimPoint = new THREE.Vector3();
   private readonly ndc = new THREE.Vector2();
   private kickReason: string | null = null;
+  private reconnecting = false;
   private localRender = { x: 0, z: 0 };
   private aimDist = 0;
   private device: InputDevice = 'kbm';
   private readonly minimap = new Minimap();
+  private readonly tips = new ActionTips();
+  private startedAt = 0;
+  private prevSprint = false;
+  private prevCrouch = false;
   private localSprinting = false;
   private localCrouching = false;
   private readonly coins = new CoinRenderer();
@@ -113,7 +129,7 @@ export class Game {
   constructor(
     private readonly ctx: SceneContext,
     private readonly models: ModelLibrary,
-    private readonly room: ArenaRoom,
+    private room: ArenaRoom,
     private readonly input: InputController,
     private readonly hud: Hud,
     private readonly tags: NameTags,
@@ -151,6 +167,16 @@ export class Game {
     this.cameraRig.setBaseDistance(window.innerHeight < 500 ? 15.5 : 14);
   };
 
+  /** Aerial image of the district for the minimap (rendered once from the 3D scene). */
+  setMapImage(image: HTMLCanvasElement): void {
+    this.minimap.setAerial(image);
+  }
+
+  /** The controls panel was opened (retires the "All controls" prompt). */
+  noteHelpOpened(): void {
+    this.tips.markUsed('help');
+  }
+
   /** Applies settings that can change mid-game. */
   setCameraShake(enabled: boolean): void {
     this.cameraRig.shakeEnabled = enabled;
@@ -160,32 +186,72 @@ export class Game {
     return this.room.sessionId;
   }
 
-  start(): void {
-    this.room.onStateChange(() => this.onPatch());
-    this.room.onMessage(ServerMsg.Kicked, (m: KickedEvent) => {
+  /** Registers state / event handlers on a room (the first join, and again after a reconnect). */
+  private bindRoom(room: ArenaRoom): void {
+    this.room = room;
+    room.onStateChange(() => {
+      if (room === this.room) this.onPatch();
+    });
+    room.onMessage(ServerMsg.Kicked, (m: KickedEvent) => {
       this.kickReason = m.reason;
     });
-    this.room.onMessage(ServerMsg.Pickup, (e: PickupEvent) => this.feedback.onPickup(e));
-    this.room.onMessage(ServerMsg.Hit, (e: HitEvent) => this.feedback.onHit(e));
-    this.room.onMessage(ServerMsg.Kill, (e: KillEvent) => this.feedback.onKill(e));
-    this.room.onMessage(ServerMsg.Shot, (e: ShotEvent) => this.feedback.onShot(e));
-    this.room.onMessage(ServerMsg.Swing, (e: SwingEvent) => this.feedback.onSwing(e));
-    this.room.onMessage(ServerMsg.Reload, (e: ReloadEvent) => this.feedback.onReload(e));
-    this.room.onMessage(ServerMsg.Throw, (e: ThrowEvent) => this.feedback.onThrow(e));
-    this.room.onMessage(ServerMsg.Explosion, (e: ExplosionEvent) => this.feedback.onExplosion(e));
-    this.room.onMessage('*', () => {
+    room.onMessage(ServerMsg.Pickup, (e: PickupEvent) => this.feedback.onPickup(e));
+    room.onMessage(ServerMsg.Hit, (e: HitEvent) => this.feedback.onHit(e));
+    room.onMessage(ServerMsg.Kill, (e: KillEvent) => this.feedback.onKill(e));
+    room.onMessage(ServerMsg.Shot, (e: ShotEvent) => this.feedback.onShot(e));
+    room.onMessage(ServerMsg.Swing, (e: SwingEvent) => this.feedback.onSwing(e));
+    room.onMessage(ServerMsg.Reload, (e: ReloadEvent) => this.feedback.onReload(e));
+    room.onMessage(ServerMsg.Throw, (e: ThrowEvent) => this.feedback.onThrow(e));
+    room.onMessage(ServerMsg.Explosion, (e: ExplosionEvent) => this.feedback.onExplosion(e));
+    room.onMessage('*', () => {
       // Unknown event types are ignored.
     });
-    this.room.onLeave((code) => {
-      const reason =
-        this.kickReason !== null
-          ? 'You were disconnected by the server.'
-          : code === 1000 || code === 4000
-            ? null
-            : 'Connection lost.';
+    room.onLeave((code) => {
+      if (room !== this.room || !this.running) return;
+      // Dropped (not a deliberate leave or a kick): try to get back into the same match.
+      const deliberate = code === 1000 || code === CLOSE_CONSENTED || code === CLOSE_KICKED;
+      if (this.kickReason === null && !deliberate) {
+        void this.reconnect(room.reconnectionToken);
+        return;
+      }
+      const reason = this.kickReason !== null ? 'You were disconnected by the server.' : null;
       this.stop();
       this.callbacks.onExit(reason);
     });
+  }
+
+  /** Retries the same match for a while (the server keeps our spot for 20 s). */
+  private async reconnect(token: string): Promise<void> {
+    if (this.reconnecting) return;
+    this.reconnecting = true;
+    this.input.clear();
+    show(byId('reconnect-banner'), true);
+    const deadline = performance.now() + RECONNECT_WINDOW_MS;
+    while (this.running && performance.now() < deadline) {
+      try {
+        const room = await reconnectArena(token);
+        if (!this.running) {
+          void room.leave(true).catch(() => undefined);
+          return;
+        }
+        this.sentAt.clear();
+        this.bindRoom(room);
+        this.reconnecting = false;
+        show(byId('reconnect-banner'), false);
+        return;
+      } catch {
+        await new Promise((r) => setTimeout(r, RECONNECT_RETRY_MS));
+      }
+    }
+    this.reconnecting = false;
+    show(byId('reconnect-banner'), false);
+    if (!this.running) return;
+    this.stop();
+    this.callbacks.onExit('Connection lost.');
+  }
+
+  start(): void {
+    this.bindRoom(this.room);
     this.ctx.scene.add(this.world);
     this.fitCamera();
     window.addEventListener('resize', this.fitCamera);
@@ -193,6 +259,9 @@ export class Game {
     this.input.enabled = true;
     this.input.onScoreboard = (v) => this.hud.setScoreboard(v);
     this.hud.reset();
+    this.tips.reset();
+    this.startedAt = performance.now();
+    this.input.onCameraUsed = () => this.tips.markUsed('look');
     this.hud.setVisible(true);
     this.running = true;
     this.lastFrame = performance.now();
@@ -227,6 +296,7 @@ export class Game {
   private onPatch(): void {
     const now = performance.now();
     const state = this.room.state;
+    if (!state.players) return;
     this.serverTimeAtPatch = state.time;
     this.patchAt = now;
     state.players.forEach((p, id) => {
@@ -279,7 +349,8 @@ export class Game {
   }
 
   private localState(): PlayerView | undefined {
-    return this.room.state.players.get(this.localId);
+    // `players` is undefined until the first state arrives.
+    return this.room.state.players?.get(this.localId);
   }
 
   /**
@@ -322,6 +393,8 @@ export class Game {
     const me = this.localState();
     const s = this.input.sample();
     this.device = s.device;
+    // No inputs while reconnecting or before the first state (they'd only be dropped).
+    if (this.reconnecting || !this.room.state.players) return;
     // Movement is relative to the camera: W / stick-up always walks away from it.
     const move = cameraRelative(s.moveX, s.moveZ, this.cameraRig.yaw);
     if (s.aimStick) {
@@ -357,6 +430,14 @@ export class Game {
       aimDist: Math.round(this.aimDist * 100) / 100,
     };
     this.localSprinting = s.sprint && (s.moveX !== 0 || s.moveZ !== 0);
+    // Count uses (presses, not holds) so teaching tips can retire.
+    if (this.localSprinting && !this.prevSprint) this.tips.markUsed('sprint');
+    if (s.crouch && !this.prevCrouch) this.tips.markUsed('crouch');
+    this.prevSprint = this.localSprinting;
+    this.prevCrouch = s.crouch;
+    if (s.jump) this.tips.markUsed('jump');
+    if (s.roll) this.tips.markUsed('roll');
+    if (s.throw) this.tips.markUsed('grenade');
     this.room.send(ClientMsg.Input, msg);
     this.sentAt.set(this.seq, now);
     if (this.sentAt.size > 200) {
@@ -381,7 +462,7 @@ export class Game {
   }
 
   private useKey(): string {
-    return this.device === 'gamepad' ? 'Press X' : this.device === 'touch' ? 'Tap USE' : 'Press E';
+    return promptFor('interact', this.device);
   }
 
   /** Plays our own attack animation/sound immediately (the server still decides the outcome). */
@@ -431,8 +512,48 @@ export class Game {
     this.renderFrame(now, dt);
   };
 
+  /** Bottom-of-screen key prompts for the current situation and device. */
+  private updateTips(me: PlayerView, pos: { x: number; z: number }): void {
+    let notice: string | null = null;
+    let enemyNear = false;
+    for (const r of this.remotes.values()) {
+      if (Math.hypot(r.lastX - pos.x, r.lastZ - pos.z) < 9) enemyNear = true;
+    }
+    this.room.state.items.forEach((it) => {
+      if (notice || !it.active || Math.hypot(it.x - pos.x, it.z - pos.z) > 2.6) return;
+      if (it.kind === 'armor') {
+        notice =
+          me.armor >= MAX_ARMOR ? 'Armor full — come back after a hit' : 'Walk over the vest to wear it';
+      } else if (it.kind === 'medkit') {
+        notice = me.hp >= MAX_HP ? 'Health full — save the medkit for later' : 'Walk over the medkit to heal';
+      }
+    });
+    const wid = isWeaponId(me.weapon) ? me.weapon : 'fists';
+    const st = this.predictor.state;
+    this.tips.update({
+      device: this.device,
+      alive: me.alive,
+      moving: Math.hypot(st.vx, st.vz) > 1,
+      sprinting: this.localSprinting,
+      stamina: st.stamina,
+      crouching: this.localCrouching,
+      stealth: me.stealth,
+      inHedge: hedgeAt(pos) !== null,
+      hp: me.hp,
+      gunEmpty: WEAPONS[wid].kind === 'hitscan' && me.mag === 0 && !me.reloading,
+      grenades: me.grenades,
+      enemyNear,
+      elapsed: (performance.now() - this.startedAt) / 1000,
+      notice,
+    });
+  }
+
   private renderFrame(now: number, dt: number): void {
     const state = this.room.state;
+    if (!state.players) {
+      this.ctx.render(); // first state not decoded yet
+      return;
+    }
     const me = this.localState();
     const camera = this.ctx.camera;
 
@@ -458,6 +579,8 @@ export class Game {
       const cam = this.input.takeCamera(dt);
       if (cam.yaw !== 0) this.cameraRig.rotate(cam.yaw);
       if (cam.zoom !== 0) this.cameraRig.zoom(cam.zoom);
+      if (cam.tilt !== 0) this.cameraRig.tilt(cam.tilt);
+      if (cam.reset) this.cameraRig.resetView();
       // Look a little toward the aim so you see more of what you're aiming at.
       const ahead = me.alive ? Math.min(2.2, this.aimDist * 0.22) : 0;
       this.cameraRig.update(pos.x, pos.z, dt, Math.cos(this.aim) * ahead, Math.sin(this.aim) * ahead);
@@ -465,6 +588,7 @@ export class Game {
       this.hud.updateLocal(me);
       this.hud.setStamina(me.alive ? this.predictor.state.stamina : 100);
       this.hud.setStealth(me.stealth, me.hideLeft, me.alive);
+      this.updateTips(me, pos);
       if (me.alive) this.death.hide();
       else this.death.update(me.respawnIn);
       this.tags.update(this.localId, me.name, pos.x, pos.z, me.hp / 100, me.alive, false, camera);
@@ -513,7 +637,7 @@ export class Game {
       );
       let hint: string | null = null;
       if (me.stealth === StealthLevel.Dumpster) {
-        hint = `${this.useKey()} or jump to climb out · attack to ambush`;
+        hint = null; // the action tips show how to get out
       } else if (near && isWeaponId(near)) {
         const slot = slotOf(near);
         const current = slot === 'melee' ? me.meleeWeapon : slot === 'gun' ? me.gunWeapon : '';
