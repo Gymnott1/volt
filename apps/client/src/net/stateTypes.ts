@@ -46,6 +46,11 @@ export interface PlayerView {
   hideLeft: number;
   /** Whole seconds until the next shield wall (0 = ready). */
   barrierCd: number;
+  /** Hunt target id ('' = none), golden tracker charges, tracked player id + seconds left. */
+  huntTargetId: string;
+  trackers: number;
+  trackTargetId: string;
+  trackLeft: number;
   slot: string;
   meleeWeapon: string;
   gunWeapon: string;

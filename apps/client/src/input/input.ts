@@ -73,6 +73,10 @@ export class InputController {
   onEscape: () => void = () => {};
   /** H: show / hide the controls panel. */
   onHelp: () => void = () => {};
+  /** N: show / hide connection details. */
+  onNetPanel: () => void = () => {};
+  /** J: targets panel (hunt by code / golden search). */
+  onTargets: () => void = () => {};
   onDeviceChange: (d: InputDevice) => void = () => {};
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -150,6 +154,14 @@ export class InputController {
     }
     if (e.code === 'KeyH' && !e.repeat && !(e.target instanceof HTMLInputElement)) {
       this.onHelp();
+      return;
+    }
+    if (e.code === 'KeyN' && !e.repeat && this.enabled) {
+      this.onNetPanel();
+      return;
+    }
+    if (e.code === 'KeyJ' && !e.repeat && this.enabled) {
+      this.onTargets();
       return;
     }
     if (!this.enabled) return;

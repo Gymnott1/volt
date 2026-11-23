@@ -6,9 +6,17 @@ import type { ArenaStateView } from './stateTypes';
 
 export type ArenaRoom = Room<ArenaStateView>;
 
-export async function joinArena(token: string): Promise<ArenaRoom> {
+/** Joins a match: the invited one (`roomId` from a share link) if it's still running, else any. */
+export async function joinArena(token: string, roomId?: string | null): Promise<ArenaRoom> {
   const client = new Client(SERVER_WS_URL);
   client.auth.token = token;
+  if (roomId) {
+    try {
+      return await client.joinById<ArenaStateView>(roomId);
+    } catch {
+      // match ended or full — fall through to a normal join
+    }
+  }
   return client.joinOrCreate<ArenaStateView>(ROOM_NAME);
 }
 

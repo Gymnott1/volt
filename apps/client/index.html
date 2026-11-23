@@ -26,6 +26,7 @@
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <!-- Landscape only: shown on any screen held in portrait -->
     <div id="rotate-overlay" role="dialog" aria-label="Rotate your device">
       <div class="rotate-phone"></div>
@@ -93,10 +94,12 @@
             <div class="menu-row">
               <button id="menu-controls-btn" type="button" class="btn ghost">All controls</button>
               <button id="menu-settings-btn" type="button" class="btn ghost">Settings</button>
+              <button id="menu-share-btn" type="button" class="btn ghost">Share</button>
             </div>
           </section>
         </div>
-        <p class="rating-badge">Rated 15+ · 18+ in Kenya</p>
+        <p class="rating-badge">Rated 15+</p>
+        <p id="menu-net" class="menu-net"></p>
         <p id="mobile-notice" class="mobile-notice hidden">
           Touch controls are on — played in landscape.
           <button id="fullscreen-btn" type="button" class="btn ghost inline">Full screen</button>
@@ -109,11 +112,7 @@
       <form id="age-form" class="dialog" autocomplete="off">
         <h2>Confirm your age</h2>
         <p id="age-note" class="dialog-note"></p>
-        <div class="field">
-          <span>Country</span>
-          <div id="age-country"></div>
-        </div>
-        <div class="field">
+        <div class="field age-dob">
           <span>Date of birth</span>
           <div id="age-birth"></div>
         </div>
@@ -130,6 +129,8 @@
         <h2>Paused</h2>
         <p class="dialog-note">The match keeps going while you're here.</p>
         <button id="pause-resume" type="button" class="btn primary wide">Resume</button>
+        <button id="pause-share" type="button" class="btn wide">Invite friends to this match</button>
+        <button id="pause-targets" type="button" class="btn wide">Targets &amp; golden search</button>
         <button id="pause-controls" type="button" class="btn wide">Controls</button>
         <button id="pause-settings" type="button" class="btn wide">Settings</button>
         <button id="pause-leave" type="button" class="btn danger wide">Leave match</button>
@@ -176,6 +177,59 @@
       </div>
     </div>
 
+    <!-- Targets: hunt by code / golden search (J, pause menu) -->
+    <div id="targets-panel" class="screen overlay hidden">
+      <div class="dialog targets-dialog" role="dialog" aria-label="Targets">
+        <div class="dialog-head">
+          <h2>Targets</h2>
+          <button id="targets-close" type="button" class="btn ghost">Close</button>
+        </div>
+        <div id="targets-tabs"></div>
+        <div id="targets-hunt" class="targets-tab">
+          <div class="my-code-row">
+            <span class="dialog-note">Your code</span>
+            <span id="my-code" class="my-code">…</span>
+            <button id="my-code-share" type="button" class="btn ghost small">Share</button>
+          </div>
+          <p class="dialog-note">
+            Enter a player's code to hunt them: they ping on your map every few seconds — even while hiding —
+            and taking them out pays a bounty. They'll know they're being hunted.
+          </p>
+          <form id="hunt-form" class="hunt-form" autocomplete="off">
+            <input id="hunt-code" class="ui-input code" type="text" placeholder="CODE" spellcheck="false" />
+            <button type="submit" class="btn primary">Hunt</button>
+          </form>
+          <p id="hunt-status" class="hunt-status" role="status"></p>
+          <button id="hunt-clear" type="button" class="btn ghost wide hidden">Stop hunting</button>
+        </div>
+        <div id="targets-golden" class="targets-tab hidden">
+          <p id="golden-status" class="dialog-note"></p>
+          <input
+            id="golden-search"
+            class="ui-input"
+            type="text"
+            placeholder="Search players…"
+            spellcheck="false"
+          />
+          <ul id="golden-list" class="golden-list"></ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Connection details (click the signal chip or press N) -->
+    <div id="net-panel" class="screen overlay hidden">
+      <div class="dialog" role="dialog" aria-label="Connection">
+        <div class="dialog-head">
+          <h2>Connection</h2>
+          <button id="net-close" type="button" class="btn ghost">Close</button>
+        </div>
+        <dl id="net-rows" class="net-rows"></dl>
+        <p class="dialog-note small">
+          Under 80 ms and 20 updates / s is ideal. Wi-Fi far from the router or busy mobile data adds lag.
+        </p>
+      </div>
+    </div>
+
     <!-- Death screen -->
     <div id="death-screen" class="death-screen hidden">
       <div class="death-title">ELIMINATED</div>
@@ -215,7 +269,11 @@
         <div class="top5-title">TOP 5</div>
         <ol id="top5-list"></ol>
       </div>
-      <div id="ping" class="ping">— ms</div>
+      <button id="ping" type="button" class="ping net-chip" data-bars="0" aria-label="Connection details">
+        <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span
+        ><span id="ping-text">— ms</span>
+      </button>
+      <div id="net-warning" class="net-warning hidden" role="status"></div>
       <div class="minimap-wrap" id="minimap-wrap">
         <canvas id="minimap" width="300" height="300"></canvas>
         <div class="minimap-zoom">

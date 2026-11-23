@@ -11,6 +11,7 @@ import {
   ServerMsg,
   TICK_MS,
   type KickedEvent,
+  type YouEvent,
 } from '@street-arena/shared';
 import type { TokenService } from '../auth/jwt.js';
 import type { StatsSink } from '../db/statsWriter.js';
@@ -73,6 +74,8 @@ export function eventActor(e: GameEvent): string | null {
       return e.data.targetId;
     case 'kill':
     case 'explosion':
+    case 'hunt':
+    case 'huntPing':
       return null;
   }
 }
@@ -158,6 +161,13 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
     this.rebalanceBots(this.clients.length);
     syncState(this.world, this.state);
     this.syncViews();
+    this.sendYou(client);
+  }
+
+  /** Tells a client its own player code (private; not in the shared state). */
+  private sendYou(client: Client<ClientData, ArenaAuth>): void {
+    const p = this.world.players.get(client.sessionId);
+    if (p) client.send(ServerMsg.You, { code: p.code } satisfies YouEvent);
   }
 
   override async onLeave(client: Client<ClientData, ArenaAuth>, consented?: boolean): Promise<void> {
@@ -179,6 +189,7 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
           data.rtt = new RttTracker(client.ref); // `client.ref` is the new socket now
         }
         log.info('player reconnected', { roomId: this.roomId, sessionId: client.sessionId });
+        this.sendYou(client);
         return;
       } catch {
         // timed out — remove the player below
@@ -300,6 +311,11 @@ export class ArenaRoom extends Room<ArenaState, unknown, ClientData, ArenaAuth> 
    * clients that can see that player. Kills and explosions are public.
    */
   private sendEvent(e: GameEvent): void {
+    // Private events go to one player only.
+    if (e.type === 'hunt' || e.type === 'huntPing') {
+      this.clients.find((c) => c.sessionId === e.data.to)?.send(e.type, e.data);
+      return;
+    }
     const actor = eventActor(e);
     if (actor === null) {
       this.broadcast(e.type, e.data);

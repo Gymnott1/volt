@@ -54,7 +54,7 @@ export function createApp({ config, prisma, tokens, health }: AppDeps): express.
   });
   app.use('/api', apiLimiter);
   app.use('/api/guest', guestLimiter);
-  app.use('/api', authRouter(prisma, tokens, config.TRUST_PROXY));
+  app.use('/api', authRouter(prisma, tokens));
   app.use('/api', leaderboardRouter(prisma));
 
   app.use('/api', (_req: Request, res: Response) => {

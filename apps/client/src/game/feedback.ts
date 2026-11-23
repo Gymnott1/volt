@@ -18,6 +18,7 @@ import type { CharacterView } from '../render/character';
 import type { Effects } from '../render/effects';
 import type { DeathScreen } from '../ui/deathScreen';
 import type { Hud } from '../ui/hud';
+import { toast } from '../ui/share';
 
 export interface FeedbackContext {
   localId: () => string;
@@ -140,6 +141,11 @@ export class Feedback {
       case 'medkit':
         fx.ring(e.x, e.z, 0x3ecf6b, 1.6);
         fx.burst(e.x, 0.8, e.z, 0x3ecf6b, 16, 3);
+        break;
+      case 'tracker':
+        fx.ring(e.x, e.z, 0xffc83d, 2.2);
+        fx.burst(e.x, 0.9, e.z, 0xffc83d, 26, 4);
+        if (mine) toast('Golden tracker! Open Targets (J / pause menu) to find any player');
         break;
       default:
         fx.ring(e.x, e.z, 0xffb627, 1.4);

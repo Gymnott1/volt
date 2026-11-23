@@ -8,6 +8,8 @@ import type {
   SwingEvent,
   ThrowEvent,
   ExplosionEvent,
+  HuntEvent,
+  HuntPingEvent,
 } from '@street-arena/shared';
 
 export type GameEvent =
@@ -18,4 +20,6 @@ export type GameEvent =
   | { type: 'pickup'; data: PickupEvent }
   | { type: 'reload'; data: ReloadEvent }
   | { type: 'throw'; data: ThrowEvent }
-  | { type: 'explosion'; data: ExplosionEvent };
+  | { type: 'explosion'; data: ExplosionEvent }
+  | { type: 'hunt'; data: HuntEvent }
+  | { type: 'huntPing'; data: HuntPingEvent };

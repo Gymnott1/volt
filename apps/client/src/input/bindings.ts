@@ -28,6 +28,8 @@ export type Action =
   | 'mapZoom'
   | 'scores'
   | 'help'
+  | 'network'
+  | 'targets'
   | 'pause';
 
 export type ControlGroup = 'Move' | 'Fight' | 'Stealth & items' | 'Camera' | 'Game';
@@ -105,6 +107,20 @@ export const BINDINGS: Record<Action, Binding> = {
     touch: ['+ / − on the map'],
   },
   scores: { label: 'Scoreboard', group: 'Game', kbm: ['Tab'], gamepad: ['Back'], touch: ['SCORES'] },
+  targets: {
+    label: 'Targets · golden search',
+    group: 'Game',
+    kbm: ['J'],
+    gamepad: ['Start → Targets'],
+    touch: ['II → Targets'],
+  },
+  network: {
+    label: 'Connection status',
+    group: 'Game',
+    kbm: ['N', 'Click ping'],
+    gamepad: [],
+    touch: ['Tap ping'],
+  },
   help: { label: 'Controls', group: 'Game', kbm: ['H'], gamepad: [], touch: ['?'] },
   pause: { label: 'Menu', group: 'Game', kbm: ['Esc'], gamepad: ['Start'], touch: ['II'] },
 };

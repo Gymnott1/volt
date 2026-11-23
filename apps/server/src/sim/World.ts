@@ -44,6 +44,7 @@ import {
   updateItems,
 } from '../systems/pickups.js';
 import { deployBarrier, updateBarriers } from '../systems/barriers.js';
+import { newPlayerCode, setHunt, updateHunting, useTracker } from '../systems/hunting.js';
 import { insideInput, updateHiding, useDumpster, wantsOut, exitDumpster } from '../systems/hiding.js';
 import { computeVisibility, type VisibilityMap } from '../systems/visibility.js';
 import type { GameEvent } from './events.js';
@@ -118,6 +119,13 @@ export class World {
       revealUntil: 0,
       nextBarrierAt: 0,
       prevBarrier: false,
+      code: newPlayerCode(this.players.values(), this.rand),
+      huntTargetId: null,
+      nextHuntPingAt: 0,
+      lastPing: null,
+      trackers: 0,
+      trackTargetId: null,
+      trackUntil: 0,
       aim: 0,
       hp: MAX_HP,
       armor: 0,
@@ -201,6 +209,9 @@ export class World {
       const inputs = takeInputsForTick(p);
       for (const raw of inputs) {
         p.ack = raw.seq;
+        // Target requests (menu actions; work even while dead or hiding).
+        if (raw.hunt) setHunt(this, p, raw.hunt, now);
+        if (raw.track) useTracker(this, p, raw.track, now);
         let interactPressed = raw.interact && !p.prevInteract;
         p.prevInteract = raw.interact;
         if (!p.alive) {
@@ -262,6 +273,7 @@ export class World {
     updateGrenades(this, now);
     updateBarriers(this, now);
     updateHiding(this, now);
+    updateHunting(this, now);
     this.visibility = computeVisibility(
       this.players.values(),
       now,

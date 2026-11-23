@@ -29,6 +29,11 @@ import {
   type PickupEvent,
   type ReloadEvent,
   type ThrowEvent,
+  type HuntEvent,
+  type HuntPingEvent,
+  type Vec2,
+  type YouEvent,
+  findPath,
   type ExplosionEvent,
   type ShotEvent,
   type SwingEvent,
@@ -40,8 +45,13 @@ import type { InputController, InputDevice } from '../input/input';
 import { promptFor } from '../input/bindings';
 import { ActionTips } from '../ui/actionTips';
 import { byId, show } from '../ui/dom';
+import { toast } from '../ui/share';
+import type { TargetsInfo } from '../ui/targetsPanel';
+import { RouteRenderer } from '../render/route';
 import { Minimap, type MinimapPlayer } from '../ui/minimap';
 import { reconnectArena, type ArenaRoom } from '../net/connection';
+import { NetMonitor } from '../net/netMonitor';
+import type { NetStatusUi } from '../ui/netPanel';
 import { SnapshotBuffer } from '../net/interpolation';
 import { Predictor } from '../net/prediction';
 import { moverFromView, StealthLevel, type PlayerView, type ScoreRow } from '../net/stateTypes';
@@ -95,7 +105,6 @@ export class Game {
   private running = false;
   private readonly sentAt = new Map<number, number>();
   private lastAck = 0;
-  private pingMs: number | null = null;
   private aim = 0;
   private readonly raycaster = new THREE.Raycaster();
   private readonly aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.9);
@@ -108,6 +117,20 @@ export class Game {
   private device: InputDevice = 'kbm';
   private readonly minimap = new Minimap();
   private readonly tips = new ActionTips();
+  private readonly net = new NetMonitor();
+  private lastNetUi = 0;
+  // Targets: own code, pending requests (sent once with the next input), hunt pings, gold route.
+  private myCode = '';
+  private pendingHunt = '';
+  private pendingTrack = '';
+  private huntPing: (HuntPingEvent & { at: number }) | null = null;
+  private route: Vec2[] = [];
+  private routeAt = 0;
+  private readonly routeView = new RouteRenderer();
+  /** Set by main: receives targets info for the Targets panel (twice a second). */
+  onTargetsInfo: (info: TargetsInfo) => void = () => {};
+  /** Set by main: hunt / tracker news for the Targets panel. */
+  onHuntMessage: (text: string) => void = () => {};
   private lighting: DayNightLighting | null = null;
   private startedAt = 0;
   private prevSprint = false;
@@ -138,12 +161,14 @@ export class Game {
     private readonly hud: Hud,
     private readonly tags: NameTags,
     private readonly audio: AudioEngine,
+    private readonly netUi: NetStatusUi,
     private readonly callbacks: GameCallbacks,
   ) {
     this.cameraRig = new FollowCamera(ctx.camera);
     this.items = new ItemRenderer(models);
     this.grenades = new GrenadeRenderer(models);
     this.world.add(
+      this.routeView.group,
       this.coins.group,
       this.items.group,
       this.effects.group,
@@ -197,6 +222,11 @@ export class Game {
     this.cameraRig.shakeEnabled = enabled;
   }
 
+  /** Id of the match (for invite links). */
+  get roomId(): string {
+    return this.room.roomId;
+  }
+
   get localId(): string {
     return this.room.sessionId;
   }
@@ -218,6 +248,13 @@ export class Game {
     room.onMessage(ServerMsg.Reload, (e: ReloadEvent) => this.feedback.onReload(e));
     room.onMessage(ServerMsg.Throw, (e: ThrowEvent) => this.feedback.onThrow(e));
     room.onMessage(ServerMsg.Explosion, (e: ExplosionEvent) => this.feedback.onExplosion(e));
+    room.onMessage(ServerMsg.You, (e: YouEvent) => {
+      this.myCode = e.code;
+    });
+    room.onMessage(ServerMsg.Hunt, (e: HuntEvent) => this.onHunt(e));
+    room.onMessage(ServerMsg.HuntPing, (e: HuntPingEvent) => {
+      this.huntPing = { ...e, at: performance.now() };
+    });
     room.onMessage('*', () => {
       // Unknown event types are ignored.
     });
@@ -233,6 +270,54 @@ export class Game {
       this.stop();
       this.callbacks.onExit(reason);
     });
+  }
+
+  /** Hunt / tracker news → toast + Targets panel message. */
+  private onHunt(e: HuntEvent): void {
+    const name = e.name ?? 'someone';
+    const text: Record<HuntEvent['kind'], string> = {
+      set: `Hunting ${name} — they ping on your map`,
+      not_found: 'No player with that code in this match',
+      cleared: 'Hunt ended',
+      hunted: `⚠ ${name} is hunting you!`,
+      bounty: `Bounty! +${e.points ?? 0} for taking out ${name}`,
+      tracking: `Golden tracker on ${name} — follow the gold route`,
+      tracked: `⚠ ${name} used a golden tracker on you`,
+    };
+    toast(text[e.kind]);
+    if (e.kind === 'cleared' || e.kind === 'bounty') this.huntPing = null;
+    if (e.kind === 'hunted' || e.kind === 'tracked') this.audio.play('impact');
+    else if (e.kind === 'bounty') this.audio.play('kill_confirm');
+    else this.audio.play('pickup');
+    this.onHuntMessage(text[e.kind]);
+  }
+
+  /** Targets panel: hunt a player by code ('-' stops hunting). */
+  requestHunt(code: string): void {
+    this.pendingHunt = code;
+  }
+
+  /** Targets panel: use a golden tracker on a player. */
+  requestTrack(playerId: string): void {
+    this.pendingTrack = playerId;
+  }
+
+  private targetsInfo(me: PlayerView): TargetsInfo {
+    const roster = this.room.state.roster;
+    const nameOf = (id: string): string | null => (id ? (roster.get(id)?.name ?? null) : null);
+    const players: TargetsInfo['players'] = [];
+    roster.forEach((r, id) => {
+      if (id !== this.localId) players.push({ id, name: r.name, isBot: r.isBot });
+    });
+    players.sort((a, b) => Number(a.isBot) - Number(b.isBot) || a.name.localeCompare(b.name));
+    return {
+      myCode: this.myCode,
+      huntName: nameOf(me.huntTargetId),
+      trackers: me.trackers,
+      trackName: nameOf(me.trackTargetId),
+      trackLeft: me.trackLeft,
+      players,
+    };
   }
 
   /** Retries the same match for a while (the server keeps our spot for 20 s). */
@@ -274,6 +359,7 @@ export class Game {
     this.input.enabled = true;
     this.input.onScoreboard = (v) => this.hud.setScoreboard(v);
     this.hud.reset();
+    this.netUi.reset();
     this.tips.reset();
     this.startedAt = performance.now();
     this.input.onCameraUsed = () => this.tips.markUsed('look');
@@ -313,6 +399,7 @@ export class Game {
     const now = performance.now();
     const state = this.room.state;
     if (!state.players) return;
+    this.net.addPatch(now);
     this.serverTimeAtPatch = state.time;
     this.patchAt = now;
     state.players.forEach((p, id) => {
@@ -356,7 +443,7 @@ export class Game {
         const sample = Math.max(1, now - sent - SERVER_HOLD_MS);
         // Ignore samples from stalled frames / backgrounded tabs.
         if (sample < MAX_PING_SAMPLE_MS) {
-          this.pingMs = this.pingMs === null ? sample : this.pingMs * 0.85 + sample * 0.15;
+          this.net.addPing(sample);
         }
       }
       for (const s of this.sentAt.keys()) if (s <= p.ack) this.sentAt.delete(s);
@@ -441,11 +528,15 @@ export class Game {
       sprint: s.sprint,
       crouch: s.crouch,
       barrier: s.barrier,
+      hunt: this.pendingHunt,
+      track: this.pendingTrack,
       throw: s.throw,
       drop: s.drop,
       slot: s.slot,
       aimDist: Math.round(this.aimDist * 100) / 100,
     };
+    this.pendingHunt = '';
+    this.pendingTrack = '';
     this.localSprinting = s.sprint && (s.moveX !== 0 || s.moveZ !== 0);
     // Count uses (presses, not holds) so teaching tips can retire.
     if (this.localSprinting && !this.prevSprint) this.tips.markUsed('sprint');
@@ -561,6 +652,7 @@ export class Game {
       gunEmpty: WEAPONS[wid].kind === 'hitscan' && me.mag === 0 && !me.reloading,
       grenades: me.grenades,
       barrierReady: me.barrierCd === 0,
+      trackers: me.trackers,
       enemyNear,
       elapsed: (performance.now() - this.startedAt) / 1000,
       notice,
@@ -688,14 +780,45 @@ export class Game {
       const p = state.players.get(id);
       if (p) dots.push({ x: r.lastX, z: r.lastZ, isBot: p.isBot, alive: p.alive });
     }
+    // Targets: golden-tracker route (A* on the shared nav grid) and the last hunt ping.
+    const tracked = me?.trackTargetId ? state.players.get(me.trackTargetId) : undefined;
+    const trackedAt = tracked ? this.renderedPosition(me?.trackTargetId ?? '') : undefined;
+    if (trackedAt && me?.alive) {
+      if (now - this.routeAt > 400) {
+        this.routeAt = now;
+        this.route = findPath(this.localRender, trackedAt) ?? [trackedAt];
+      }
+    } else {
+      this.route = [];
+    }
+    const ping = this.huntPing && me?.huntTargetId === this.huntPing.targetId ? this.huntPing : null;
+    const pingAge = ping ? (now - ping.at) / 1000 : 0;
+    this.routeView.update(
+      this.localRender,
+      this.route,
+      trackedAt ?? null,
+      ping ? { x: ping.x, z: ping.z, lost: ping.lost, age: pingAge } : null,
+      t,
+    );
+
     // Shared time of day from the server (also drives stealth ranges there).
     const dayTime = state.dayTime;
     this.lighting?.update(dayTime, this.localRender.x, this.localRender.z);
     this.hud.setClock(dayTime);
     this.minimap.setNight(this.lighting?.night ?? 0);
-    this.minimap.draw(this.localRender.x, this.localRender.z, this.cameraRig.yaw, this.aim, dots);
+    this.minimap.draw(this.localRender.x, this.localRender.z, this.cameraRig.yaw, this.aim, dots, {
+      hunt: ping ? { x: ping.x, z: ping.z, lost: ping.lost, age: pingAge } : null,
+      track: trackedAt ?? null,
+      route: this.route,
+    });
     this.hud.updatePlayers(all, this.localId);
-    this.hud.setPing(this.pingMs);
+    this.net.addFrame(now);
+    if (now - this.lastNetUi > 500) {
+      this.lastNetUi = now;
+      this.net.online = navigator.onLine;
+      this.netUi.update(this.net.snapshot(now), this.reconnecting);
+      if (me) this.onTargetsInfo(this.targetsInfo(me));
+    }
     this.hud.tick(now);
 
     this.ctx.render();

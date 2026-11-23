@@ -12,14 +12,9 @@ export async function pickOption(page: Page, root: string, label: string, search
   }
 }
 
-/** Fills the age gate: country + date of birth (day / month / year selects), then submits. */
-export async function fillAgeGate(
-  page: Page,
-  country = 'Germany',
-  dob = { d: '5', m: 'May', y: '1995' },
-): Promise<void> {
+/** Fills the age gate (day / month / year selects), then submits. */
+export async function fillAgeGate(page: Page, dob = { d: '5', m: 'May', y: '1995' }): Promise<void> {
   await page.waitForSelector('#age-gate:not(.hidden)');
-  await pickOption(page, '#age-country', country, true);
   await pickOption(page, '#age-birth .ui-select:nth-child(1)', dob.d);
   await pickOption(page, '#age-birth .ui-select:nth-child(2)', dob.m);
   await pickOption(page, '#age-birth .ui-select:nth-child(3)', dob.y);

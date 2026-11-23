@@ -62,6 +62,18 @@ export interface SimPlayer {
   dumpsterReadyAt: number;
   /** Visible to everyone until this sim time (attacking, throwing, getting hit). */
   revealUntil: number;
+  /** Short code others can enter to hunt this player (see systems/hunting.ts). */
+  code: string;
+  /** Who this player is hunting (by code), or null. */
+  huntTargetId: string | null;
+  nextHuntPingAt: number;
+  /** Last pinged position of the hunt target (kept while they hide in a dumpster). */
+  lastPing: Vec2 | null;
+  /** Golden tracker charges carried. */
+  trackers: number;
+  /** Player being tracked with a golden tracker, until `trackUntil`. */
+  trackTargetId: string | null;
+  trackUntil: number;
   /** Sim time when the next shield wall may be deployed. */
   nextBarrierAt: number;
   prevBarrier: boolean;
@@ -144,7 +156,7 @@ export interface SimItem {
 }
 
 export function isPickupWeapon(kind: PickupKind): kind is PickupWeaponId {
-  return kind !== 'armor' && kind !== 'medkit';
+  return kind !== 'armor' && kind !== 'medkit' && kind !== 'tracker';
 }
 
 /** Weapons that go into a hand slot (not grenades). */

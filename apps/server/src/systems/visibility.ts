@@ -35,6 +35,8 @@ export function canSee(
 ): boolean {
   if (viewer.id === target.id || !target.alive) return true;
   if (target.dumpsterId) return false;
+  // A golden tracker shows its target live, wherever they are (except inside a dumpster).
+  if (viewer.trackTargetId === target.id && now < viewer.trackUntil) return true;
   if (now < target.revealUntil) return true;
   const margin = wasVisible ? VISIBILITY_HYSTERESIS : 0;
   if (target.hedgeId) {

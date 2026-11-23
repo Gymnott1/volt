@@ -23,6 +23,8 @@ export interface TipContext {
   gunEmpty: boolean;
   grenades: number;
   barrierReady: boolean;
+  /** Golden tracker charges. */
+  trackers: number;
   enemyNear: boolean;
   /** Seconds since the match started for this player. */
   elapsed: number;
@@ -60,6 +62,7 @@ const TIPS: Tip[] = [
     when: (c) => c.moving && !c.sprinting && !c.crouching && c.stamina > 60,
     learnAfter: 3,
   },
+  { id: 'tracker', action: 'targets', text: 'Golden search', when: (c) => c.trackers > 0, learnAfter: 0 },
   {
     id: 'barrier',
     action: 'barrier',

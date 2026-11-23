@@ -18,15 +18,7 @@ const NAME_ERRORS: Record<string, string> = {
   profanity: 'Please pick a different name.',
 };
 
-/** Country detected by a trusted edge proxy (e.g. Cloudflare's CF-IPCountry), if any. */
-function detectedCountry(req: Request, trustProxy: number): string | null {
-  if (trustProxy <= 0) return null;
-  const h = req.headers['cf-ipcountry'];
-  const v = (Array.isArray(h) ? h[0] : h)?.toUpperCase();
-  return v && /^[A-Z]{2}$/.test(v) && v !== 'XX' && v !== 'T1' ? v : null;
-}
-
-export function authRouter(prisma: PrismaClient, tokens: TokenService, trustProxy = 0): Router {
+export function authRouter(prisma: PrismaClient, tokens: TokenService): Router {
   const r = Router();
 
   r.post('/guest', async (req: Request, res: Response) => {
@@ -51,27 +43,24 @@ export function authRouter(prisma: PrismaClient, tokens: TokenService, trustProx
       return;
     }
 
-    // Age gate: 15+ worldwide, 18+ in Kenya. Strictest of declared and detected country wins.
-    let ageCountry: string | null = claims?.age === true ? (claims.cc ?? null) : null;
-    if (!ageCountry) {
-      const { birthDate, country } = body.data;
-      if (!birthDate || !country) {
+    // Age gate: one international minimum age (MIN_AGE). Only a "verified" flag is kept.
+    if (claims?.age !== true) {
+      const { birthDate } = body.data;
+      if (!birthDate) {
         res.status(400).json({ error: 'Please confirm your age to play.', code: GuestErrorCode.AgeRequired });
         return;
       }
-      const detected = detectedCountry(req, trustProxy);
-      const check = checkAge(birthDate, detected ? [country, detected] : [country]);
+      const check = checkAge(birthDate);
       if (!check.ok) {
         res.status(check.reason === 'invalid' ? 400 : 403).json({
           error:
             check.reason === 'invalid'
               ? 'Please enter a valid date of birth.'
-              : `Sorry — you must be ${check.minAge} or older to play in your country.`,
+              : `Sorry — you must be ${check.minAge} or older to play.`,
           code: GuestErrorCode.AgeRestricted,
         });
         return;
       }
-      ageCountry = detected ?? country;
     }
     if (player) {
       player = await prisma.player.update({
@@ -83,7 +72,7 @@ export function authRouter(prisma: PrismaClient, tokens: TokenService, trustProx
     }
 
     const out: GuestResponse = {
-      token: await tokens.sign(player.id, player.displayName, { country: ageCountry }),
+      token: await tokens.sign(player.id, player.displayName, true),
       playerId: player.id,
       name: player.displayName,
     };

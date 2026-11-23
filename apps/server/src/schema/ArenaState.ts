@@ -48,6 +48,13 @@ export class PlayerState extends Schema {
   declare hideLeft: number;
   /** Whole seconds until the next shield wall (0 = ready). */
   declare barrierCd: number;
+  /** Who this player hunts ('' = nobody). */
+  declare huntTargetId: string;
+  /** Golden tracker charges. */
+  declare trackers: number;
+  /** Player being tracked ('' = nobody) and whole seconds left. */
+  declare trackTargetId: string;
+  declare trackLeft: number;
   // Inventory (v1.1)
   declare slot: string;
   declare meleeWeapon: string;
@@ -94,6 +101,10 @@ export class PlayerState extends Schema {
     this.stealth = 0;
     this.hideLeft = 0;
     this.barrierCd = 0;
+    this.huntTargetId = '';
+    this.trackers = 0;
+    this.trackTargetId = '';
+    this.trackLeft = 0;
     this.slot = 'fists';
     this.meleeWeapon = '';
     this.gunWeapon = '';
@@ -139,6 +150,10 @@ defineTypes(PlayerState, {
   stealth: 'uint8',
   hideLeft: 'uint8',
   barrierCd: 'uint8',
+  huntTargetId: 'string',
+  trackers: 'uint8',
+  trackTargetId: 'string',
+  trackLeft: 'uint8',
   slot: 'string',
   meleeWeapon: 'string',
   gunWeapon: 'string',

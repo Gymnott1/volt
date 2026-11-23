@@ -11,6 +11,8 @@ import {
   MAX_HP,
   MEDKIT_AMOUNT,
   PICKUP_PADS,
+  TRACKER_MAX,
+  TRACKER_RESPAWN,
   WEAPONS,
   WEAPON_PAD_RESPAWN,
   distSq,
@@ -153,6 +155,10 @@ export function autoPickup(world: ItemWorld, p: SimPlayer): SimItem[] {
     } else if (it.kind === 'medkit' && p.hp < MAX_HP) {
       p.hp = Math.min(MAX_HP, p.hp + MEDKIT_AMOUNT);
       consume(world, it, HEALTH_PICKUP_RESPAWN);
+      got.push(it);
+    } else if (it.kind === 'tracker' && p.trackers < TRACKER_MAX) {
+      p.trackers += 1;
+      consume(world, it, TRACKER_RESPAWN);
       got.push(it);
     } else if (it.kind === 'grenade' && grenade.kind === 'throwable' && p.grenades < grenade.maxCarry) {
       p.grenades = Math.min(grenade.maxCarry, p.grenades + grenade.perPickup);

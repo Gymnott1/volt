@@ -11,6 +11,7 @@ const ClaimsSchema = z.object({
   name: z.string().min(1).max(16),
   /** Passed the age gate (no birth date is stored anywhere). */
   age: z.boolean().optional(),
+  /** Legacy (country-based gate, removed); ignored. */
   cc: z.string().length(2).optional(),
 });
 export type TokenClaims = z.infer<typeof ClaimsSchema>;
@@ -22,8 +23,8 @@ export class TokenService {
     this.key = new TextEncoder().encode(secret);
   }
 
-  async sign(playerId: string, name: string, age?: { country: string }): Promise<string> {
-    return new SignJWT(age ? { name, age: true, cc: age.country } : { name })
+  async sign(playerId: string, name: string, ageVerified = false): Promise<string> {
+    return new SignJWT(ageVerified ? { name, age: true } : { name })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(playerId)
       .setIssuer(ISSUER)

@@ -6,12 +6,14 @@ export class PauseMenu {
   onResume: () => void = () => {};
   onSettings: () => void = () => {};
   onControls: () => void = () => {};
+  onTargets: () => void = () => {};
   onLeave: () => void = () => {};
 
   constructor() {
     byId<HTMLButtonElement>('pause-resume').addEventListener('click', () => this.onResume());
     byId<HTMLButtonElement>('pause-settings').addEventListener('click', () => this.onSettings());
     byId<HTMLButtonElement>('pause-controls').addEventListener('click', () => this.onControls());
+    byId<HTMLButtonElement>('pause-targets').addEventListener('click', () => this.onTargets());
     byId<HTMLButtonElement>('pause-leave').addEventListener('click', () => this.onLeave());
   }
 

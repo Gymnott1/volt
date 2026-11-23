@@ -34,6 +34,7 @@ import type { SimBarrier, SimGrenade, SimPlayer } from '../sim/types.js';
 import { barrierHit, damageBarrier } from './barriers.js';
 import { addPoints, computeDeathDrop, type CoinDrop } from './coins.js';
 import { exitDumpster, reveal } from './hiding.js';
+import { onHuntKill } from './hunting.js';
 import { freshMoverFields, moverOf, startKnockback } from './movement.js';
 import { FISTS, dropInventory, loseActiveWeapon, type ItemWorld } from './pickups.js';
 
@@ -152,6 +153,7 @@ export function killPlayer(
   if (killer.id !== victim.id) {
     killer.kills += 1;
     addPoints(killer, KILL_BONUS);
+    onHuntKill(world, killer, victim);
   }
   world.emit({
     type: 'kill',

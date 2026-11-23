@@ -25,7 +25,6 @@ export class Hud {
   private readonly points = byId<HTMLDivElement>('points-value');
   private readonly feed = byId<HTMLDivElement>('killfeed');
   private readonly top5 = byId<HTMLOListElement>('top5-list');
-  private readonly ping = byId<HTMLDivElement>('ping');
   private readonly hint = byId<HTMLDivElement>('pickup-hint');
   private readonly scoreboard = byId<HTMLDivElement>('scoreboard');
   private readonly scoreboardBody = byId<HTMLTableSectionElement>('scoreboard-body');
@@ -237,17 +236,6 @@ export class Hud {
   setStamina(value: number): void {
     this.staminaFill.style.width = `${Math.max(0, Math.min(100, value))}%`;
     this.staminaFill.classList.toggle('empty', value < 30);
-  }
-
-  setPing(ms: number | null): void {
-    if (ms === null) {
-      this.ping.textContent = '— ms';
-      this.ping.className = 'ping';
-      return;
-    }
-    const v = Math.round(ms);
-    this.ping.textContent = `${v} ms`;
-    this.ping.className = `ping ${v < 80 ? 'good' : v < 150 ? 'ok' : 'bad'}`;
   }
 
   setPickupHint(text: string | null): void {

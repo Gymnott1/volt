@@ -179,16 +179,29 @@ async function guest(name: string): Promise<string> {
   const res = await fetch(`${HTTP}/api/guest`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-    body: JSON.stringify({ name, birthDate: '1995-05-05', country: 'DE' }),
+    body: JSON.stringify({ name, birthDate: '1995-05-05' }),
   });
   const body = (await res.json()) as { token: string };
   return body.token;
 }
 
+/** Each player's own code (private 'you' message on join). */
+const codes = new Map<string, string>();
+/** Private hunt events / pings received, per session. */
+const huntEvents = new Map<string, { kind: string; name?: string }[]>();
+const huntPings = new Map<string, { x: number; z: number }[]>();
+
 async function join(token: string): Promise<Room<S>> {
   const c = new Client(WS);
   c.auth.token = token;
   const room = await c.joinOrCreate<S>('arena');
+  room.onMessage('you', (e: { code: string }) => codes.set(room.sessionId, e.code));
+  room.onMessage('hunt', (e: { kind: string; name?: string }) => {
+    huntEvents.set(room.sessionId, [...(huntEvents.get(room.sessionId) ?? []), e]);
+  });
+  room.onMessage('huntPing', (e: { x: number; z: number }) => {
+    huntPings.set(room.sessionId, [...(huntPings.get(room.sessionId) ?? []), e]);
+  });
   room.onMessage('*', () => undefined); // effect events are irrelevant here
   return room;
 }
@@ -280,6 +293,8 @@ async function main(): Promise<void> {
   const killed = kills.find((k) => k.victimId === a.sessionId && k.killerId === b.sessionId);
   check(hits >= 5, `B landed punches on A (${hits} hit events)`);
   check(!!killed, 'A was eliminated by B (kill event broadcast)');
+  // The kill event can arrive a moment before the state patch that marks A dead.
+  for (let i = 0; i < 10 && a.state.players.get(a.sessionId)?.alive !== false; i += 1) await wait(50);
   check(a.state.players.get(a.sessionId)?.alive === false, 'A is dead on the server');
   await wait(3500);
   check(a.state.players.get(a.sessionId)?.alive === true, 'A respawned after ~3 s');
@@ -464,6 +479,34 @@ async function main(): Promise<void> {
     const me = b.state.players.get(b.sessionId) as unknown as { barrierCd: number } | undefined;
     check(walls >= 1 || (me?.barrierCd ?? 0) === 0, `B deployed a shield wall others can see (${walls})`);
     check(walls === 0 || (me?.barrierCd ?? 0) > 0, `then it is on cooldown (${me?.barrierCd ?? 0}s)`);
+  }
+
+  console.log('Targets (hunt by code)');
+  {
+    const codeA = codes.get(a.sessionId) ?? '';
+    check(/^[A-Z2-9]{5}$/.test(codeA), `each player gets a private code (A: ${codeA})`);
+    seq += 1;
+    b.send('input', input(seq, 0, 0, { hunt: codeA }));
+    await wait(600);
+    const bEvents = huntEvents.get(b.sessionId) ?? [];
+    const aEvents = huntEvents.get(a.sessionId) ?? [];
+    check(
+      bEvents.some((e) => e.kind === 'set'),
+      'B now hunts A (by code)',
+    );
+    check(
+      aEvents.some((e) => e.kind === 'hunted'),
+      'A is told they are being hunted',
+    );
+    const ping = (huntPings.get(b.sessionId) ?? [])[0];
+    check(ping !== undefined && Number.isFinite(ping.x), "B gets A's position as a map ping");
+    seq += 1;
+    b.send('input', input(seq, 0, 0, { hunt: 'ZZZZZ' }));
+    await wait(400);
+    check(
+      (huntEvents.get(b.sessionId) ?? []).some((e) => e.kind === 'not_found'),
+      'an unknown code is reported',
+    );
   }
 
   console.log('Reconnect after a dropped connection');

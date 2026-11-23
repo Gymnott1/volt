@@ -93,6 +93,10 @@ export function syncState(world: World, state: ArenaState): void {
     s.stealth = stealthLevel(p, now);
     s.hideLeft = p.dumpsterId ? Math.max(0, Math.ceil(p.dumpsterUntil - now)) : 0;
     s.barrierCd = Math.max(0, Math.ceil(p.nextBarrierAt - now));
+    s.huntTargetId = p.huntTargetId ?? '';
+    s.trackers = p.trackers;
+    s.trackTargetId = p.trackTargetId ?? '';
+    s.trackLeft = p.trackTargetId ? Math.max(0, Math.ceil(p.trackUntil - now)) : 0;
     s.slot = p.slot;
     s.meleeWeapon = p.melee?.id ?? '';
     s.gunWeapon = p.gun?.id ?? '';

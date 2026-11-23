@@ -49,7 +49,7 @@ export interface DecorProp {
   rot: number;
 }
 
-export type PickupKind = PickupWeaponId | 'armor' | 'medkit';
+export type PickupKind = PickupWeaponId | 'armor' | 'medkit' | 'tracker';
 
 export interface PickupPad {
   id: string;
@@ -264,6 +264,8 @@ export const PICKUP_PADS: readonly PickupPad[] = [
   { id: 'pad-axe-1', kind: 'axe', x: 8, z: -10 },
   { id: 'pad-grenade-1', kind: 'grenade', x: 6, z: 0 },
   { id: 'pad-grenade-2', kind: 'grenade', x: -12, z: 18 },
+  // v1.2: the golden tracker (rare — one pad, long respawn)
+  { id: 'pad-tracker-1', kind: 'tracker', x: -1, z: -12 },
 ];
 
 /**

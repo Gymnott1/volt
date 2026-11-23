@@ -83,6 +83,20 @@ export const BARRIER_COOLDOWN = 14;
 /** Distance from the player's center to the wall's center (m). */
 export const BARRIER_DISTANCE = 1.3;
 
+// --- Targets: hunt codes + golden tracker (v1.2) --------------------------------
+/** Player codes: 5 characters, no look-alikes (0/O, 1/I). */
+export const PLAYER_CODE_LENGTH = 5;
+export const PLAYER_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Seconds between map pings of your hunt target. */
+export const HUNT_PING_INTERVAL = 3;
+/** Extra points for taking out your hunt target. */
+export const BOUNTY_BONUS = 15;
+/** Golden tracker: live position + route to any player for this long (seconds). */
+export const TRACKER_DURATION = 30;
+export const TRACKER_RESPAWN = 60;
+/** Golden trackers you can carry. */
+export const TRACKER_MAX = 1;
+
 // --- Points & coins ---------------------------------------------------------
 export const SILVER_COIN_VALUE = 1;
 export const GOLD_COIN_VALUE = 5;

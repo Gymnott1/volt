@@ -6,7 +6,7 @@
  * hits, damage, scores, ammo or pickup claims.
  */
 import { z } from 'zod';
-import { BIRTH_DATE, COUNTRY_CODE } from './age.js';
+import { BIRTH_DATE } from './age.js';
 import { NAME_MAX } from './constants.js';
 import type { PickupKind } from './map.js';
 import type { WeaponId } from './weapons.js';
@@ -28,6 +28,12 @@ export const ServerMsg = {
   Reload: 'reload',
   Throw: 'throw',
   Explosion: 'explosion',
+  /** Private: your own player code (sent on join / reconnect). */
+  You: 'you',
+  /** Private: hunt / tracker news (target set, not found, you're hunted, bounty…). */
+  Hunt: 'hunt',
+  /** Private: periodic position of your hunt target. */
+  HuntPing: 'huntPing',
   Kicked: 'kicked',
 } as const;
 
@@ -57,6 +63,17 @@ export const InputMessageSchema = z
     crouch: z.boolean().default(false),
     /** Press: deploy a shield wall in front of you. */
     barrier: z.boolean().default(false),
+    /** Set your hunt target by their player code ('-' clears it, '' = no change). */
+    hunt: z
+      .string()
+      .regex(/^([A-Z2-9]{5}|-)?$/)
+      .default(''),
+    /** Use a golden tracker on this player id ('' = no). */
+    track: z
+      .string()
+      .max(40)
+      .regex(/^[A-Za-z0-9_-]*$/)
+      .default(''),
     /** Press: throw a grenade toward the cursor. */
     throw: z.boolean().default(false),
     /** Press: drop the active weapon. */
@@ -84,6 +101,8 @@ export function neutralInput(seq: number, aim = 0): InputMessage {
     sprint: false,
     crouch: false,
     barrier: false,
+    hunt: '',
+    track: '',
     throw: false,
     drop: false,
     slot: 0,
@@ -101,7 +120,6 @@ export const GuestRequestSchema = z
     name: z.string().max(NAME_MAX * 4),
     /** Age gate (required unless the existing token is already age-verified). */
     birthDate: z.string().regex(BIRTH_DATE).optional(),
-    country: z.string().regex(COUNTRY_CODE).optional(),
   })
   .strict();
 
@@ -204,6 +222,39 @@ export interface ExplosionEvent {
   x: number;
   z: number;
   radius: number;
+}
+
+export interface YouEvent {
+  code: string;
+}
+
+export type HuntEventKind =
+  | 'set' // you now hunt `name`
+  | 'not_found' // no player with that code in this match
+  | 'cleared' // your hunt ended (target left / you cleared it)
+  | 'hunted' // `name` is now hunting you
+  | 'bounty' // you took out your target: +points
+  | 'tracking' // golden tracker running on `name`
+  | 'tracked'; // someone used a golden tracker on you
+
+export interface HuntEvent {
+  /** Recipient (private event). */
+  to: string;
+  kind: HuntEventKind;
+  name?: string;
+  targetId?: string;
+  points?: number;
+}
+
+export interface HuntPingEvent {
+  /** Recipient (private event). */
+  to: string;
+  targetId: string;
+  name: string;
+  x: number;
+  z: number;
+  /** Target is hidden in a dumpster: signal lost (position is the last known). */
+  lost: boolean;
 }
 
 export interface KickedEvent {

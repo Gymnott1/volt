@@ -17,6 +17,13 @@ const SMALL_RADII = [12, 18, 26, 36, 50] as const;
 /** Large map: zoom factors (1 = whole district). */
 const LARGE_ZOOMS = [1, 1.6, 2.5] as const;
 
+/** Target overlays: last hunt ping, golden-tracker target and its route. */
+export interface MinimapMarks {
+  hunt: { x: number; z: number; lost: boolean; age: number } | null;
+  track: { x: number; z: number } | null;
+  route: readonly { x: number; z: number }[];
+}
+
 export interface MinimapPlayer {
   x: number;
   z: number;
@@ -158,7 +165,14 @@ export class Minimap {
    * Draws the map around (x, z). `yaw` = camera yaw (the small map rotates so the view direction
    * is up); `aim` = your aim angle (x/z convention).
    */
-  draw(x: number, z: number, yaw: number, aim: number, others: MinimapPlayer[]): void {
+  draw(
+    x: number,
+    z: number,
+    yaw: number,
+    aim: number,
+    others: MinimapPlayer[],
+    marks: MinimapMarks = { hunt: null, track: null, route: [] },
+  ): void {
     const g = this.ctx;
     const size = this.canvas.width;
     const half = size / 2;
@@ -201,6 +215,59 @@ export class Minimap {
       const dz = wz - cz;
       return [half + (dx * c - dz * s) * scale, half + (dx * s + dz * c) * scale];
     };
+
+    // Gold route (golden tracker).
+    if (marks.route.length > 0) {
+      g.save();
+      g.strokeStyle = '#ffd25a';
+      g.lineWidth = 3 * u;
+      g.setLineDash([6 * u, 4 * u]);
+      g.beginPath();
+      const [sx0, sy0] = toScreen(x, z);
+      g.moveTo(sx0, sy0);
+      for (const p of marks.route) {
+        const [sx, sy] = toScreen(p.x, p.z);
+        g.lineTo(sx, sy);
+      }
+      g.stroke();
+      g.restore();
+    }
+    // Clamp markers to the rim of the round map so off-screen targets still show a direction.
+    const clampToRim = (sx: number, sy: number): [number, number] => {
+      if (this.large) return [sx, sy];
+      const dx = sx - half;
+      const dy = sy - half;
+      const d = Math.hypot(dx, dy);
+      const max = half - 10 * u;
+      return d > max ? [half + (dx / d) * max, half + (dy / d) * max] : [sx, sy];
+    };
+    if (marks.hunt) {
+      const [hx, hy] = clampToRim(...toScreen(marks.hunt.x, marks.hunt.z));
+      const fresh = Math.max(0, 1 - marks.hunt.age / 3);
+      g.strokeStyle = marks.hunt.lost ? '#8a93a6' : '#ff4d4d';
+      g.lineWidth = 2.5 * u;
+      g.beginPath();
+      g.arc(hx, hy, (7 + 10 * (1 - fresh)) * u, 0, Math.PI * 2); // expanding ping ring
+      g.globalAlpha = 0.35 + 0.65 * fresh;
+      g.stroke();
+      g.globalAlpha = 1;
+      g.beginPath(); // crosshair
+      g.moveTo(hx - 6 * u, hy);
+      g.lineTo(hx + 6 * u, hy);
+      g.moveTo(hx, hy - 6 * u);
+      g.lineTo(hx, hy + 6 * u);
+      g.stroke();
+    }
+    if (marks.track) {
+      const [tx2, ty2] = clampToRim(...toScreen(marks.track.x, marks.track.z));
+      g.fillStyle = '#ffc83d';
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 1.5 * u;
+      g.beginPath();
+      g.arc(tx2, ty2, 7 * u, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
 
     g.lineWidth = 1.5 * u;
     g.strokeStyle = 'rgba(255, 255, 255, 0.9)';

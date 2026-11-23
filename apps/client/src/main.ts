@@ -7,6 +7,10 @@ import { GuestErrorCode, timeOfDay } from '@street-arena/shared';
 import { ApiError, loginGuest } from './net/api';
 import { AgeGate } from './ui/ageGate';
 import { ControlsPanel, renderControls } from './ui/controlsPanel';
+import { NetStatusUi, measureServer } from './ui/netPanel';
+import { clearRoomFromUrl, inviteLink, roomFromUrl, shareLink } from './ui/share';
+import { TargetsPanel } from './ui/targetsPanel';
+import { SERVER_HTTP_URL } from './config';
 import { joinArena } from './net/connection';
 import { loadAssets } from './render/assets';
 import { DayNightLighting } from './render/dayNight';
@@ -160,6 +164,7 @@ async function boot(): Promise<void> {
 
   const showMenu = (message?: string): void => {
     pause.setOpen(false);
+    targets.close();
     menu.show(message);
     cancelAnimationFrame(menuRaf);
     menuRaf = requestAnimationFrame(menuLoop);
@@ -192,11 +197,13 @@ async function boot(): Promise<void> {
           menu.setBusy(false);
           return;
         }
-        const room = await joinArena(session.token);
+        // A share link (?room=…) puts you in your friend's match if it's still running.
+        const room = await joinArena(session.token, roomFromUrl());
+        clearRoomFromUrl();
         cancelAnimationFrame(menuRaf);
         menu.hide();
         audio.startAmbient();
-        game = new Game(ctx, models, room, input, hud, tags, audio, {
+        game = new Game(ctx, models, room, input, hud, tags, audio, netUi, {
           onExit: (reason) => {
             game = null;
             setPaused(false);
@@ -206,6 +213,8 @@ async function boot(): Promise<void> {
         game.setCameraShake(settingsPanel.current.cameraShake);
         game.setMapImage(aerial);
         game.setLighting(lighting);
+        game.onTargetsInfo = (info) => targets.update(info);
+        game.onHuntMessage = (text) => targets.setHuntMessage(text);
         game.start();
         applyDevice(input.device);
       } catch (err) {
@@ -226,6 +235,51 @@ async function boot(): Promise<void> {
     audio.play('click');
     settingsPanel.open();
   };
+  // Connection status: chip + details panel in game, quick server check on the menu.
+  const netUi = new NetStatusUi();
+  netUi.onToggle = (open) => {
+    input.enabled = !open && !pause.isOpen && !controls.isOpen && game !== null;
+    if (open) input.clear();
+  };
+  input.onNetPanel = () => netUi.toggle();
+  const menuNet = byId<HTMLParagraphElement>('menu-net');
+  const checkServer = async (): Promise<void> => {
+    if (game) return;
+    if (!navigator.onLine) {
+      menuNet.textContent = 'You are offline — check your internet connection.';
+      menuNet.className = 'menu-net bad';
+      return;
+    }
+    const ms = await measureServer(SERVER_HTTP_URL);
+    if (ms === null) {
+      menuNet.textContent = 'Game server unreachable — check your internet connection.';
+      menuNet.className = 'menu-net bad';
+    } else {
+      const q = ms < 120 ? 'good' : ms < 300 ? 'ok' : 'bad';
+      menuNet.textContent = `Connection: ${q === 'good' ? 'good' : q === 'ok' ? 'fair' : 'slow'} · server ${Math.round(ms)} ms`;
+      menuNet.className = `menu-net ${q}`;
+    }
+  };
+  void checkServer();
+  window.setInterval(() => void checkServer(), 8000);
+  window.addEventListener('online', () => void checkServer());
+  window.addEventListener('offline', () => void checkServer());
+
+  // Targets: hunt by code / golden search.
+  const targets = new TargetsPanel();
+  targets.onToggle = (open) => {
+    input.enabled = !open && !pause.isOpen && game !== null;
+    if (open) input.clear();
+  };
+  targets.onHunt = (code) => game?.requestHunt(code);
+  targets.onTrack = (id) => game?.requestTrack(id);
+  targets.onShareCode = (code) => {
+    void shareLink(inviteLink(game?.roomId), `Hunt me in Volt District! My code: ${code}`);
+  };
+  input.onTargets = () => {
+    if (game) targets.toggle();
+  };
+
   const controls = new ControlsPanel();
   /** The controls panel pauses your inputs while it's open (the match keeps running). */
   const toggleControls = (): void => {
@@ -242,12 +296,30 @@ async function boot(): Promise<void> {
   byId<HTMLButtonElement>('help-btn').addEventListener('click', toggleControls);
   byId<HTMLButtonElement>('menu-controls-btn').addEventListener('click', toggleControls);
   pause.onControls = toggleControls;
+  pause.onTargets = () => {
+    setPaused(false);
+    targets.open();
+  };
+  byId<HTMLButtonElement>('menu-share-btn').addEventListener('click', () => {
+    void shareLink(inviteLink(), 'Play Volt District with me — a fast online street brawler.');
+  });
+  byId<HTMLButtonElement>('pause-share').addEventListener('click', () => {
+    void shareLink(inviteLink(game?.roomId), 'Join my Volt District match!');
+  });
   pause.onResume = () => setPaused(false);
   pause.onSettings = () => settingsPanel.open();
   pause.onLeave = leaveGame;
   settingsPanel.onClose = () => audio.play('click');
 
   input.onEscape = () => {
+    if (targets.isOpen) {
+      targets.close();
+      return;
+    }
+    if (netUi.isOpen) {
+      netUi.close();
+      return;
+    }
     if (controls.isOpen) {
       controls.close();
       return;

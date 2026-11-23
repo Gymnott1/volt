@@ -61,6 +61,26 @@ function buildMedkitGeometry(): THREE.BufferGeometry {
   return m;
 }
 
+/** Golden tracker: a spinning gold compass (ring + needle + glowing core). */
+function buildTracker(): THREE.Object3D {
+  const gold = new THREE.MeshStandardMaterial({
+    color: 0xffc83d,
+    metalness: 0.9,
+    roughness: 0.25,
+    emissive: 0x6b4a00,
+    emissiveIntensity: 0.8,
+  });
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.06, 10, 32), gold);
+  const needle = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.5, 4).rotateZ(-Math.PI / 2), gold);
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(0.1, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfff2b0 }),
+  );
+  g.add(ring, needle, core);
+  return g;
+}
+
 let armorGeo: THREE.BufferGeometry | null = null;
 let medkitGeo: THREE.BufferGeometry | null = null;
 
@@ -84,6 +104,7 @@ function createItemObject(kind: string, models: ModelLibrary): THREE.Object3D {
     medkitGeo ??= buildMedkitGeometry();
     return new THREE.Mesh(medkitGeo, itemMaterial);
   }
+  if (kind === 'tracker') return buildTracker();
   if (isWeaponId(kind)) return createWeaponPickupMesh(kind, models);
   return new THREE.Group();
 }
