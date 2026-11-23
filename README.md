@@ -224,3 +224,4 @@ docker run -p 2567:2567 -e DATABASE_URL=… -e JWT_SECRET=… -e CLIENT_ORIGIN=�
 - Every 60 s the server logs a JSON `status` line with room count, player count and worst tick time. A tick over 15 ms logs `slow tick`.
 - **One server instance.** Rooms are in memory; each holds 24 humans, and new rooms are created automatically when full.
   Scaling past one process needs Colyseus' Redis presence/driver, which is not part of v1.
+# volt
